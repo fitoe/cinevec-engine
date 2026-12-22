@@ -147,7 +147,7 @@ function evaluatePose(action: RigAction, t: number): PoseTargets {
     case "offer": {
       const sway = Math.sin(t * 2.8) * 4;
       return {
-        pelvisY: -114 + breathe,
+        pelvisY: -118 + breathe,
         torsoLeanDeg: 7,
         headTiltDeg: 3,
         frontFoot: { x: 18, y: 0 },
@@ -159,7 +159,7 @@ function evaluatePose(action: RigAction, t: number): PoseTargets {
     case "talk": {
       const g = Math.sin(t * 4.4);
       return {
-        pelvisY: -114 + breathe,
+        pelvisY: -118 + breathe,
         torsoLeanDeg: 3,
         headTiltDeg: g * 4,
         frontFoot: { x: 15, y: 0 },
@@ -170,7 +170,7 @@ function evaluatePose(action: RigAction, t: number): PoseTargets {
     }
     case "phone": {
       return {
-        pelvisY: -114 + breathe,
+        pelvisY: -118 + breathe,
         torsoLeanDeg: -2,
         headTiltDeg: -6 + Math.sin(t * 1.8) * 2,
         frontFoot: { x: 14, y: 0 },
@@ -181,7 +181,7 @@ function evaluatePose(action: RigAction, t: number): PoseTargets {
     }
     case "point": {
       return {
-        pelvisY: -114 + breathe,
+        pelvisY: -118 + breathe,
         torsoLeanDeg: 6,
         headTiltDeg: 2,
         frontFoot: { x: 20, y: 0 },
@@ -227,7 +227,7 @@ function evaluatePose(action: RigAction, t: number): PoseTargets {
     case "idle":
     default:
       return {
-        pelvisY: -114 + breathe,
+        pelvisY: -118 + breathe,
         torsoLeanDeg: 1.5,
         headTiltDeg: Math.sin(t * 1.4) * 2,
         frontFoot: { x: 14, y: 0 },
