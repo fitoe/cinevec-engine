@@ -10,7 +10,53 @@
  *   node scripts/vf-quality-gate.mjs <path-to-film.vf>
  */
 import fs from "node:fs";
+import path from "node:path";
 import zlib from "node:zlib";
+
+export const REQUIRED_LIMBS = [
+  "arm_back",
+  "arm_front",
+  "leg_back",
+  "leg_front",
+  "foot_back",
+  "foot_front",
+];
+
+/**
+ * Lock 9 — Anatomical Limb-Completeness Gate:
+ * Inspects a `.tsx` / `.svg` character file (or directory of character files) to verify
+ * that every full-body puppet either uses `@cinevec/engine`'s `<FullBodyRig>` OR explicitly
+ * renders all 6 required limbs (`arm_back`, `arm_front`, `leg_back`, `leg_front`, `foot_back`, `foot_front`).
+ */
+export function auditRigCompleteness(targetPath) {
+  const stat = fs.statSync(targetPath);
+  const files = [];
+  if (stat.isDirectory()) {
+    for (const entry of fs.readdirSync(targetPath, { withFileTypes: true })) {
+      const full = path.join(targetPath, entry.name);
+      if (entry.isFile() && /\.(tsx|jsx|svg)$/i.test(entry.name)) files.push(full);
+    }
+  } else {
+    files.push(targetPath);
+  }
+
+  const failures = [];
+  const checked = [];
+  for (const file of files) {
+    const src = fs.readFileSync(file, "utf8");
+    const usesEngineRig = /<FullBodyRig\b/.test(src);
+    const missing = REQUIRED_LIMBS.filter((limb) => !new RegExp(`data-limb=["']${limb}["']`).test(src));
+    const isExplicitCloseup = /@rig-allow-closeup|framing=["'](MCU|CU|ECU)["']/.test(src);
+    const passed = usesEngineRig || missing.length === 0 || isExplicitCloseup;
+    checked.push({ file: path.basename(file), usesEngineRig, missing, passed });
+    if (!passed) {
+      failures.push(
+        `LIMB_INCOMPLETE_FAIL (${path.basename(file)}): missing [${missing.join(", ")}]. Use <FullBodyRig> from "@cinevec/engine" or render all 6 required limbs!`
+      );
+    }
+  }
+  return { passed: failures.length === 0, failures, checked };
+}
 
 export function auditVfBinary(vfPath) {
   const b = fs.readFileSync(vfPath);
@@ -170,10 +216,25 @@ export function auditVfBinary(vfPath) {
   return { passed: failures.length === 0, failures, metrics };
 }
 
-if (process.argv[1] && process.argv[1].endsWith("vf-quality-gate.mjs")) {
+if (process.argv[1] && /(vf-quality-gate|cinevec-qa)\.mjs$/.test(process.argv[1])) {
+  if (process.argv[2] === "--rig") {
+    const target = process.argv[3];
+    if (!target) {
+      console.error("Usage: cinevec-qa --rig <puppet.tsx|svg|dir>");
+      process.exit(1);
+    }
+    const res = auditRigCompleteness(target);
+    console.log(`\n[CINEVEC-QA · RIG-LOCK] ${res.passed ? "PASSED ✅" : "BLOCKED ❌"} -> ${target}`);
+    console.log("  Checked:", JSON.stringify(res.checked));
+    if (!res.passed) {
+      for (const f of res.failures) console.error("  ❌", f);
+      process.exit(1);
+    }
+    process.exit(0);
+  }
   const target = process.argv[2];
   if (!target) {
-    console.error("Usage: node scripts/vf-quality-gate.mjs <film.vf>");
+    console.error("Usage: cinevec-qa <film.vf> | cinevec-qa --rig <puppet.tsx|svg|dir>");
     process.exit(1);
   }
   const res = auditVfBinary(target);

@@ -29,3 +29,11 @@ export {
   type Stage25DCameraSpec,
   type Camera3DPreset,
 } from "./stage-25d";
+
+export {
+  FullBodyRig,
+  solveAnatomicalIK,
+  type FullBodyRigProps,
+  type CharacterSkin,
+  type RigAction,
+} from "./full-body-rig";

@@ -1,7 +1,7 @@
 {
   "name": "@cinevec/engine",
-  "version": "1.1.0",
-  "description": "CineVec Pure-Vector Cinema Engine — Cinemachine Multi-Plane Camera, CinemaOptics Post-Processing, HD-2D Three.js Stage25D, AI Director Preview Shell & Physical QA Gates",
+  "version": "1.2.0",
+  "description": "CineVec Pure-Vector Cinema Engine — Cinemachine Multi-Plane Camera, CinemaOptics Post-Processing, HD-2D Three.js Stage25D, FullBodyRig Anatomical Skeleton, AI Director Preview Shell & Physical QA Gates",
   "type": "module",
   "main": "./src/index.ts",
   "exports": {
@@ -9,6 +9,7 @@
     "./camera": "./src/camera.ts",
     "./cinema-optics": "./src/cinema-optics.tsx",
     "./stage-25d": "./src/stage-25d.tsx",
+    "./full-body-rig": "./src/full-body-rig.tsx",
     "./director-shell": "./src/director-shell.tsx",
     "./qa": "./bin/cinevec-qa.mjs"
   },
