@@ -37,3 +37,21 @@ export {
   type CharacterSkin,
   type RigAction,
 } from "./full-body-rig";
+
+export {
+  BrollShot,
+  type BrollShotProps,
+  type BrollPreset,
+} from "./broll-library";
+
+export {
+  ExpositionMontage,
+  type ExpositionMontageProps,
+  type ExpositionMode,
+} from "./exposition-montage";
+
+export {
+  CrowdLayer,
+  type CrowdLayerProps,
+  type CrowdMode,
+} from "./crowd-layer";
