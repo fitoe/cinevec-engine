@@ -1,0 +1,26 @@
+{
+  "name": "@cinevec/engine",
+  "version": "1.0.0",
+  "description": "CineVec Pure-Vector Cinema Engine — Cinemachine Multi-Plane Camera, AI Director Preview Shell, Unified Lossless Exporter & Physical QA Gates",
+  "type": "module",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./camera": "./src/camera.ts",
+    "./director-shell": "./src/director-shell.tsx",
+    "./qa": "./bin/cinevec-qa.mjs"
+  },
+  "bin": {
+    "cinevec-preview": "./bin/cinevec-preview.mjs",
+    "cinevec-qa": "./bin/cinevec-qa.mjs"
+  },
+  "peerDependencies": {
+    "@remotion/noise": "^4.0.0",
+    "@remotion/paths": "^4.0.0",
+    "@remotion/player": "^4.0.0",
+    "@remotion/transitions": "^4.0.0",
+    "react": "^18.0.0",
+    "react-dom": "^18.0.0",
+    "remotion": "^4.0.0"
+  }
+}

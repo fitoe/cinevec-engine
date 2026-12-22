@@ -1,0 +1,274 @@
+#!/usr/bin/env node
+/**
+ * @cinevec/engine CLI — Universal AI-Director Preview & Export Server (`cinevec-preview`)
+ *
+ * Run inside ANY show project directory:
+ *   npx cinevec-preview [--entry src/director-entry.tsx] [--port 7879]
+ */
+import fs from "node:fs";
+import path from "node:path";
+import http from "node:http";
+import { spawn } from "node:child_process";
+import { pathToFileURL } from "node:url";
+
+const args = process.argv.slice(2);
+const getFlag = (name, fallback) => {
+  const i = args.indexOf(name);
+  return i >= 0 && args[i + 1] ? args[i + 1] : fallback;
+};
+
+const CWD = process.cwd();
+const ENTRY = path.resolve(CWD, getFlag("--entry", "src/director-entry.tsx"));
+const PORT = Number(getFlag("--port", process.env.PORT || "7879"));
+const PUBLIC_DIR = path.join(CWD, "public");
+const OUT_DIR = path.join(CWD, "out");
+const DIST_DIR = path.join(OUT_DIR, "_director_ui");
+const VF_CLI = process.env.VECTORFILM_CLI || "C:\\Users\\imjzq\\Projects\\vectorfilm\\target\\release\\vectorfilm-cli.exe";
+
+if (!fs.existsSync(ENTRY)) {
+  console.error(`[cinevec-preview] Entry not found: ${ENTRY}`);
+  process.exit(1);
+}
+
+fs.mkdirSync(DIST_DIR, { recursive: true });
+
+// Resolve esbuild from current show project or Remotion's node_modules
+const esbuildCandidates = [
+  path.join(CWD, "node_modules", "esbuild", "lib", "main.js"),
+  path.resolve(CWD, "..", "..", "cinevec-remotion", "node_modules", "esbuild", "lib", "main.js"),
+];
+const esbuildPkg = esbuildCandidates.find((p) => fs.existsSync(p));
+if (!esbuildPkg) {
+  console.error("[cinevec-preview] esbuild not found. Run `npm install` in the show project first.");
+  process.exit(1);
+}
+
+const { build } = await import(pathToFileURL(esbuildPkg).href);
+const bundlePath = path.join(DIST_DIR, "director-app.js");
+
+const t0 = Date.now();
+await build({
+  entryPoints: [ENTRY],
+  bundle: true,
+  format: "iife",
+  platform: "browser",
+  outfile: bundlePath,
+  jsx: "automatic",
+  nodePaths: [path.join(CWD, "node_modules")],
+  define: { "process.env.NODE_ENV": '"production"' },
+  minify: true,
+});
+console.log(`[cinevec-preview] Built show UI bundle in ${Date.now() - t0}ms`);
+
+const INDEX_HTML = (standalone = false, inlineScript = "", inlineAudioJson = "", defaultEp = "") => `<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>CineVec · AI 导演审片台</title>
+  <style>html,body{margin:0;padding:0;background:#07070d;}</style>
+  ${
+    standalone
+      ? `<script>
+window.__STANDALONE_HTML5__=true;
+window.__DEFAULT_EP__=${JSON.stringify(defaultEp)};
+window.__INLINE_AUDIO__=${inlineAudioJson || "{}"};
+(function(){
+  const map=window.__INLINE_AUDIO__;
+  const resolve=(u)=>{if(typeof u!=="string")return u;const k=u.replace(/^(\\.?\\/|public\\/)+/,"");return map[k]||u;};
+  const desc=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,"src");
+  if(desc&&desc.set){
+    Object.defineProperty(HTMLMediaElement.prototype,"src",{
+      get:function(){return desc.get.call(this);},
+      set:function(v){return desc.set.call(this,resolve(v));}
+    });
+  }
+  const origSetAttr=Element.prototype.setAttribute;
+  Element.prototype.setAttribute=function(n,v){
+    if(this instanceof HTMLMediaElement&&n==="src")v=resolve(v);
+    return origSetAttr.call(this,n,v);
+  };
+})();
+</script>`
+      : ""
+  }
+</head>
+<body>
+  <div id="root"></div>
+  ${standalone ? `<script>${inlineScript}</script>` : `<script src="./director-app.js"></script>`}
+</body>
+</html>`;
+
+const MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".mp3": "audio/mpeg",
+  ".wav": "audio/wav",
+  ".mp4": "video/mp4",
+  ".webm": "video/webm",
+  ".gif": "image/gif",
+  ".png": "image/png",
+  ".webp": "image/webp",
+  ".svg": "image/svg+xml",
+  ".vf": "application/octet-stream",
+  ".swf": "application/x-shockwave-flash",
+};
+
+function spawnTracked(cmd, cmdArgs, onLine) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(cmd, cmdArgs, { cwd: CWD, shell: true, stdio: ["ignore", "pipe", "pipe"] });
+    let errBuf = "";
+    const onBuf = (b) => {
+      const txt = b.toString();
+      errBuf += txt;
+      for (const ln of txt.split(/[\r\n]+/)) if (ln.trim()) onLine(ln.trim());
+    };
+    child.stdout.on("data", onBuf);
+    child.stderr.on("data", onBuf);
+    child.on("close", (code) => (code === 0 ? resolve() : reject(new Error(errBuf.slice(-400) || `exit ${code}`))));
+  });
+}
+
+const jobs = new Map();
+
+const server = http.createServer((req, res) => {
+  const url = new URL(req.url || "/", `http://127.0.0.1:${PORT}`);
+  const pathname = decodeURIComponent(url.pathname);
+
+  if (pathname === "/api/export-status" && req.method === "GET") {
+    const job = jobs.get(url.searchParams.get("jobId") || "");
+    if (!job) { res.writeHead(404); res.end(JSON.stringify({ ok: false, error: "Job not found" })); return; }
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+    res.end(JSON.stringify(job));
+    return;
+  }
+
+  if (pathname === "/api/export" && req.method === "POST") {
+    const epId = url.searchParams.get("id") || "Main";
+    const fmt = url.searchParams.get("fmt") || "html";
+    const resOpt = url.searchParams.get("res") || "orig";
+    const fps = url.searchParams.get("fps") || "24";
+    const jobId = `job_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const job = { ok: true, jobId, status: "running", percent: 5, stageText: "正在初始化导出...", fileName: "", sizeLabel: "", downloadUrl: "", error: "" };
+    jobs.set(jobId, job);
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+    res.end(JSON.stringify({ ok: true, jobId }));
+
+    (async () => {
+      try {
+        if (fmt === "html") {
+          job.percent = 35;
+          job.stageText = "正在打包与预览 100% 一致的离线单文件 HTML5...";
+          const fileName = `${epId}-player.html`;
+          const outHtml = path.join(OUT_DIR, fileName);
+          const jsCode = fs.readFileSync(bundlePath, "utf8").replace(/<\/script>/gi, "<\\/script>");
+          const audioMap = {};
+          const collect = (dir) => {
+            if (!fs.existsSync(dir)) return;
+            for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+              const full = path.join(dir, e.name);
+              if (e.isDirectory()) collect(full);
+              else if (e.name.endsWith(".mp3")) {
+                audioMap[path.relative(PUBLIC_DIR, full).replace(/\\/g, "/")] = `data:audio/mpeg;base64,${fs.readFileSync(full).toString("base64")}`;
+              }
+            }
+          };
+          collect(path.join(PUBLIC_DIR, "audio"));
+          fs.writeFileSync(outHtml, INDEX_HTML(true, jsCode, JSON.stringify(audioMap), epId), "utf8");
+          const sz = fs.statSync(outHtml).size;
+          Object.assign(job, {
+            status: "done", percent: 100, fileName,
+            sizeLabel: `${(sz / 1024 / 1024).toFixed(2)} MB`,
+            downloadUrl: `/download/${encodeURIComponent(fileName)}`,
+            stageText: `✅ 导出完成：${fileName}（${(sz / 1024 / 1024).toFixed(2)} MB）`,
+          });
+          return;
+        }
+
+        if (fmt === "mp4") {
+          const scale = resOpt === "1920x1080" ? "1.5" : resOpt === "854x480" ? "0.667" : "1";
+          const fileName = `${epId}-${resOpt === "orig" ? "720p" : resOpt}.mp4`;
+          const outMp4 = path.join(OUT_DIR, fileName);
+          await spawnTracked("npx", ["remotion", "render", "src/index.ts", epId, outMp4, "--scale", scale], (ln) => {
+            const mBund = ln.match(/Bundling\s+(\d+)%/i);
+            const mRend = ln.match(/Rendered\s+(\d+)\/(\d+)/i);
+            const mEnc = ln.match(/Encoded\s+(\d+)\/(\d+)/i);
+            if (mBund) { job.percent = Math.max(job.percent, Math.round(Number(mBund[1]) * 0.12)); job.stageText = `打包工程 (${mBund[1]}%)...`; }
+            else if (mRend) { const c = Number(mRend[1]), t = Math.max(1, Number(mRend[2])); job.percent = Math.min(82, 12 + Math.round((c / t) * 70)); job.stageText = `渲染帧：${c} / ${t} (${Math.round((c / t) * 100)}%)`; }
+            else if (mEnc) { const c = Number(mEnc[1]), t = Math.max(1, Number(mEnc[2])); job.percent = Math.min(97, 82 + Math.round((c / t) * 15)); job.stageText = `FFmpeg 编码：${c} / ${t}`; }
+          });
+          const sz = fs.statSync(outMp4).size;
+          Object.assign(job, {
+            status: "done", percent: 100, fileName,
+            sizeLabel: `${(sz / 1024 / 1024).toFixed(2)} MB`,
+            downloadUrl: `/download/${encodeURIComponent(fileName)}`,
+            stageText: `✅ 导出完成：${fileName}（${(sz / 1024 / 1024).toFixed(2)} MB）`,
+          });
+          return;
+        }
+
+        // Optional Rust vectorfilm-cli encoder for vf / webm / gif / swf
+        const sceneJson = path.join(OUT_DIR, `${epId}.json`);
+        if (!fs.existsSync(sceneJson)) throw new Error(`未找到矢量场景 ${sceneJson}（请先执行本项目的 VF 导出脚本）`);
+        const fileName = `${epId}.${fmt}`;
+        const outPath = path.join(OUT_DIR, fileName);
+        await spawnTracked(`"${VF_CLI}"`, ["export", `"${sceneJson}"`, "--fps", fps, "--out", `"${outPath}"`], () => {});
+        const sz = fs.statSync(outPath).size;
+        Object.assign(job, {
+          status: "done", percent: 100, fileName,
+          sizeLabel: `${(sz / 1024 / 1024).toFixed(2)} MB`,
+          downloadUrl: `/download/${encodeURIComponent(fileName)}`,
+          stageText: `✅ 导出完成：${fileName}`,
+        });
+      } catch (e) {
+        Object.assign(job, { status: "error", percent: 0, error: String(e.message || e), stageText: `❌ 导出失败：${e.message || e}` });
+      }
+    })();
+    return;
+  }
+
+  if (pathname.startsWith("/download/")) {
+    const rel = pathname.slice("/download/".length).replace(/\.\./g, "");
+    const target = path.join(OUT_DIR, rel);
+    if (fs.existsSync(target) && fs.statSync(target).isFile()) {
+      const ext = path.extname(target).toLowerCase();
+      res.writeHead(200, {
+        "Content-Type": MIME[ext] || "application/octet-stream",
+        "Content-Disposition": `attachment; filename="${path.basename(target)}"`,
+        "Content-Length": fs.statSync(target).size,
+      });
+      fs.createReadStream(target).pipe(res);
+      return;
+    }
+    res.writeHead(404); res.end("Not found"); return;
+  }
+
+  if (pathname === "/" || pathname === "/index.html") {
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    res.end(INDEX_HTML(false));
+    return;
+  }
+  if (pathname === "/director-app.js") {
+    res.writeHead(200, { "Content-Type": "application/javascript; charset=utf-8" });
+    fs.createReadStream(bundlePath).pipe(res);
+    return;
+  }
+
+  const filePath = pathname.startsWith("/public/")
+    ? path.join(PUBLIC_DIR, pathname.slice(8))
+    : path.join(PUBLIC_DIR, pathname.replace(/^\/+/, ""));
+  if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
+    const ext = path.extname(filePath).toLowerCase();
+    res.writeHead(200, { "Content-Type": MIME[ext] || "application/octet-stream", "Content-Length": fs.statSync(filePath).size });
+    fs.createReadStream(filePath).pipe(res);
+    return;
+  }
+
+  res.writeHead(404);
+  res.end("Not found");
+});
+
+server.listen(PORT, "127.0.0.1", () => {
+  console.log(`[cinevec-preview] Listening at http://127.0.0.1:${PORT} (project: ${path.basename(CWD)})`);
+});
