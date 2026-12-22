@@ -13,3 +13,19 @@ export {
   type EpisodeConfig,
   type DirectorShellProps,
 } from "./director-shell";
+
+export {
+  CinemaOpticsLayer,
+  RackFocusPlane,
+  evaluateAdvancedCamera,
+  type FilmLutPreset,
+  type CinemaOpticsProps,
+  type DollyZoomState,
+} from "./cinema-optics";
+
+export {
+  Stage25D,
+  type Stage25DProps,
+  type Stage25DCameraSpec,
+  type Camera3DPreset,
+} from "./stage-25d";
