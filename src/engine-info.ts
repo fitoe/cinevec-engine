@@ -2,7 +2,7 @@
  * @cinevec/engine v10.0 — Engine Version & Capability Registry
  */
 
-export const CINEVEC_ENGINE_VERSION = "13.0.0";
+export const CINEVEC_ENGINE_VERSION = "14.0.0";
 
 export const ENGINE_CAPABILITIES = [
   "cinema_optics_luts",
@@ -28,6 +28,7 @@ export const ENGINE_CAPABILITIES = [
   "illustrated_part_slots_and_hand_gestures",
   "pose_cross_fade_and_dramatic_actions",
   "real_waveform_lipsync_and_foley",
+  "one_command_produce_and_multi_aspect_mp4",
 ] as const;
 
 export type EngineCapability = (typeof ENGINE_CAPABILITIES)[number];

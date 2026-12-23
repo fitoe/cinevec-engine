@@ -1,7 +1,7 @@
 {
   "name": "@cinevec/engine",
-  "version": "13.0.0",
-  "description": "CineVec Pure-Vector Cinema Engine v13.0 — Real Audio-Waveform 24fps Lip-Sync, Ambient Bed & Foley Scheduler, Pose Cross-Fade, 15 Acting Motions, Illustrated Beauty & Part Slots, Screenplay Parser & 13-Suite QA",
+  "version": "14.0.0",
+  "description": "CineVec Pure-Vector Cinema Engine v14.0 — One-Command cinevec-produce CLI, True Multi-Aspect MP4 Export, Real 24fps Waveform Lip-Sync, Pose Cross-Fade, 15 Acting Motions, Illustrated Beauty & 14-Suite QA",
   "type": "module",
   "main": "./src/index.ts",
   "exports": {
@@ -53,10 +53,11 @@
     "cinevec-qa": "./bin/cinevec-qa.mjs",
     "cinevec-doctor": "./bin/cinevec-doctor.mjs",
     "cinevec-lipsync": "./bin/cinevec-lipsync.mjs",
+    "cinevec-produce": "./bin/cinevec-produce.mjs",
     "cinevec-contact-sheet": "./bin/cinevec-contact-sheet.mjs"
   },
   "scripts": {
-    "test": "node tests/rig-invariants.mjs && node tests/composer-invariants.mjs && node tests/v3-physics-invariants.mjs && node tests/v4-cinema-invariants.mjs && node tests/v5-director-invariants.mjs && node tests/v6-craft-invariants.mjs && node tests/v7-viseme-invariants.mjs && node tests/v8-delivery-invariants.mjs && node tests/v9-studio-invariants.mjs && node tests/v10-pipeline-invariants.mjs && node tests/v11-beauty-invariants.mjs && node tests/v12-motion-invariants.mjs && node tests/v13-audio-invariants.mjs"
+    "test": "node tests/rig-invariants.mjs && node tests/composer-invariants.mjs && node tests/v3-physics-invariants.mjs && node tests/v4-cinema-invariants.mjs && node tests/v5-director-invariants.mjs && node tests/v6-craft-invariants.mjs && node tests/v7-viseme-invariants.mjs && node tests/v8-delivery-invariants.mjs && node tests/v9-studio-invariants.mjs && node tests/v10-pipeline-invariants.mjs && node tests/v11-beauty-invariants.mjs && node tests/v12-motion-invariants.mjs && node tests/v13-audio-invariants.mjs && node tests/v14-produce-invariants.mjs"
   },
   "peerDependencies": {
     "@remotion/noise": "^4.0.0",
