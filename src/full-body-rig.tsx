@@ -24,6 +24,10 @@ export interface CharacterSkin {
   strokeColor?: string;
   strokeWidth?: number;
   garment?: "pants" | "coat" | "dress";
+  /** Optional distinct skirt color below waist for iconic two-tone princess dresses (e.g. blue bodice + yellow skirt) */
+  skirtColor?: string;
+  /** Optional iconic ribbon hair bow color (e.g. Snow White red bow) */
+  headBowColor?: string;
   headgear?: "none" | "crown" | "cap" | "bob_hair";
   /** Long flowing hair behind head & shoulders (prevents royal/female characters looking short-haired!) */
   hairStyle?: "short" | "bob" | "long";
@@ -433,21 +437,45 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
         />
       )}
 
-      {/* LAYER 2: BACK ARM (Subtle darker shade, relaxed natural hang) */}
+      {/* LAYER 2: BACK ARM (Seamless continuous two-pass polyline — ZERO elbow seam!) */}
       <g data-limb="arm_back">
-        <line x1={bsAdj.x} y1={bsAdj.y} x2={backArm.mid.x} y2={backArm.mid.y} stroke={stroke} strokeWidth={14.5} strokeLinecap="round" />
-        <line x1={bsAdj.x} y1={bsAdj.y} x2={backArm.mid.x} y2={backArm.mid.y} stroke={backTop} strokeWidth={10} strokeLinecap="round" />
-        <line x1={backArm.mid.x} y1={backArm.mid.y} x2={backArm.end.x} y2={backArm.end.y} stroke={stroke} strokeWidth={12.5} strokeLinecap="round" />
-        <line x1={backArm.mid.x} y1={backArm.mid.y} x2={backArm.end.x} y2={backArm.end.y} stroke={backTop} strokeWidth={8.5} strokeLinecap="round" />
-        <circle cx={backArm.end.x} cy={backArm.end.y} r={5.6} fill={backSkin} stroke={stroke} strokeWidth={sw * 0.8} />
+        <polyline
+          points={`${bsAdj.x.toFixed(1)},${bsAdj.y.toFixed(1)} ${backArm.mid.x.toFixed(1)},${backArm.mid.y.toFixed(1)} ${backArm.end.x.toFixed(1)},${backArm.end.y.toFixed(1)}`}
+          fill="none"
+          stroke={stroke}
+          strokeWidth={13.5}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <polyline
+          points={`${bsAdj.x.toFixed(1)},${bsAdj.y.toFixed(1)} ${backArm.mid.x.toFixed(1)},${backArm.mid.y.toFixed(1)} ${backArm.end.x.toFixed(1)},${backArm.end.y.toFixed(1)}`}
+          fill="none"
+          stroke={backTop}
+          strokeWidth={9.2}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <circle cx={backArm.end.x} cy={backArm.end.y} r={5.4} fill={backSkin} stroke={stroke} strokeWidth={sw * 0.8} />
       </g>
 
-      {/* LAYER 3: BACK LEG & BACK FOOT */}
+      {/* LAYER 3: BACK LEG & BACK FOOT (Seamless continuous two-pass polyline — ZERO knee seam!) */}
       <g data-limb="leg_back">
-        <line x1={bhAdj.x} y1={bhAdj.y} x2={backLeg.mid.x} y2={backLeg.mid.y} stroke={stroke} strokeWidth={17.5} strokeLinecap="round" />
-        <line x1={bhAdj.x} y1={bhAdj.y} x2={backLeg.mid.x} y2={backLeg.mid.y} stroke={backBottom} strokeWidth={13} strokeLinecap="round" />
-        <line x1={backLeg.mid.x} y1={backLeg.mid.y} x2={backLeg.end.x} y2={backLeg.end.y - 4} stroke={stroke} strokeWidth={15} strokeLinecap="round" />
-        <line x1={backLeg.mid.x} y1={backLeg.mid.y} x2={backLeg.end.x} y2={backLeg.end.y - 4} stroke={backBottom} strokeWidth={10.5} strokeLinecap="round" />
+        <polyline
+          points={`${bhAdj.x.toFixed(1)},${bhAdj.y.toFixed(1)} ${backLeg.mid.x.toFixed(1)},${backLeg.mid.y.toFixed(1)} ${backLeg.end.x.toFixed(1)},${(backLeg.end.y - 4).toFixed(1)}`}
+          fill="none"
+          stroke={stroke}
+          strokeWidth={16.5}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <polyline
+          points={`${bhAdj.x.toFixed(1)},${bhAdj.y.toFixed(1)} ${backLeg.mid.x.toFixed(1)},${backLeg.mid.y.toFixed(1)} ${backLeg.end.x.toFixed(1)},${(backLeg.end.y - 4).toFixed(1)}`}
+          fill="none"
+          stroke={backBottom}
+          strokeWidth={12}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
       </g>
       <g data-limb="foot_back">
         <path
@@ -458,12 +486,24 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
         />
       </g>
 
-      {/* LAYER 4: FRONT LEG & FRONT FOOT */}
+      {/* LAYER 4: FRONT LEG & FRONT FOOT (Seamless continuous two-pass polyline — ZERO knee seam!) */}
       <g data-limb="leg_front">
-        <line x1={fhAdj.x} y1={fhAdj.y} x2={frontLeg.mid.x} y2={frontLeg.mid.y} stroke={stroke} strokeWidth={18.5} strokeLinecap="round" />
-        <line x1={fhAdj.x} y1={fhAdj.y} x2={frontLeg.mid.x} y2={frontLeg.mid.y} stroke={skin.bottomColor} strokeWidth={14} strokeLinecap="round" />
-        <line x1={frontLeg.mid.x} y1={frontLeg.mid.y} x2={frontLeg.end.x} y2={frontLeg.end.y - 4} stroke={stroke} strokeWidth={15.5} strokeLinecap="round" />
-        <line x1={frontLeg.mid.x} y1={frontLeg.mid.y} x2={frontLeg.end.x} y2={frontLeg.end.y - 4} stroke={skin.bottomColor} strokeWidth={11} strokeLinecap="round" />
+        <polyline
+          points={`${fhAdj.x.toFixed(1)},${fhAdj.y.toFixed(1)} ${frontLeg.mid.x.toFixed(1)},${frontLeg.mid.y.toFixed(1)} ${frontLeg.end.x.toFixed(1)},${(frontLeg.end.y - 4).toFixed(1)}`}
+          fill="none"
+          stroke={stroke}
+          strokeWidth={17.5}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <polyline
+          points={`${fhAdj.x.toFixed(1)},${fhAdj.y.toFixed(1)} ${frontLeg.mid.x.toFixed(1)},${frontLeg.mid.y.toFixed(1)} ${frontLeg.end.x.toFixed(1)},${(frontLeg.end.y - 4).toFixed(1)}`}
+          fill="none"
+          stroke={skin.bottomColor}
+          strokeWidth={13}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
       </g>
       <g data-limb="foot_front">
         <path
@@ -474,18 +514,39 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
         />
       </g>
 
-      {/* LAYER 5: TORSO & GARMENT (Tailored upright silhouette) */}
+      {/* LAYER 5: TORSO & GARMENT (Supports two-tone princess bodice + full skirt!) */}
       <g data-part="torso">
-        <path
-          d={`M ${(scAdj.x - 19).toFixed(1)},${(scAdj.y + 2).toFixed(1)} Q ${scAdj.x.toFixed(1)},${(scAdj.y - 4).toFixed(1)} ${(scAdj.x + 19).toFixed(1)},${(scAdj.y + 2).toFixed(1)} L ${(pAdj.x + (skin.garment === "dress" ? 30 : 18)).toFixed(1)},${(pAdj.y + (skin.garment === "coat" ? 36 : skin.garment === "dress" ? 72 : 12)).toFixed(1)} L ${(pAdj.x - (skin.garment === "dress" ? 30 : 18)).toFixed(1)},${(pAdj.y + (skin.garment === "coat" ? 36 : skin.garment === "dress" ? 72 : 12)).toFixed(1)} Z`}
-          fill={skin.topColor}
-          stroke={stroke}
-          strokeWidth={sw}
-          strokeLinejoin="round"
-        />
+        {skin.garment === "dress" && skin.skirtColor ? (
+          <>
+            {/* Flowing A-line Princess Skirt */}
+            <path
+              d={`M ${(pAdj.x - 16).toFixed(1)},${(pAdj.y - 12).toFixed(1)} L ${(pAdj.x + 16).toFixed(1)},${(pAdj.y - 12).toFixed(1)} Q ${(pAdj.x + 36).toFixed(1)},${(pAdj.y + 34).toFixed(1)} ${(pAdj.x + 42).toFixed(1)},${(pAdj.y + 78).toFixed(1)} Q ${pAdj.x.toFixed(1)},${(pAdj.y + 84).toFixed(1)} ${(pAdj.x - 42).toFixed(1)},${(pAdj.y + 78).toFixed(1)} Q ${(pAdj.x - 36).toFixed(1)},${(pAdj.y + 34).toFixed(1)} ${(pAdj.x - 16).toFixed(1)},${(pAdj.y - 12).toFixed(1)} Z`}
+              fill={skin.skirtColor}
+              stroke={stroke}
+              strokeWidth={sw}
+              strokeLinejoin="round"
+            />
+            {/* Fitted Upper Bodice */}
+            <path
+              d={`M ${(scAdj.x - 18).toFixed(1)},${(scAdj.y + 2).toFixed(1)} Q ${scAdj.x.toFixed(1)},${(scAdj.y - 4).toFixed(1)} ${(scAdj.x + 18).toFixed(1)},${(scAdj.y + 2).toFixed(1)} L ${(pAdj.x + 16).toFixed(1)},${(pAdj.y - 10).toFixed(1)} L ${(pAdj.x - 16).toFixed(1)},${(pAdj.y - 10).toFixed(1)} Z`}
+              fill={skin.topColor}
+              stroke={stroke}
+              strokeWidth={sw}
+              strokeLinejoin="round"
+            />
+          </>
+        ) : (
+          <path
+            d={`M ${(scAdj.x - 19).toFixed(1)},${(scAdj.y + 2).toFixed(1)} Q ${scAdj.x.toFixed(1)},${(scAdj.y - 4).toFixed(1)} ${(scAdj.x + 19).toFixed(1)},${(scAdj.y + 2).toFixed(1)} L ${(pAdj.x + (skin.garment === "dress" ? 30 : 18)).toFixed(1)},${(pAdj.y + (skin.garment === "coat" ? 36 : skin.garment === "dress" ? 72 : 12)).toFixed(1)} L ${(pAdj.x - (skin.garment === "dress" ? 30 : 18)).toFixed(1)},${(pAdj.y + (skin.garment === "coat" ? 36 : skin.garment === "dress" ? 72 : 12)).toFixed(1)} Z`}
+            fill={skin.topColor}
+            stroke={stroke}
+            strokeWidth={sw}
+            strokeLinejoin="round"
+          />
+        )}
         {skin.accentColor && (
           <path
-            d={`M ${(scAdj.x - 8).toFixed(1)},${(scAdj.y + 1).toFixed(1)} L ${(scAdj.x + 1).toFixed(1)},${(scAdj.y + 20).toFixed(1)} L ${(scAdj.x + 10).toFixed(1)},${(scAdj.y + 1).toFixed(1)} Z`}
+            d={`M ${(scAdj.x - 9).toFixed(1)},${(scAdj.y + 1).toFixed(1)} L ${(scAdj.x + 1).toFixed(1)},${(scAdj.y + 18).toFixed(1)} L ${(scAdj.x + 11).toFixed(1)},${(scAdj.y + 1).toFixed(1)} Z`}
             fill={skin.accentColor}
             stroke={stroke}
             strokeWidth={sw * 0.72}
@@ -531,6 +592,15 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
             strokeWidth={2.4}
           />
         )}
+        {/* Iconic Ribbon Hair Bow (e.g. Snow White's crimson headband bow) */}
+        {skin.headBowColor && (
+          <g transform="translate(0, -45)">
+            <path d="M -16,2 C -8,-3 8,-3 16,2" fill="none" stroke={skin.headBowColor} strokeWidth={4} strokeLinecap="round" />
+            <ellipse cx={-7} cy={-3} rx={7} ry={4.5} transform="rotate(-18 -7 -3)" fill={skin.headBowColor} stroke={stroke} strokeWidth={1.6} />
+            <ellipse cx={7} cy={-3} rx={7} ry={4.5} transform="rotate(18 7 -3)" fill={skin.headBowColor} stroke={stroke} strokeWidth={1.6} />
+            <circle cx={0} cy={-2} r={3.2} fill={skin.headBowColor} stroke={stroke} strokeWidth={1.5} />
+          </g>
+        )}
         {skin.style !== "silhouette" && (
           <>
             <circle cx={2} cy={-26} r={2.1} fill={stroke} />
@@ -546,13 +616,25 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
         )}
       </g>
 
-      {/* LAYER 7: FRONT ARM & HAND */}
+      {/* LAYER 7: FRONT ARM & HAND (Seamless continuous two-pass polyline — ZERO elbow seam!) */}
       <g data-limb="arm_front">
-        <line x1={fsAdj.x} y1={fsAdj.y} x2={frontArm.mid.x} y2={frontArm.mid.y} stroke={stroke} strokeWidth={15} strokeLinecap="round" />
-        <line x1={fsAdj.x} y1={fsAdj.y} x2={frontArm.mid.x} y2={frontArm.mid.y} stroke={skin.topColor} strokeWidth={10.5} strokeLinecap="round" />
-        <line x1={frontArm.mid.x} y1={frontArm.mid.y} x2={frontArm.end.x} y2={frontArm.end.y} stroke={stroke} strokeWidth={13} strokeLinecap="round" />
-        <line x1={frontArm.mid.x} y1={frontArm.mid.y} x2={frontArm.end.x} y2={frontArm.end.y} stroke={skin.topColor} strokeWidth={9} strokeLinecap="round" />
-        <circle cx={frontArm.end.x} cy={frontArm.end.y} r={5.8} fill={skin.skinColor} stroke={stroke} strokeWidth={sw * 0.8} />
+        <polyline
+          points={`${fsAdj.x.toFixed(1)},${fsAdj.y.toFixed(1)} ${frontArm.mid.x.toFixed(1)},${frontArm.mid.y.toFixed(1)} ${frontArm.end.x.toFixed(1)},${frontArm.end.y.toFixed(1)}`}
+          fill="none"
+          stroke={stroke}
+          strokeWidth={14}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <polyline
+          points={`${fsAdj.x.toFixed(1)},${fsAdj.y.toFixed(1)} ${frontArm.mid.x.toFixed(1)},${frontArm.mid.y.toFixed(1)} ${frontArm.end.x.toFixed(1)},${frontArm.end.y.toFixed(1)}`}
+          fill="none"
+          stroke={skin.topColor}
+          strokeWidth={9.6}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <circle cx={frontArm.end.x} cy={frontArm.end.y} r={5.6} fill={skin.skinColor} stroke={stroke} strokeWidth={sw * 0.8} />
         {handProp && (
           <g transform={`translate(${frontArm.end.x.toFixed(1)}, ${frontArm.end.y.toFixed(1)})`}>
             {handProp}
