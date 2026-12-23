@@ -157,6 +157,44 @@ function fkLimb(root: Vec2, upperLen: number, lowerLen: number, upperDeg: number
   return { mid, end };
 }
 
+/**
+ * Seamless Tapered Organic Limb Path Builder:
+ * Generates ONE continuous closed smooth silhouette from root -> joint -> tip
+ * that tapers naturally (wider at shoulder/thigh, slender at wrist/ankle) with ZERO joint seams!
+ */
+function taperedLimbPath(a: Vec2, b: Vec2, c: Vec2, rA: number, rB: number, rC: number): string {
+  const norm = (p1: Vec2, p2: Vec2): Vec2 => {
+    const dx = p2.x - p1.x;
+    const dy = p2.y - p1.y;
+    const len = Math.max(0.001, Math.hypot(dx, dy));
+    return { x: -dy / len, y: dx / len };
+  };
+  const n1 = norm(a, b);
+  const n2 = norm(b, c);
+  const nmLen = Math.max(0.001, Math.hypot(n1.x + n2.x, n1.y + n2.y));
+  const nm = { x: (n1.x + n2.x) / nmLen, y: (n1.y + n2.y) / nmLen };
+
+  const aL = { x: a.x + n1.x * rA, y: a.y + n1.y * rA };
+  const aR = { x: a.x - n1.x * rA, y: a.y - n1.y * rA };
+  const bL = { x: b.x + nm.x * rB, y: b.y + nm.y * rB };
+  const bR = { x: b.x - nm.x * rB, y: b.y - nm.y * rB };
+  const cL = { x: c.x + n2.x * rC, y: c.y + n2.y * rC };
+  const cR = { x: c.x - n2.x * rC, y: c.y - n2.y * rC };
+
+  return [
+    `M ${aL.x.toFixed(1)},${aL.y.toFixed(1)}`,
+    `Q ${bL.x.toFixed(1)},${bL.y.toFixed(1)} ${cL.x.toFixed(1)},${cL.y.toFixed(1)}`,
+    `A ${rC.toFixed(1)},${rC.toFixed(1)} 0 0 1 ${cR.x.toFixed(1)},${cR.y.toFixed(1)}`,
+    `Q ${bR.x.toFixed(1)},${bR.y.toFixed(1)} ${aR.x.toFixed(1)},${aR.y.toFixed(1)}`,
+    `A ${rA.toFixed(1)},${rA.toFixed(1)} 0 0 1 ${aL.x.toFixed(1)},${aL.y.toFixed(1)} Z`,
+  ].join(" ");
+}
+
+/** Graceful sculpted illustrated hand with thumb contour (replaces flat circle dot!) */
+function sculptedHandPath(x: number, y: number, r = 5.6): string {
+  return `M ${(x - r * 0.7).toFixed(1)},${(y - r * 0.5).toFixed(1)} Q ${(x + r * 0.4).toFixed(1)},${(y - r * 1.1).toFixed(1)} ${(x + r * 1.1).toFixed(1)},${(y - r * 0.1).toFixed(1)} Q ${(x + r * 1.2).toFixed(1)},${(y + r * 0.9).toFixed(1)} ${(x - r * 0.1).toFixed(1)},${(y + r * 0.95).toFixed(1)} Q ${(x - r * 1.1).toFixed(1)},${(y + r * 0.6).toFixed(1)} ${(x - r * 0.7).toFixed(1)},${(y - r * 0.5).toFixed(1)} Z`;
+}
+
 function shadeHex(hex: string, factor = 0.78): string {
   const clean = hex.replace("#", "");
   if (clean.length !== 6) return hex;
@@ -582,43 +620,25 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
         />
       )}
 
-      {/* LAYER 2: BACK ARM (Seamless continuous two-pass polyline — ZERO elbow seam!) */}
+      {/* LAYER 2: BACK ARM (Seamless tapered organic silhouette + sculpted hand!) */}
       <g data-limb="arm_back">
-        <polyline
-          points={`${bsAdj.x.toFixed(1)},${bsAdj.y.toFixed(1)} ${backArm.mid.x.toFixed(1)},${backArm.mid.y.toFixed(1)} ${backArm.end.x.toFixed(1)},${backArm.end.y.toFixed(1)}`}
-          fill="none"
+        <path
+          d={taperedLimbPath(bsAdj, backArm.mid, backArm.end, 6.2, 5.2, 4.0)}
+          fill={backTop}
           stroke={stroke}
-          strokeWidth={13.5}
-          strokeLinecap="round"
+          strokeWidth={sw * 0.92}
           strokeLinejoin="round"
         />
-        <polyline
-          points={`${bsAdj.x.toFixed(1)},${bsAdj.y.toFixed(1)} ${backArm.mid.x.toFixed(1)},${backArm.mid.y.toFixed(1)} ${backArm.end.x.toFixed(1)},${backArm.end.y.toFixed(1)}`}
-          fill="none"
-          stroke={backTop}
-          strokeWidth={9.2}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <circle cx={backArm.end.x} cy={backArm.end.y} r={5.4} fill={backSkin} stroke={stroke} strokeWidth={sw * 0.8} />
+        <path d={sculptedHandPath(backArm.end.x, backArm.end.y, 5.2)} fill={backSkin} stroke={stroke} strokeWidth={sw * 0.78} />
       </g>
 
-      {/* LAYER 3: BACK LEG & BACK FOOT (Seamless continuous two-pass polyline — ZERO knee seam!) */}
+      {/* LAYER 3: BACK LEG & BACK FOOT (Seamless tapered thigh -> slender ankle!) */}
       <g data-limb="leg_back">
-        <polyline
-          points={`${bhAdj.x.toFixed(1)},${bhAdj.y.toFixed(1)} ${backLeg.mid.x.toFixed(1)},${backLeg.mid.y.toFixed(1)} ${backLeg.end.x.toFixed(1)},${(backLeg.end.y - 4).toFixed(1)}`}
-          fill="none"
+        <path
+          d={taperedLimbPath(bhAdj, backLeg.mid, { x: backLeg.end.x, y: backLeg.end.y - 4 }, 8.2, 6.6, 4.9)}
+          fill={backBottom}
           stroke={stroke}
-          strokeWidth={16.5}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <polyline
-          points={`${bhAdj.x.toFixed(1)},${bhAdj.y.toFixed(1)} ${backLeg.mid.x.toFixed(1)},${backLeg.mid.y.toFixed(1)} ${backLeg.end.x.toFixed(1)},${(backLeg.end.y - 4).toFixed(1)}`}
-          fill="none"
-          stroke={backBottom}
-          strokeWidth={12}
-          strokeLinecap="round"
+          strokeWidth={sw * 0.92}
           strokeLinejoin="round"
         />
       </g>
@@ -631,22 +651,13 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
         />
       </g>
 
-      {/* LAYER 4: FRONT LEG & FRONT FOOT (Seamless continuous two-pass polyline — ZERO knee seam!) */}
+      {/* LAYER 4: FRONT LEG & FRONT FOOT (Seamless tapered thigh -> slender ankle!) */}
       <g data-limb="leg_front">
-        <polyline
-          points={`${fhAdj.x.toFixed(1)},${fhAdj.y.toFixed(1)} ${frontLeg.mid.x.toFixed(1)},${frontLeg.mid.y.toFixed(1)} ${frontLeg.end.x.toFixed(1)},${(frontLeg.end.y - 4).toFixed(1)}`}
-          fill="none"
+        <path
+          d={taperedLimbPath(fhAdj, frontLeg.mid, { x: frontLeg.end.x, y: frontLeg.end.y - 4 }, 8.6, 6.9, 5.1)}
+          fill={skin.bottomColor}
           stroke={stroke}
-          strokeWidth={17.5}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <polyline
-          points={`${fhAdj.x.toFixed(1)},${fhAdj.y.toFixed(1)} ${frontLeg.mid.x.toFixed(1)},${frontLeg.mid.y.toFixed(1)} ${frontLeg.end.x.toFixed(1)},${(frontLeg.end.y - 4).toFixed(1)}`}
-          fill="none"
-          stroke={skin.bottomColor}
-          strokeWidth={13}
-          strokeLinecap="round"
+          strokeWidth={sw * 0.92}
           strokeLinejoin="round"
         />
       </g>
@@ -975,25 +986,16 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
         )}
       </g>
 
-      {/* LAYER 7: FRONT ARM & HAND (Seamless continuous two-pass polyline — ZERO elbow seam!) */}
+      {/* LAYER 7: FRONT ARM & HAND (Seamless tapered organic silhouette + sculpted hand!) */}
       <g data-limb="arm_front">
-        <polyline
-          points={`${fsAdj.x.toFixed(1)},${fsAdj.y.toFixed(1)} ${frontArm.mid.x.toFixed(1)},${frontArm.mid.y.toFixed(1)} ${frontArm.end.x.toFixed(1)},${frontArm.end.y.toFixed(1)}`}
-          fill="none"
+        <path
+          d={taperedLimbPath(fsAdj, frontArm.mid, frontArm.end, 6.5, 5.4, 4.2)}
+          fill={`url(#topG_${uid})`}
           stroke={stroke}
-          strokeWidth={14}
-          strokeLinecap="round"
+          strokeWidth={sw * 0.92}
           strokeLinejoin="round"
         />
-        <polyline
-          points={`${fsAdj.x.toFixed(1)},${fsAdj.y.toFixed(1)} ${frontArm.mid.x.toFixed(1)},${frontArm.mid.y.toFixed(1)} ${frontArm.end.x.toFixed(1)},${frontArm.end.y.toFixed(1)}`}
-          fill="none"
-          stroke={skin.topColor}
-          strokeWidth={9.6}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <circle cx={frontArm.end.x} cy={frontArm.end.y} r={5.6} fill={skin.skinColor} stroke={stroke} strokeWidth={sw * 0.8} />
+        <path d={sculptedHandPath(frontArm.end.x, frontArm.end.y, 5.5)} fill={skin.skinColor} stroke={stroke} strokeWidth={sw * 0.78} />
         {handProp && (
           <g transform={`translate(${frontArm.end.x.toFixed(1)}, ${frontArm.end.y.toFixed(1)})`}>
             {handProp}

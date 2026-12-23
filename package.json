@@ -1,6 +1,6 @@
 {
   "name": "@cinevec/engine",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "description": "CineVec Pure-Vector Cinema Engine — CinemaStageCamera 4-Plane Parallax, CinemaOptics, Stage25D HD-2D, FullBodyRig 4-View, BrollShot, ExpositionMontage, CrowdLayer & Physical QA Gates",
   "type": "module",
   "main": "./src/index.ts",
