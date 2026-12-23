@@ -55,3 +55,19 @@ export {
   type CrowdLayerProps,
   type CrowdMode,
 } from "./crowd-layer";
+
+export {
+  RiveActor,
+  type RiveActorProps,
+  type RiveFraming,
+} from "./rive-actor";
+
+export {
+  ShotCamera,
+  CharacterLOD,
+  resolveCharacterLOD,
+  type ShotFraming,
+  type CharacterLodTier,
+  type ShotCameraProps,
+  type CharacterLODProps,
+} from "./shot-camera";
