@@ -464,11 +464,11 @@ export function evaluatePose(action: RigAction, t: number): BiomechPose {
         backKneeBend: -68,
       };
     case "cry": {
-      // Bowed head + gentle sobbing chest tremor + hands raised near face
+      // Bowed head + gentle sobbing chest tremor + hands raised near face (upright spine <= 5 deg)
       const sob = Math.sin(t * 6.4) * 1.8;
       return {
         chestLift: sob,
-        torsoLeanDeg: 5.5,
+        torsoLeanDeg: 4.2,
         headTiltDeg: 9.5 + sob * 0.6,
         isKneeling: false,
         isWalking: false,
