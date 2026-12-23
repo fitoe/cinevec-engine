@@ -170,61 +170,68 @@ export const CinemaOpticsLayer: React.FC<CinemaOpticsProps> = ({
       <AbsoluteFill style={{ pointerEvents: "none", mixBlendMode: "screen" }}>
         <svg viewBox="0 0 1280 720" width="100%" height="100%">
           <defs>
-            <linearGradient id="cineGodRayGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={rayColor} stopOpacity={0.34 * godRays} />
-              <stop offset="58%" stopColor={rayColor} stopOpacity={0.11 * godRays} />
+            <filter id="cineRayBlur" x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="38" />
+            </filter>
+            <filter id="cineFlareBlur" x="-30%" y="-100%" width="160%" height="300%">
+              <feGaussianBlur stdDeviation="4" />
+            </filter>
+            <linearGradient id="cineGodRayGrad" x1="0" y1="0" x2="0.22" y2="1">
+              <stop offset="0%" stopColor={rayColor} stopOpacity={0} />
+              <stop offset="18%" stopColor={rayColor} stopOpacity={0.18 * godRays} />
+              <stop offset="55%" stopColor={rayColor} stopOpacity={0.08 * godRays} />
               <stop offset="100%" stopColor={rayColor} stopOpacity={0} />
             </linearGradient>
             <radialGradient id="cineHalation" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stopColor={halationColor} stopOpacity={0.48 * halation} />
-              <stop offset="45%" stopColor={halationColor} stopOpacity={0.14 * halation} />
+              <stop offset="0%" stopColor={halationColor} stopOpacity={0.38 * halation} />
+              <stop offset="48%" stopColor={halationColor} stopOpacity={0.1 * halation} />
               <stop offset="100%" stopColor={halationColor} stopOpacity={0} />
             </radialGradient>
             <linearGradient id="cineAnamorphic" x1="0" y1="0" x2="1" y2="0">
               <stop offset="0%" stopColor={flareColor} stopOpacity={0} />
-              <stop offset="32%" stopColor={flareColor} stopOpacity={0.18 * anamorphicFlare} />
-              <stop offset="50%" stopColor="#ffffff" stopOpacity={0.62 * anamorphicFlare} />
-              <stop offset="68%" stopColor={flareColor} stopOpacity={0.18 * anamorphicFlare} />
+              <stop offset="32%" stopColor={flareColor} stopOpacity={0.14 * anamorphicFlare} />
+              <stop offset="50%" stopColor="#ffffff" stopOpacity={0.42 * anamorphicFlare} />
+              <stop offset="68%" stopColor={flareColor} stopOpacity={0.14 * anamorphicFlare} />
               <stop offset="100%" stopColor={flareColor} stopOpacity={0} />
             </linearGradient>
           </defs>
 
-          {/* Drifting Volumetric God-Ray Shafts */}
+          {/* Soft Off-Screen Volumetric God-Ray Shafts (diagonal, blurred, never flat-topped trapezoids) */}
           {godRays > 0 && (
-            <g style={{ filter: "blur(10px)" }}>
+            <g filter="url(#cineRayBlur)">
               <polygon
-                points={`${lightX - 160 + rayDrift},${lightY - 40} ${lightX + 120 + rayDrift},${lightY - 40} ${lightX + 410 + rayDrift * 1.4},740 ${lightX - 380 + rayDrift * 1.2},740`}
+                points={`${lightX - 420 + rayDrift},-180 ${lightX - 180 + rayDrift},-180 ${lightX + 260 + rayDrift * 1.2},820 ${lightX - 180 + rayDrift},820`}
                 fill="url(#cineGodRayGrad)"
               />
               <polygon
-                points={`${lightX - 45 - rayDrift * 0.6},${lightY - 20} ${lightX + 55 - rayDrift * 0.6},${lightY - 20} ${lightX + 190 - rayDrift},740 ${lightX - 140 - rayDrift},740`}
+                points={`${lightX - 120 - rayDrift * 0.5},-180 ${lightX + 90 - rayDrift * 0.5},-180 ${lightX + 520 - rayDrift},820 ${lightX + 180 - rayDrift},820`}
                 fill="url(#cineGodRayGrad)"
-                opacity={0.75}
+                opacity={0.7}
               />
               <polygon
-                points={`${lightX + 140 + rayDrift * 0.5},${lightY} ${lightX + 220 + rayDrift * 0.5},${lightY} ${lightX + 540 + rayDrift},740 ${lightX + 260 + rayDrift},740`}
+                points={`${lightX + 190 + rayDrift * 0.4},-180 ${lightX + 360 + rayDrift * 0.4},-180 ${lightX + 780 + rayDrift},820 ${lightX + 520 + rayDrift},820`}
                 fill="url(#cineGodRayGrad)"
-                opacity={0.55}
+                opacity={0.45}
               />
             </g>
           )}
 
           {/* Specular Halation / Optical Bloom */}
           {halation > 0 && (
-            <circle cx={lightX} cy={lightY + 140} r={290} fill="url(#cineHalation)" />
+            <circle cx={lightX} cy={lightY + 120} r={320} fill="url(#cineHalation)" />
           )}
 
           {/* Subtle Anamorphic Horizontal Lens Flare */}
           {anamorphicFlare > 0 && (
             <rect
-              x={lightX - 520}
-              y={lightY + 132}
-              width={1040}
-              height={14}
-              rx={7}
+              x={lightX - 480}
+              y={lightY + 114}
+              width={960}
+              height={10}
+              rx={5}
               fill="url(#cineAnamorphic)"
               opacity={flarePulse}
-              style={{ filter: "blur(3px)" }}
+              filter="url(#cineFlareBlur)"
             />
           )}
 
