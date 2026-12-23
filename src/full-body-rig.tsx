@@ -32,7 +32,15 @@ export interface CharacterSkin {
   skirtColor?: string;
   /** Optional iconic ribbon hair bow color (e.g. Snow White red bow) */
   headBowColor?: string;
-  headgear?: "none" | "crown" | "cap" | "bob_hair";
+  /** Optional fairytale beard color (Dwarfs, Elders, Wizards) */
+  beardColor?: string;
+  /** Optional puffed royal shoulder sleeves (e.g. Snow White) */
+  puffSleeves?: boolean;
+  /** Optional dramatic high gothic collar (e.g. Evil Queen) */
+  highCollar?: boolean;
+  /** Optional directional rim-light tint tying character into scene light */
+  rimLightColor?: string;
+  headgear?: "none" | "crown" | "cap" | "bob_hair" | "gnome_hat";
   /** Long flowing hair behind head & shoulders (prevents royal/female characters looking short-haired!) */
   hairStyle?: "short" | "bob" | "long";
   /** Optional flowing royal cape/cloak billowing behind torso */
@@ -737,14 +745,38 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
             strokeWidth={sw * 0.72}
           />
         )}
+        {/* Dramatic High Gothic Royal Collar (Evil Queen) */}
+        {skin.highCollar && (
+          <path
+            d={`M ${(scAdj.x - shoulderHalfW - 4).toFixed(1)},${(scAdj.y + 2).toFixed(1)} L ${(scAdj.x - shoulderHalfW - 10).toFixed(1)},${(scAdj.y - 30).toFixed(1)} Q ${scAdj.x.toFixed(1)},${(scAdj.y - 16).toFixed(1)} ${(scAdj.x + shoulderHalfW + 10).toFixed(1)},${(scAdj.y - 30).toFixed(1)} L ${(scAdj.x + shoulderHalfW + 4).toFixed(1)},${(scAdj.y + 2).toFixed(1)} Z`}
+            fill={skin.topColor}
+            stroke={stroke}
+            strokeWidth={sw * 0.85}
+            opacity={0.94}
+          />
+        )}
+        {/* Iconic Royal Puffed Sleeves (Snow White) */}
+        {skin.puffSleeves && (
+          <g>
+            <ellipse cx={bsAdj.x} cy={bsAdj.y + 2} rx={9.5} ry={10.5} fill={`url(#topG_${uid})`} stroke={stroke} strokeWidth={sw * 0.8} />
+            <ellipse cx={fsAdj.x} cy={fsAdj.y + 2} rx={10} ry={11} fill={`url(#topG_${uid})`} stroke={stroke} strokeWidth={sw * 0.8} />
+            <ellipse cx={fsAdj.x + 1} cy={fsAdj.y + 2} rx={2.5} ry={5} fill="#d92638" opacity={0.82} />
+          </g>
+        )}
       </g>
 
-      {/* LAYER 6: NECK & HEAD (Explicit anatomy for front / three_quarter / side / back!) */}
+      {/* LAYER 6: NECK & HEAD (Sculpted jawline, illustrated eyes with sclera/iris/lashes, beards & gnome hats!) */}
       <g
         data-part="head"
         transform={`translate(${ntAdj.x.toFixed(1)}, ${ntAdj.y.toFixed(1)}) rotate(${isSym ? 0 : pose.headTiltDeg.toFixed(1)})`}
       >
-        <rect x={-5.5} y={-8} width={11} height={18} rx={4} fill={skin.skinColor} stroke={stroke} strokeWidth={sw * 0.8} />
+        {/* Organic tapered neck (no rigid peg-doll rectangle!) */}
+        <path
+          d="M -5,-9 Q -6,2 -9,11 L 9,11 Q 6,2 5,-9 Z"
+          fill={skinShadow}
+          stroke={stroke}
+          strokeWidth={sw * 0.72}
+        />
         {isBack ? (
           <>
             {/* BACK VIEW: Full hair covers head — ZERO facial features! */}
@@ -829,23 +861,48 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
                     <ellipse cx={isSide ? 9.5 : 9.5} cy={-19} rx={3.8} ry={2.1} fill="#e86878" opacity={0.26} />
                   )}
 
-                  {/* Eyes with natural blinking + bright white specular catchlights */}
+                  {/* Expressive Illustrated Eyes (white sclera + colored iris + pupil + curved upper lash + catchlight!) */}
                   {eyeCoords.map((ex, idx) =>
                     isBlinking ? (
                       <path
                         key={idx}
-                        d={`M ${(ex - 3).toFixed(1)},-25 Q ${ex.toFixed(1)},-23.2 ${(ex + 3).toFixed(1)},-25`}
+                        d={`M ${(ex - 3.6).toFixed(1)},-25 Q ${ex.toFixed(1)},-22.8 ${(ex + 3.6).toFixed(1)},-25`}
                         fill="none"
                         stroke={stroke}
-                        strokeWidth={1.9}
+                        strokeWidth={2}
                         strokeLinecap="round"
                       />
                     ) : (
                       <g key={idx}>
-                        <circle cx={ex} cy={-25.2} r={eyeR} fill={stroke} />
-                        <circle cx={ex - 0.9} cy={-26.2} r={1.05} fill="#ffffff" />
+                        <ellipse cx={ex} cy={-25.2} rx={eyeR + 1.3} ry={eyeR + 0.6} fill="#ffffff" stroke={stroke} strokeWidth={1.1} />
+                        <circle cx={ex + (isFront ? 0 : 0.6)} cy={-25.2} r={eyeR * 0.78} fill="#222a3e" />
+                        <circle cx={ex + (isFront ? 0 : 0.6)} cy={-25.2} r={eyeR * 0.45} fill="#0a0c14" />
+                        <circle cx={ex - 0.8} cy={-26.4} r={1.15} fill="#ffffff" />
+                        {/* Curved expressive upper lash line */}
+                        <path
+                          d={`M ${(ex - eyeR - 1.5).toFixed(1)},-26.2 Q ${ex.toFixed(1)},${(-28.4 - eyeR * 0.35).toFixed(1)} ${(ex + eyeR + 1.5).toFixed(1)},-26.0`}
+                          fill="none"
+                          stroke={stroke}
+                          strokeWidth={1.7}
+                          strokeLinecap="round"
+                        />
                       </g>
                     )
+                  )}
+
+                  {/* Sculpted Fairytale Fluffy Beard (Dwarfs, Elders, Wizards) */}
+                  {skin.beardColor && (
+                    <g>
+                      <path
+                        d={`M ${(mouthX - 15).toFixed(1)},-17 Q ${(mouthX - 18).toFixed(1)},4 ${mouthX.toFixed(1)},14 Q ${(mouthX + 18).toFixed(1)},4 ${(mouthX + 15).toFixed(1)},-17 Q ${mouthX.toFixed(1)},-11 ${(mouthX - 15).toFixed(1)},-17 Z`}
+                        fill={skin.beardColor}
+                        stroke={stroke}
+                        strokeWidth={sw * 0.75}
+                        strokeLinejoin="round"
+                      />
+                      {/* Rosy fairytale nose above beard */}
+                      <ellipse cx={mouthX} cy={-19.5} rx={3.8} ry={2.8} fill="#e89488" stroke={stroke} strokeWidth={1.1} />
+                    </g>
                   )}
 
                   {/* Expressive emotion-driven eyebrows */}
@@ -885,13 +942,26 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
           </>
         )}
 
-        {/* Flush golden crown seated directly on hair line (visible from all 4 views!) */}
+        {/* Flush golden crown with ruby center jewel */}
         {skin.headgear === "crown" && (
-          <polygon
-            points="-15,-41 -13,-61 -4,-48 1,-65 7,-48 15,-59 14,-41"
-            fill="#1a1226"
-            stroke="#ffd470"
-            strokeWidth={2.4}
+          <g>
+            <polygon
+              points="-15,-41 -13,-61 -4,-48 1,-65 7,-48 15,-59 14,-41"
+              fill="#1a1226"
+              stroke="#ffd470"
+              strokeWidth={2.4}
+            />
+            <circle cx={1} cy={-46} r={2.6} fill="#e62844" />
+          </g>
+        )}
+        {/* Iconic Drooping Fairytale Gnome / Dwarf Hat */}
+        {skin.headgear === "gnome_hat" && (
+          <path
+            d="M -22,-36 Q -18,-72 4,-74 Q 24,-74 28,-54 Q 14,-56 10,-46 L 21,-36 Q 0,-32 -22,-36 Z"
+            fill={skin.topColor}
+            stroke={stroke}
+            strokeWidth={sw * 0.85}
+            strokeLinejoin="round"
           />
         )}
         {/* Iconic Ribbon Hair Bow (visible from front, 3/4, side, and back!) */}
