@@ -11,6 +11,7 @@ import {
 import { TransitionSeries, linearTiming } from "@remotion/transitions";
 import { fade } from "@remotion/transitions/fade";
 import { slide } from "@remotion/transitions/slide";
+import { evaluateAudioDucking } from "./sound-design";
 
 export type CinemaTransitionKind = "cut" | "fade" | "slide_left" | "slide_right";
 
@@ -127,15 +128,23 @@ export const CinemaFilmComposer: React.FC<CinemaFilmComposerProps> = ({
 }) => {
   const totalFrames = computeFilmDuration(shots);
 
+  const duckCues = voiceCues.map((c) => ({
+    startFrame: c.startFrame,
+    durationFrames: c.durationInFrames,
+  }));
+
   const bgmVolume = (f: number) => {
     const base = bgm?.baseVolume ?? 0.38;
-    const duck = bgm?.duckVolume ?? 0.14;
-    const speaking = voiceCues.some((c) => f >= c.startFrame - 6 && f <= c.startFrame + c.durationInFrames + 6);
-    const edge = interpolate(f, [0, 28, Math.max(29, totalFrames - 48), totalFrames], [0, 1, 1, 0], {
-      extrapolateLeft: "clamp",
-      extrapolateRight: "clamp",
+    const duckRatio = (bgm?.duckVolume ?? 0.14) / Math.max(0.01, base);
+    return evaluateAudioDucking(f, duckCues, {
+      baseVolume: base,
+      duckedVolume: Math.max(0.1, Math.min(1, duckRatio)),
+      attackFrames: 10,
+      releaseFrames: 18,
+      fadeInFrames: 28,
+      fadeOutFrames: 48,
+      totalFrames,
     });
-    return (speaking ? duck : base) * edge;
   };
 
   return (

@@ -158,6 +158,20 @@ export {
   type EnchantedForestLayerProps,
 } from "./environment-kit";
 
+// ===== v4.0 STORYBOARD COMPILER DSL & SMOOTH AUDIO DUCKING =====
+export {
+  compileStoryboard,
+  type StoryboardVoiceBinding,
+  type StoryboardBeatSpec,
+  type CompiledStoryboard,
+} from "./storyboard-dsl";
+
+export {
+  evaluateAudioDucking,
+  type AudioDuckingCue,
+  type AudioDuckingOptions,
+} from "./sound-design";
+
 export {
   ShotCamera,
   CharacterLOD,

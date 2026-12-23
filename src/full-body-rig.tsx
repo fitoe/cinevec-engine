@@ -802,10 +802,10 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
         )}
       </g>
 
-      {/* LAYER 6: NECK & HEAD (Sculpted jawline, illustrated eyes with sclera/iris/lashes, beards & gnome hats!) */}
+      {/* LAYER 6: NECK & HEAD (Sculpted jawline, illustrated eyes with sclera/iris/lashes, rim-light & micro-nod!) */}
       <g
         data-part="head"
-        transform={`translate(${ntAdj.x.toFixed(1)}, ${ntAdj.y.toFixed(1)}) rotate(${isSym ? 0 : pose.headTiltDeg.toFixed(1)})`}
+        transform={`translate(${ntAdj.x.toFixed(1)}, ${ntAdj.y.toFixed(1)}) rotate(${((isSym ? 0 : pose.headTiltDeg) + micro.headNodDeg * 0.65).toFixed(1)})`}
       >
         {/* Organic tapered neck (no rigid peg-doll rectangle!) */}
         <path
@@ -843,6 +843,38 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
             ) : (
               <ellipse cx={0} cy={-26} rx={19} ry={22} fill={`url(#faceG_${uid})`} stroke={stroke} strokeWidth={sw} />
             )}
+
+            {/* Directional Rim-Light Crescent on lit side of head (ties character into scene light!) */}
+            {(lightX !== undefined || skin.rimLightColor) && (
+              <path
+                data-fx="rim-light"
+                d={
+                  (lightX !== undefined ? (lightX >= x ? 1 : -1) * effFacing : 1) >= 0
+                    ? "M 5,-46 C 17,-41 20,-24 14,-11"
+                    : "M -5,-46 C -17,-41 -20,-24 -14,-11"
+                }
+                fill="none"
+                stroke={skin.rimLightColor ?? "#e6f4ff"}
+                strokeWidth={2.4}
+                strokeLinecap="round"
+                opacity={0.52}
+              />
+            )}
+
+            {/* Subtle Glistening Tear Glint on sad / fear acting */}
+            {(emotion === "sad" || emotion === "fear") && (
+              <circle cx={isFront ? 6.5 : 8.5} cy={-21.5} r={1.6} fill="#d8f4ff" opacity={0.85} />
+            )}
+
+            {/* Glossy Hair Crown Specular Sheen Arc */}
+            <path
+              d="M -10,-42 Q 0,-47 11,-41"
+              fill="none"
+              stroke="#ffffff"
+              strokeWidth={2.2}
+              strokeLinecap="round"
+              opacity={0.24}
+            />
 
             {/* Hair cap per style + soft specular hair sheen arc */}
             {skin.headgear === "bob_hair" || skin.hairStyle === "bob" ? (
