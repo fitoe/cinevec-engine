@@ -6,6 +6,8 @@ export type CinemaShotPreset =
   | "establishing_crane"
   | "slow_push_in"
   | "dialogue_ots"
+  | "mcu_speaker"
+  | "dramatic_dolly"
   | "pan_reveal"
   | "dolly_track"
   | "hero_low_angle"
@@ -108,6 +110,18 @@ export const CinemaStageCamera: React.FC<CinemaStageCameraProps> = ({
       panX = interpolate(ease, [0, 1], [-18 * intensity, 14 * intensity]);
       panY = interpolate(ease, [0, 1], [6, -4]);
       zoom = interpolate(ease, [0, 1], [1.14, 1.24]);
+      break;
+    case "mcu_speaker":
+      // True cinema Medium Close-Up framing upper body & expressive face
+      panX = interpolate(ease, [0, 1], [-12 * intensity, 10 * intensity]);
+      panY = interpolate(ease, [0, 1], [4, -4]);
+      zoom = interpolate(ease, [0, 1], [1.42, 1.56]);
+      break;
+    case "dramatic_dolly":
+      // Emotional crescendo dolly push-in
+      panX = interpolate(ease, [0, 1], [-8 * intensity, 8 * intensity]);
+      panY = interpolate(ease, [0, 1], [12 * intensity, -8 * intensity]);
+      zoom = interpolate(ease, [0, 1], [1.06, 1.36]);
       break;
     case "pan_reveal":
       // Smooth horizontal director pan revealing the subject from environment

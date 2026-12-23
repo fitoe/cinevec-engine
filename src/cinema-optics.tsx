@@ -28,6 +28,8 @@ export interface CinemaOpticsProps {
   flareColor?: string;
   /** Foreground bokeh dust motes count */
   bokehCount?: number;
+  /** Hand-painted Cartoon Saloon / Ghibli watercolor paper texture intensity (0 = off, 0.12 = subtle storybook) */
+  storybookPaper?: number;
   children: React.ReactNode;
 }
 
@@ -138,6 +140,7 @@ export const CinemaOpticsLayer: React.FC<CinemaOpticsProps> = ({
   anamorphicFlare = 0.35,
   flareColor = "#7ce0ff",
   bokehCount = 16,
+  storybookPaper = 0.11,
   children,
 }) => {
   const tint = LUT_TINT[lut];
@@ -255,6 +258,19 @@ export const CinemaOpticsLayer: React.FC<CinemaOpticsProps> = ({
             background: `radial-gradient(ellipse at 50% 48%, rgba(0,0,0,0) 52%, rgba(2,3,8,${(0.76 * vignette).toFixed(2)}) 100%)`,
           }}
         />
+      )}
+
+      {/* Hand-Painted Storybook Watercolor / Rag Paper Texture (Cartoon Saloon Feel!) */}
+      {storybookPaper > 0 && (
+        <AbsoluteFill style={{ pointerEvents: "none", opacity: storybookPaper, mixBlendMode: "soft-light" }}>
+          <svg viewBox="0 0 1280 720" width="100%" height="100%">
+            <filter id="cineStorybookPaper">
+              <feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="4" seed="7" stitchTiles="stitch" />
+              <feColorMatrix type="saturate" values="0.15" />
+            </filter>
+            <rect width="1280" height="720" filter="url(#cineStorybookPaper)" />
+          </svg>
+        </AbsoluteFill>
       )}
 
       {/* Organic 24fps 35mm Celluloid Film Grain */}

@@ -38,6 +38,7 @@ export {
   type CharacterSkin,
   type RigAction,
   type RigView,
+  type RigEmotion,
 } from "./full-body-rig";
 
 export {

@@ -1,6 +1,8 @@
-import React from "react";
+import React, { useId } from "react";
 
 export type RigView = "front" | "three_quarter" | "side" | "back";
+
+export type RigEmotion = "neutral" | "happy" | "sad" | "fear" | "angry" | "wonder";
 
 export type RigAction =
   | "idle"
@@ -49,6 +51,8 @@ export interface FullBodyRigProps {
   view?: RigView;
   /** Explicit opt-in required if a character deliberately breaks the fourth wall (`action="talk"` + `view="front"`) */
   directToCamera?: boolean;
+  /** Expressive facial acting emotion (dynamically shapes brows, eyes, mouth & blush) */
+  emotion?: RigEmotion;
   t: number;
   action?: RigAction;
   scale?: number;
@@ -399,6 +403,7 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
   lookAtX,
   view: viewProp,
   directToCamera = false,
+  emotion = "neutral",
   t,
   action = "idle",
   scale = 1,
@@ -406,6 +411,7 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
   handProp,
   skin,
 }) => {
+  const uid = useId().replace(/:/g, "");
   const resolved = resolveCharacterView({
     x,
     facing,
@@ -418,13 +424,22 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
   const effFacing = resolved.facing;
   const pose = evaluatePose(action, t);
   const stroke = skin.strokeColor ?? "#141c2b";
-  const sw = skin.strokeWidth ?? 2.3;
+  const sw = skin.strokeWidth ?? 2.2;
   const hScale = skin.heightScale ?? 1;
   const shoeColor = skin.shoeColor ?? "#1a1d26";
-  const backTop = shadeHex(skin.topColor, 0.78);
-  const backBottom = shadeHex(skin.bottomColor, 0.74);
-  const backSkin = shadeHex(skin.skinColor, 0.86);
-  const backShoe = shadeHex(shoeColor, 0.8);
+  const backTop = shadeHex(skin.topColor, 0.74);
+  const backBottom = shadeHex(skin.bottomColor, 0.72);
+  const backSkin = shadeHex(skin.skinColor, 0.85);
+  const backShoe = shadeHex(shoeColor, 0.78);
+  const topLight = shadeHex(skin.topColor, 1.18);
+  const topDark = shadeHex(skin.topColor, 0.76);
+  const skirtLight = skin.skirtColor ? shadeHex(skin.skirtColor, 1.14) : topLight;
+  const skirtDark = skin.skirtColor ? shadeHex(skin.skirtColor, 0.78) : topDark;
+  const skinShadow = shadeHex(skin.skinColor, 0.9);
+
+  // Natural deterministic eye blinking every ~3.4 seconds (140ms blink!)
+  const blinkPhase = (t + (skin.name.length * 0.73)) % 3.4;
+  const isBlinking = blinkPhase > 3.26 && emotion !== "fear" && emotion !== "wonder";
 
   const isFront = view === "front";
   const isSide = view === "side";
@@ -508,6 +523,24 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
       data-character={skin.name}
       transform={`translate(${x.toFixed(1)}, ${groundY.toFixed(1)}) scale(${(effFacing * scale).toFixed(3)}, ${scale.toFixed(3)})`}
     >
+      {/* Per-character Storybook Cel-Shading & Rim-Light Gradients */}
+      <defs>
+        <linearGradient id={`topG_${uid}`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor={topLight} />
+          <stop offset="55%" stopColor={skin.topColor} />
+          <stop offset="100%" stopColor={topDark} />
+        </linearGradient>
+        <linearGradient id={`skirtG_${uid}`} x1="0" y1="0" x2="1" y2="0.8">
+          <stop offset="0%" stopColor={skirtLight} />
+          <stop offset="58%" stopColor={skin.skirtColor ?? skin.topColor} />
+          <stop offset="100%" stopColor={skirtDark} />
+        </linearGradient>
+        <radialGradient id={`faceG_${uid}`} cx="38%" cy="35%" r="65%">
+          <stop offset="0%" stopColor={skin.skinColor} />
+          <stop offset="82%" stopColor={skin.skinColor} />
+          <stop offset="100%" stopColor={skinShadow} />
+        </radialGradient>
+      </defs>
       {/* LAYER 1: Ground Contact Shadow */}
       <ellipse cx={0} cy={2} rx={isSide ? 28 : 34} ry={7} fill="#04060d" opacity={0.4} />
 
@@ -618,35 +651,72 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
         />
       </g>
 
-      {/* LAYER 5: TORSO & GARMENT (View-aware width + two-tone princess dress + back cape drape!) */}
+      {/* LAYER 5: TORSO & GARMENT (Cel-shaded fabric gradients, waist sash & dress folds!) */}
       <g data-part="torso">
         {skin.garment === "dress" && skin.skirtColor ? (
           <>
-            {/* Flowing A-line Princess Skirt */}
+            {/* Flowing A-line Princess Skirt with Cel-Shaded Folds */}
             <path
               d={`M ${(pAdj.x - (isSide ? 11 : 16)).toFixed(1)},${(pAdj.y - 12).toFixed(1)} L ${(pAdj.x + (isSide ? 11 : 16)).toFixed(1)},${(pAdj.y - 12).toFixed(1)} Q ${(pAdj.x + skirtHalfW - 6).toFixed(1)},${(pAdj.y + 34).toFixed(1)} ${(pAdj.x + skirtHalfW).toFixed(1)},${(pAdj.y + 78).toFixed(1)} Q ${pAdj.x.toFixed(1)},${(pAdj.y + 84).toFixed(1)} ${(pAdj.x - skirtHalfW).toFixed(1)},${(pAdj.y + 78).toFixed(1)} Q ${(pAdj.x - skirtHalfW + 6).toFixed(1)},${(pAdj.y + 34).toFixed(1)} ${(pAdj.x - (isSide ? 11 : 16)).toFixed(1)},${(pAdj.y - 12).toFixed(1)} Z`}
-              fill={skin.skirtColor}
+              fill={`url(#skirtG_${uid})`}
               stroke={stroke}
               strokeWidth={sw}
               strokeLinejoin="round"
             />
-            {/* Fitted Upper Bodice */}
+            {/* Soft vertical cloth drapery folds */}
+            <path
+              d={`M ${(pAdj.x - 5).toFixed(1)},${(pAdj.y - 4).toFixed(1)} Q ${(pAdj.x - 12).toFixed(1)},${(pAdj.y + 38).toFixed(1)} ${(pAdj.x - 16).toFixed(1)},${(pAdj.y + 78).toFixed(1)} M ${(pAdj.x + 6).toFixed(1)},${(pAdj.y - 4).toFixed(1)} Q ${(pAdj.x + 14).toFixed(1)},${(pAdj.y + 38).toFixed(1)} ${(pAdj.x + 19).toFixed(1)},${(pAdj.y + 77).toFixed(1)}`}
+              fill="none"
+              stroke={skirtDark}
+              strokeWidth={1.8}
+              opacity={0.42}
+            />
+            {/* Fitted Upper Bodice with Gradient */}
             <path
               d={`M ${(scAdj.x - shoulderHalfW).toFixed(1)},${(scAdj.y + 2).toFixed(1)} Q ${scAdj.x.toFixed(1)},${(scAdj.y - 4).toFixed(1)} ${(scAdj.x + shoulderHalfW).toFixed(1)},${(scAdj.y + 2).toFixed(1)} L ${(pAdj.x + (isSide ? 11 : 16)).toFixed(1)},${(pAdj.y - 10).toFixed(1)} L ${(pAdj.x - (isSide ? 11 : 16)).toFixed(1)},${(pAdj.y - 10).toFixed(1)} Z`}
-              fill={skin.topColor}
+              fill={`url(#topG_${uid})`}
               stroke={stroke}
               strokeWidth={sw}
               strokeLinejoin="round"
+            />
+            {/* Waist ribbon belt */}
+            <rect
+              x={pAdj.x - (isSide ? 11 : 16)}
+              y={pAdj.y - 14}
+              width={isSide ? 22 : 32}
+              height={5.5}
+              rx={2}
+              fill={skin.accentColor ?? "#f8f4ea"}
+              stroke={stroke}
+              strokeWidth={1.3}
             />
           </>
         ) : (
-          <path
-            d={`M ${(scAdj.x - shoulderHalfW).toFixed(1)},${(scAdj.y + 2).toFixed(1)} Q ${scAdj.x.toFixed(1)},${(scAdj.y - 4).toFixed(1)} ${(scAdj.x + shoulderHalfW).toFixed(1)},${(scAdj.y + 2).toFixed(1)} L ${(pAdj.x + (skin.garment === "dress" ? skirtHalfW - 10 : waistHalfW)).toFixed(1)},${(pAdj.y + (skin.garment === "coat" ? 36 : skin.garment === "dress" ? 72 : 12)).toFixed(1)} L ${(pAdj.x - (skin.garment === "dress" ? skirtHalfW - 10 : waistHalfW)).toFixed(1)},${(pAdj.y + (skin.garment === "coat" ? 36 : skin.garment === "dress" ? 72 : 12)).toFixed(1)} Z`}
-            fill={skin.topColor}
-            stroke={stroke}
-            strokeWidth={sw}
-            strokeLinejoin="round"
-          />
+          <>
+            <path
+              d={`M ${(scAdj.x - shoulderHalfW).toFixed(1)},${(scAdj.y + 2).toFixed(1)} Q ${scAdj.x.toFixed(1)},${(scAdj.y - 4).toFixed(1)} ${(scAdj.x + shoulderHalfW).toFixed(1)},${(scAdj.y + 2).toFixed(1)} L ${(pAdj.x + (skin.garment === "dress" ? skirtHalfW - 10 : waistHalfW)).toFixed(1)},${(pAdj.y + (skin.garment === "coat" ? 36 : skin.garment === "dress" ? 72 : 12)).toFixed(1)} L ${(pAdj.x - (skin.garment === "dress" ? skirtHalfW - 10 : waistHalfW)).toFixed(1)},${(pAdj.y + (skin.garment === "coat" ? 36 : skin.garment === "dress" ? 72 : 12)).toFixed(1)} Z`}
+              fill={`url(#topG_${uid})`}
+              stroke={stroke}
+              strokeWidth={sw}
+              strokeLinejoin="round"
+            />
+            {/* Tailored waist belt with golden clasp on coats & royal gowns */}
+            {skin.garment !== "pants" && (
+              <g>
+                <rect
+                  x={pAdj.x - waistHalfW}
+                  y={pAdj.y - 10}
+                  width={waistHalfW * 2}
+                  height={6}
+                  rx={2}
+                  fill={topDark}
+                  stroke={stroke}
+                  strokeWidth={1.3}
+                />
+                <rect x={pAdj.x - 3.5} y={pAdj.y - 10.5} width={7} height={7} rx={1.5} fill="#e8be58" stroke={stroke} strokeWidth={1.1} />
+              </g>
+            )}
+          </>
         )}
         {/* Back View Full Cape Drape over shoulders */}
         {isBack && skin.capeColor && (
@@ -692,20 +762,20 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
           </>
         ) : (
           <>
-            {/* Head oval + subtle side nose silhouette on profile view */}
+            {/* Head oval with warm radial shading + subtle side nose silhouette */}
             {isSide ? (
               <path
                 d="M -17,-26 C -17,-48 16,-48 17,-26 L 22,-20 L 17,-16 C 16,-4 -15,-4 -17,-26 Z"
-                fill={skin.skinColor}
+                fill={`url(#faceG_${uid})`}
                 stroke={stroke}
                 strokeWidth={sw}
                 strokeLinejoin="round"
               />
             ) : (
-              <ellipse cx={0} cy={-26} rx={19} ry={22} fill={skin.skinColor} stroke={stroke} strokeWidth={sw} />
+              <ellipse cx={0} cy={-26} rx={19} ry={22} fill={`url(#faceG_${uid})`} stroke={stroke} strokeWidth={sw} />
             )}
 
-            {/* Hair cap per style */}
+            {/* Hair cap per style + soft specular hair sheen arc */}
             {skin.headgear === "bob_hair" || skin.hairStyle === "bob" ? (
               isFront ? (
                 <path
@@ -737,45 +807,81 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
                 strokeWidth={sw * 0.85}
               />
             )}
+            {/* Subtle animated hair sheen highlight */}
+            <path d="M -10,-39 Q 0,-43 10,-38" fill="none" stroke="#ffffff" strokeWidth={2} strokeLinecap="round" opacity={0.22} />
 
-            {/* View-aware Facial Features */}
-            {skin.style !== "silhouette" && (
-              isFront ? (
+            {/* Expressive Feature-Film Facial Acting (Blinking Eyes + Catchlights + Warm Blush + Emotion Brows/Mouth!) */}
+            {skin.style !== "silhouette" && (() => {
+              const eyeCoords = isFront ? [-6.8, 6.8] : isSide ? [10.5] : [2.2, 12.2];
+              const mouthX = isFront ? 0 : isSide ? 11.5 : 7.8;
+              const browTilt = emotion === "angry" ? 2.4 : emotion === "sad" || emotion === "fear" ? -2.2 : 0;
+              const browLift = emotion === "wonder" || emotion === "fear" ? -2.5 : emotion === "angry" ? 1.5 : 0;
+              const eyeR = emotion === "fear" || emotion === "wonder" ? 3.2 : 2.7;
+              return (
                 <>
-                  <circle cx={-6.5} cy={-25} r={2.1} fill={stroke} />
-                  <circle cx={6.5} cy={-25} r={2.1} fill={stroke} />
-                  <line x1={-10} y1={-31} x2={-3} y2={-30.5} stroke={stroke} strokeWidth={1.8} strokeLinecap="round" />
-                  <line x1={3} y1={-30.5} x2={10} y2={-31} stroke={stroke} strokeWidth={1.8} strokeLinecap="round" />
-                  {mouthH > 0 ? (
-                    <ellipse cx={0} cy={-14} rx={4} ry={mouthH * 0.5} fill="#2c141c" stroke={stroke} strokeWidth={1.4} />
+                  {/* Soft warm storybook cheek blush */}
+                  {isFront ? (
+                    <>
+                      <ellipse cx={-10.5} cy={-19} rx={3.6} ry={2.0} fill="#e86878" opacity={0.28} />
+                      <ellipse cx={10.5} cy={-19} rx={3.6} ry={2.0} fill="#e86878" opacity={0.28} />
+                    </>
                   ) : (
-                    <path d="M -4,-15 Q 0,-12 4,-15" fill="none" stroke={stroke} strokeWidth={1.8} strokeLinecap="round" />
+                    <ellipse cx={isSide ? 9.5 : 9.5} cy={-19} rx={3.8} ry={2.1} fill="#e86878" opacity={0.26} />
+                  )}
+
+                  {/* Eyes with natural blinking + bright white specular catchlights */}
+                  {eyeCoords.map((ex, idx) =>
+                    isBlinking ? (
+                      <path
+                        key={idx}
+                        d={`M ${(ex - 3).toFixed(1)},-25 Q ${ex.toFixed(1)},-23.2 ${(ex + 3).toFixed(1)},-25`}
+                        fill="none"
+                        stroke={stroke}
+                        strokeWidth={1.9}
+                        strokeLinecap="round"
+                      />
+                    ) : (
+                      <g key={idx}>
+                        <circle cx={ex} cy={-25.2} r={eyeR} fill={stroke} />
+                        <circle cx={ex - 0.9} cy={-26.2} r={1.05} fill="#ffffff" />
+                      </g>
+                    )
+                  )}
+
+                  {/* Expressive emotion-driven eyebrows */}
+                  {eyeCoords.map((ex, idx) => {
+                    const dir = idx === 0 && eyeCoords.length === 2 ? 1 : -1;
+                    return (
+                      <line
+                        key={`b_${idx}`}
+                        x1={ex - 3.6}
+                        y1={-31 + browLift - dir * browTilt * 0.6}
+                        x2={ex + 3.6}
+                        y2={-31 + browLift + dir * browTilt * 0.6}
+                        stroke={stroke}
+                        strokeWidth={1.85}
+                        strokeLinecap="round"
+                      />
+                    );
+                  })}
+
+                  {/* Emotion & lip-sync mouth */}
+                  {mouthH > 0 ? (
+                    <ellipse cx={mouthX} cy={-14} rx={4.2} ry={mouthH * 0.52} fill="#3a121c" stroke={stroke} strokeWidth={1.3} />
+                  ) : emotion === "happy" ? (
+                    <path d={`M ${mouthX - 4.8},-15.5 Q ${mouthX},-10.8 ${mouthX + 4.8},-15.5`} fill="none" stroke={stroke} strokeWidth={2} strokeLinecap="round" />
+                  ) : emotion === "sad" || emotion === "fear" ? (
+                    <path d={`M ${mouthX - 4},-12.5 Q ${mouthX},-16.2 ${mouthX + 4},-12.5`} fill="none" stroke={stroke} strokeWidth={1.9} strokeLinecap="round" />
+                  ) : emotion === "angry" ? (
+                    <path d={`M ${mouthX - 4.5},-13.5 L ${mouthX + 4.5},-14.8`} fill="none" stroke={stroke} strokeWidth={2} strokeLinecap="round" />
+                  ) : emotion === "wonder" ? (
+                    <circle cx={mouthX} cy={-13.8} r={2.8} fill="#3a121c" stroke={stroke} strokeWidth={1.3} />
+                  ) : (
+                    <path d={`M ${mouthX - 3.8},-15 Q ${mouthX},-12.2 ${mouthX + 3.8},-15`} fill="none" stroke={stroke} strokeWidth={1.8} strokeLinecap="round" />
                   )}
                 </>
-              ) : isSide ? (
-                <>
-                  <circle cx={10.5} cy={-25} r={2.1} fill={stroke} />
-                  <line x1={6.5} y1={-31} x2={14.5} y2={-30.5} stroke={stroke} strokeWidth={1.8} strokeLinecap="round" />
-                  {mouthH > 0 ? (
-                    <ellipse cx={12} cy={-14} rx={3.5} ry={mouthH * 0.48} fill="#2c141c" stroke={stroke} strokeWidth={1.4} />
-                  ) : (
-                    <path d="M 9,-15 Q 13,-13 15,-14.5" fill="none" stroke={stroke} strokeWidth={1.8} strokeLinecap="round" />
-                  )}
-                </>
-              ) : (
-                <>
-                  <circle cx={2} cy={-26} r={2.1} fill={stroke} />
-                  <circle cx={12} cy={-26} r={2.1} fill={stroke} />
-                  <line x1={-2} y1={-31.5} x2={5.5} y2={-30.8} stroke={stroke} strokeWidth={1.8} strokeLinecap="round" />
-                  <line x1={8.5} y1={-30.8} x2={16} y2={-31.5} stroke={stroke} strokeWidth={1.8} strokeLinecap="round" />
-                  {mouthH > 0 ? (
-                    <ellipse cx={8} cy={-14} rx={4} ry={mouthH * 0.5} fill="#2c141c" stroke={stroke} strokeWidth={1.4} />
-                  ) : (
-                    <path d="M 4,-15 Q 8,-12 12,-15" fill="none" stroke={stroke} strokeWidth={1.8} strokeLinecap="round" />
-                  )}
-                </>
-              )
-            )}
+              );
+            })()}
           </>
         )}
 

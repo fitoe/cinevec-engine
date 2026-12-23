@@ -42,7 +42,7 @@ const reactShimPlugin = {
       namespace: "react-shim",
     }));
     b.onLoad({ filter: /.*/, namespace: "react-shim" }, () => ({
-      contents: "export default {}; export const jsx = () => null; export const jsxs = () => null; export const Fragment = Symbol('Fragment');",
+      contents: "export default {}; export const useId = () => 't'; export const jsx = () => null; export const jsxs = () => null; export const Fragment = Symbol('Fragment');",
       loader: "js",
     }));
   },
