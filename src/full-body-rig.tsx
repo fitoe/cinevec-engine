@@ -14,7 +14,6 @@ export type RigAction =
 
 export interface CharacterSkin {
   name: string;
-  /** Render style: comic ink fill+stroke or backlit silhouette */
   style?: "comic" | "silhouette";
   skinColor: string;
   hairColor: string;
@@ -24,33 +23,21 @@ export interface CharacterSkin {
   accentColor?: string;
   strokeColor?: string;
   strokeWidth?: number;
-  /** Optional dress/skirt hem instead of pants (legs & feet STILL rendered underneath!) */
   garment?: "pants" | "coat" | "dress";
-  /** Optional crown or hat silhouette */
   headgear?: "none" | "crown" | "cap" | "bob_hair";
-  /** Proportion multipliers */
   heightScale?: number;
   shoulderWidth?: number;
 }
 
 export interface FullBodyRigProps {
-  /** Ground contact X coordinate in stage space */
   x: number;
-  /** Ground contact Y coordinate (feet ALWAYS planted on this exact Y!) */
   groundY: number;
-  /** Facing direction: 1 = right, -1 = left */
   facing?: 1 | -1;
-  /** Animation time in seconds */
   t: number;
-  /** Semantic acting preset */
   action?: RigAction;
-  /** Overall scale (1.0 ≈ 250px tall hero) */
   scale?: number;
-  /** Speaking intensity 0..1 for lip-sync mouth opening */
   speaking?: number;
-  /** Optional prop held in front hand (e.g. flyer, phone, basket, dagger) */
   handProp?: React.ReactNode;
-  /** Character visual skin (never omits limbs!) */
   skin: CharacterSkin;
 }
 
@@ -60,8 +47,8 @@ interface Vec2 {
 }
 
 /**
- * Anatomical 2-Bone IK Solver with Hard Anti-Hyperextension Lock.
- * `bendSign` (+1 or -1) locks elbow/knee bend direction so joints NEVER snap backward.
+ * Anatomical 2-Bone IK Solver (kept exported for targeted reach props & leg strides).
+ * `bendSign` (+1 or -1) locks elbow/knee bend direction so joints never hyperextend backward.
  */
 export function solveAnatomicalIK(
   root: Vec2,
@@ -74,7 +61,7 @@ export function solveAnatomicalIK(
   const dy = target.y - root.y;
   const rawDist = Math.hypot(dx, dy);
   const minDist = Math.abs(len1 - len2) + 2;
-  const maxDist = len1 + len2 - 0.5;
+  const maxDist = len1 + len2 - 0.15;
   const dist = Math.max(minDist, Math.min(maxDist, rawDist));
 
   const baseAngle = Math.atan2(dy, dx);
@@ -92,7 +79,21 @@ export function solveAnatomicalIK(
   return { mid, end };
 }
 
-/** Darken a hex color by `factor` (0..1) so back limbs separate visually from front limbs */
+/** Forward-kinematics limb helper: angle 0 = straight DOWN (+Y), positive = FORWARD (+X). */
+function fkLimb(root: Vec2, upperLen: number, lowerLen: number, upperDeg: number, elbowBendDeg: number) {
+  const uRad = (upperDeg * Math.PI) / 180;
+  const lRad = ((upperDeg + elbowBendDeg) * Math.PI) / 180;
+  const mid: Vec2 = {
+    x: root.x + Math.sin(uRad) * upperLen,
+    y: root.y + Math.cos(uRad) * upperLen,
+  };
+  const end: Vec2 = {
+    x: mid.x + Math.sin(lRad) * lowerLen,
+    y: mid.y + Math.cos(lRad) * lowerLen,
+  };
+  return { mid, end };
+}
+
 function shadeHex(hex: string, factor = 0.78): string {
   const clean = hex.replace("#", "");
   if (clean.length !== 6) return hex;
@@ -102,176 +103,220 @@ function shadeHex(hex: string, factor = 0.78): string {
   return `#${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${b.toString(16).padStart(2, "0")}`;
 }
 
-/**
- * Generates an anatomical tapered limb polygon between joints `a` and `b`
- * (wider at shoulder/thigh, sleek at wrist/ankle) — eliminates uniform stick-tube limbs!
- */
-function taperedLimbPath(a: Vec2, b: Vec2, rStart: number, rEnd: number): string {
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const len = Math.max(0.001, Math.hypot(dx, dy));
-  const nx = -dy / len;
-  const ny = dx / len;
-  const p1x = a.x + nx * rStart;
-  const p1y = a.y + ny * rStart;
-  const p2x = b.x + nx * rEnd;
-  const p2y = b.y + ny * rEnd;
-  const p3x = b.x - nx * rEnd;
-  const p3y = b.y - ny * rEnd;
-  const p4x = a.x - nx * rStart;
-  const p4y = a.y - ny * rStart;
-  return `M ${p1x.toFixed(1)},${p1y.toFixed(1)} L ${p2x.toFixed(1)},${p2y.toFixed(1)} Q ${(b.x + (dx / len) * rEnd * 0.6).toFixed(1)},${(b.y + (dy / len) * rEnd * 0.6).toFixed(1)} ${p3x.toFixed(1)},${p3y.toFixed(1)} L ${p4x.toFixed(1)},${p4y.toFixed(1)} Q ${(a.x - (dx / len) * rStart * 0.6).toFixed(1)},${(a.y - (dy / len) * rStart * 0.6).toFixed(1)} ${p1x.toFixed(1)},${p1y.toFixed(1)} Z`;
-}
-
-interface PoseTargets {
-  pelvisY: number;
+interface BiomechPose {
+  /** Breathing moves ONLY chest/shoulders/head — NEVER buckles standing knees! */
+  chestLift: number;
+  /** Spine lean in degrees (0 = perfectly upright!) */
   torsoLeanDeg: number;
   headTiltDeg: number;
-  frontFoot: Vec2;
-  backFoot: Vec2;
-  frontHand: Vec2;
-  backHand: Vec2;
+  /** Standing uses straight upright FK legs (zero accidental squatting!) */
+  isKneeling: boolean;
+  isWalking: boolean;
+  isRunning: boolean;
+  /** Arm FK angles (deg): 0 = straight down, + = forward, - = backward; elbowBend >= 0 bends forward */
+  frontUpperArm: number;
+  frontElbowBend: number;
+  backUpperArm: number;
+  backElbowBend: number;
+  /** Leg FK angles for upright standing poses (0 = straight vertical leg!) */
+  frontThigh: number;
+  frontKneeBend: number;
+  backThigh: number;
+  backKneeBend: number;
 }
 
-function evaluatePose(action: RigAction, t: number): PoseTargets {
-  const breathe = Math.sin(t * 2.4) * 2.2;
-  const walkCycle = t * 5.2;
-  const runCycle = t * 9.5;
+function evaluatePose(action: RigAction, t: number): BiomechPose {
+  const breathe = Math.sin(t * 2.2) * 1.4;
 
   switch (action) {
-    case "walk": {
-      const s = Math.sin(walkCycle);
-      const c = Math.cos(walkCycle);
-      const forwardSwing = Math.max(0, -s);
-      const backSwing = Math.max(0, s);
+    case "walk":
       return {
-        pelvisY: -116.8 - Math.abs(c) * 2.8,
-        torsoLeanDeg: 2.0 + Math.abs(s) * 0.6,
-        headTiltDeg: -0.8 + c * 1.0,
-        frontFoot: { x: s * 22, y: Math.min(0, -c * 9) },
-        backFoot: { x: -s * 22, y: Math.min(0, c * 9) },
-        // Clean pendulum arm swing: distance stays ~76.5..77.5 near full natural hang (no chicken-wing)
-        frontHand: { x: 11 - s * 14, y: -112.2 - forwardSwing * 3 + backSwing * 1 },
-        backHand: { x: -7 + s * 14, y: -112.2 - backSwing * 3 + forwardSwing * 1 },
+        chestLift: Math.abs(Math.cos(t * 5.0)) * 2.2,
+        torsoLeanDeg: 2.0,
+        headTiltDeg: Math.sin(t * 5.0) * 1.2,
+        isKneeling: false,
+        isWalking: true,
+        isRunning: false,
+        frontUpperArm: -Math.sin(t * 5.0) * 20,
+        frontElbowBend: 14,
+        backUpperArm: Math.sin(t * 5.0) * 20,
+        backElbowBend: 12,
+        frontThigh: Math.sin(t * 5.0) * 22,
+        frontKneeBend: Math.max(0, -Math.cos(t * 5.0) * 18),
+        backThigh: -Math.sin(t * 5.0) * 22,
+        backKneeBend: Math.max(0, Math.cos(t * 5.0) * 18),
       };
-    }
-    case "run": {
-      const s = Math.sin(runCycle);
-      const c = Math.cos(runCycle);
+    case "run":
       return {
-        pelvisY: -104 + Math.abs(c) * 8,
-        torsoLeanDeg: 14,
-        headTiltDeg: -6,
-        frontFoot: { x: s * 46, y: Math.min(0, -c * 22) },
-        backFoot: { x: -s * 46, y: Math.min(0, c * 22) },
-        frontHand: { x: 26 - s * 34, y: -136 },
-        backHand: { x: -24 + s * 34, y: -132 },
+        chestLift: Math.abs(Math.cos(t * 9.0)) * 4.5,
+        torsoLeanDeg: 10,
+        headTiltDeg: -4,
+        isKneeling: false,
+        isWalking: false,
+        isRunning: true,
+        frontUpperArm: -Math.sin(t * 9.0) * 42 + 12,
+        frontElbowBend: 58,
+        backUpperArm: Math.sin(t * 9.0) * 42 + 12,
+        backElbowBend: 58,
+        frontThigh: Math.sin(t * 9.0) * 34,
+        frontKneeBend: Math.max(6, -Math.cos(t * 9.0) * 38),
+        backThigh: -Math.sin(t * 9.0) * 34,
+        backKneeBend: Math.max(6, Math.cos(t * 9.0) * 38),
       };
-    }
     case "offer": {
+      const sway = Math.sin(t * 2.4) * 3;
       return {
-        pelvisY: -119.5 + breathe * 0.4,
-        torsoLeanDeg: 4,
-        headTiltDeg: 2,
-        frontFoot: { x: 10, y: 0 },
-        backFoot: { x: -12, y: 0 },
-        frontHand: { x: 64, y: -148 },
-        backHand: { x: -7, y: -112 },
+        chestLift: breathe,
+        torsoLeanDeg: 2.0,
+        headTiltDeg: 1.0,
+        isKneeling: false,
+        isWalking: false,
+        isRunning: false,
+        frontUpperArm: 48 + sway,
+        frontElbowBend: 18,
+        backUpperArm: -10,
+        backElbowBend: 10,
+        frontThigh: 3,
+        frontKneeBend: 0,
+        backThigh: -5,
+        backKneeBend: 0,
       };
     }
     case "talk": {
+      const gesture = Math.sin(t * 3.6) * 8;
       return {
-        pelvisY: -119.5 + breathe * 0.3,
-        torsoLeanDeg: 1.2,
-        headTiltDeg: Math.sin(t * 1.4) * 1.0,
-        frontFoot: { x: 9, y: 0 },
-        backFoot: { x: -10, y: 0 },
-        // Steady relaxed conversing arms (zero arbitrary waving while talking!)
-        frontHand: { x: 22, y: -122 },
-        backHand: { x: -7, y: -112.0 },
+        chestLift: breathe,
+        torsoLeanDeg: 0.5,
+        headTiltDeg: Math.sin(t * 2.1) * 2.5,
+        isKneeling: false,
+        isWalking: false,
+        isRunning: false,
+        frontUpperArm: 22 + gesture,
+        frontElbowBend: 24,
+        backUpperArm: -8,
+        backElbowBend: 8,
+        frontThigh: 2.5,
+        frontKneeBend: 0,
+        backThigh: -4,
+        backKneeBend: 0,
       };
     }
-    case "phone": {
+    case "phone":
       return {
-        pelvisY: -119.5 + breathe * 0.4,
-        torsoLeanDeg: -1,
-        headTiltDeg: -5 + Math.sin(t * 1.6) * 1.5,
-        frontFoot: { x: 10, y: 0 },
-        backFoot: { x: -11, y: 0 },
-        frontHand: { x: 20, y: -206 + breathe * 0.4 },
-        backHand: { x: -7, y: -113 + breathe * 0.3 },
+        chestLift: breathe,
+        torsoLeanDeg: 0,
+        headTiltDeg: -3 + Math.sin(t * 1.6) * 1.5,
+        isKneeling: false,
+        isWalking: false,
+        isRunning: false,
+        frontUpperArm: 18,
+        frontElbowBend: 108,
+        backUpperArm: -8,
+        backElbowBend: 8,
+        frontThigh: 2,
+        frontKneeBend: 0,
+        backThigh: -3,
+        backKneeBend: 0,
       };
-    }
-    case "point": {
+    case "point":
       return {
-        pelvisY: -119.5 + breathe * 0.4,
+        chestLift: breathe,
+        torsoLeanDeg: 1.5,
+        headTiltDeg: 0,
+        isKneeling: false,
+        isWalking: false,
+        isRunning: false,
+        frontUpperArm: 78 + Math.sin(t * 2.4) * 2,
+        frontElbowBend: 6,
+        backUpperArm: -10,
+        backElbowBend: 10,
+        frontThigh: 4,
+        frontKneeBend: 0,
+        backThigh: -5,
+        backKneeBend: 0,
+      };
+    case "bow":
+      // Dignified courtly nod-bow (never hunched over squatting!)
+      return {
+        chestLift: 0,
+        torsoLeanDeg: 11,
+        headTiltDeg: 8,
+        isKneeling: false,
+        isWalking: false,
+        isRunning: false,
+        frontUpperArm: 14,
+        frontElbowBend: 36,
+        backUpperArm: -6,
+        backElbowBend: 12,
+        frontThigh: 3,
+        frontKneeBend: 0,
+        backThigh: -4,
+        backKneeBend: 0,
+      };
+    case "kneel":
+      return {
+        chestLift: breathe * 0.6,
         torsoLeanDeg: 4,
-        headTiltDeg: 2,
-        frontFoot: { x: 12, y: 0 },
-        backFoot: { x: -12, y: 0 },
-        frontHand: { x: 76, y: -168 },
-        backHand: { x: -7, y: -112 },
+        headTiltDeg: -4,
+        isKneeling: true,
+        isWalking: false,
+        isRunning: false,
+        frontUpperArm: 32,
+        frontElbowBend: 52,
+        backUpperArm: 16,
+        backElbowBend: 34,
+        frontThigh: 72,
+        frontKneeBend: -72,
+        backThigh: -8,
+        backKneeBend: -90,
       };
-    }
-    case "bow": {
+    case "shock":
+      // Upright surprise recoil — NO leg buckling, NO 22 rad/s squatting jitter!
       return {
-        pelvisY: -108,
-        torsoLeanDeg: 26,
-        headTiltDeg: 14,
-        frontFoot: { x: 12, y: 0 },
-        backFoot: { x: -16, y: 0 },
-        frontHand: { x: 34, y: -104 },
-        backHand: { x: -14, y: -108 },
+        chestLift: 1.5,
+        torsoLeanDeg: -3.0,
+        headTiltDeg: -4.0,
+        isKneeling: false,
+        isWalking: false,
+        isRunning: false,
+        frontUpperArm: 32,
+        frontElbowBend: 48,
+        backUpperArm: -18,
+        backElbowBend: 24,
+        frontThigh: 4,
+        frontKneeBend: 0,
+        backThigh: -5,
+        backKneeBend: 0,
       };
-    }
-    case "kneel": {
-      return {
-        pelvisY: -68,
-        torsoLeanDeg: 10,
-        headTiltDeg: 6,
-        frontFoot: { x: 32, y: 0 },
-        backFoot: { x: -34, y: 0 },
-        frontHand: { x: 42, y: -96 },
-        backHand: { x: -16, y: -88 },
-      };
-    }
-    case "shock": {
-      const jitter = Math.sin(t * 14) * 1.2;
-      return {
-        pelvisY: -114 + jitter,
-        torsoLeanDeg: -6,
-        headTiltDeg: -5,
-        frontFoot: { x: 18, y: 0 },
-        backFoot: { x: -20, y: 0 },
-        // Both hands raised defensively in front of chest (never behind head!)
-        frontHand: { x: 42, y: -156 + jitter },
-        backHand: { x: 24, y: -150 - jitter },
-      };
-    }
     case "idle":
     default:
       return {
-        pelvisY: -119.5 + breathe * 0.3,
-        torsoLeanDeg: 0.8,
-        headTiltDeg: Math.sin(t * 1.2) * 0.8,
-        frontFoot: { x: 9, y: 0 },
-        backFoot: { x: -9, y: 0 },
-        // Steady relaxed arms hanging straight beneath shoulders (zero arbitrary swaying)
-        frontHand: { x: 11, y: -112.0 },
-        backHand: { x: -7, y: -112.0 },
+        chestLift: breathe,
+        torsoLeanDeg: 0,
+        headTiltDeg: Math.sin(t * 1.2) * 1.2,
+        isKneeling: false,
+        isWalking: false,
+        isRunning: false,
+        frontUpperArm: 5 + Math.sin(t * 1.4) * 2,
+        frontElbowBend: 10,
+        backUpperArm: -6 - Math.sin(t * 1.4) * 2,
+        backElbowBend: 8,
+        frontThigh: 2.5,
+        frontKneeBend: 0,
+        backThigh: -3.5,
+        backKneeBend: 0,
       };
   }
 }
 
 /**
- * FullBodyRig — Guaranteed 10-Part Grounded Humanoid Skeleton.
+ * FullBodyRig v2 — Biomechanically Upright, Grounded 10-Part Humanoid Skeleton.
  *
- * Architectural Guarantees:
- * 1. Origin (0, 0) is ALWAYS the exact ground-contact midpoint between both feet (`y = groundY`).
- * 2. Structurally impossible to omit arms, legs, or feet — all 6 required limbs carry `data-limb` attributes.
- * 3. Fixed 6-layer Z-Order (`shadow -> backArm -> backLeg -> torso -> frontLeg -> head+frontArm`)
- *    with automatic back-limb darkening so limbs NEVER collapse or visually vanish.
- * 4. Anatomical 2-Bone IK prevents backward elbow/knee hyperextension.
+ * Root-Cause Guarantees:
+ * 1. Upright standing poses use straight-leg Forward Kinematics locked to `groundY` (ZERO knee buckling / squatting!).
+ * 2. Breathing moves ONLY chest, shoulders, and head — feet & hips stay rock-solid on the floor.
+ * 3. Relaxed natural hanging arms (FK angles from gravity) — ZERO chicken-wing elbows or hunched spines.
+ * 4. All 6 required `data-limb` anchors (`arm_back`, `arm_front`, `leg_back`, `leg_front`, `foot_back`, `foot_front`).
  */
 export const FullBodyRig: React.FC<FullBodyRigProps> = ({
   x,
@@ -286,49 +331,72 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
 }) => {
   const pose = evaluatePose(action, t);
   const stroke = skin.strokeColor ?? "#141c2b";
-  const sw = skin.strokeWidth ?? 2.6;
+  const sw = skin.strokeWidth ?? 2.3;
   const hScale = skin.heightScale ?? 1;
   const shoeColor = skin.shoeColor ?? "#1a1d26";
-  const backTop = shadeHex(skin.topColor, 0.76);
+  const backTop = shadeHex(skin.topColor, 0.78);
   const backBottom = shadeHex(skin.bottomColor, 0.74);
-  const backSkin = shadeHex(skin.skinColor, 0.84);
-  const backShoe = shadeHex(shoeColor, 0.78);
+  const backSkin = shadeHex(skin.skinColor, 0.86);
+  const backShoe = shadeHex(shoeColor, 0.8);
 
-  // Skeleton dimensions (bottom-up from ground y=0)
+  // Clean classic 1:6.5 animated feature proportions
   const thighLen = 58 * hScale;
   const shinLen = 58 * hScale;
-  const torsoLen = 74 * hScale;
-  const upperArmLen = 40 * hScale;
-  const foreArmLen = 38 * hScale;
+  const torsoLen = 78 * hScale;
+  const upperArmLen = 38 * hScale;
+  const foreArmLen = 36 * hScale;
 
-  const pelvis: Vec2 = { x: 0, y: pose.pelvisY * hScale };
+  // Standing pelvis Y is mathematically derived from straight leg height (NEVER lower than standing height!)
+  const standingPelvisY = -(thighLen + shinLen - 2);
+  const pelvisY = pose.isKneeling ? -58 * hScale : standingPelvisY - (pose.isRunning ? 4 : 0);
+  const pelvis: Vec2 = { x: 0, y: pelvisY };
+
   const leanRad = (pose.torsoLeanDeg * Math.PI) / 180;
   const shoulderCenter: Vec2 = {
     x: pelvis.x + Math.sin(leanRad) * torsoLen,
-    y: pelvis.y - Math.cos(leanRad) * torsoLen,
+    y: pelvis.y - Math.cos(leanRad) * torsoLen + pose.chestLift,
   };
   const neckTop: Vec2 = {
-    x: shoulderCenter.x + Math.sin(leanRad) * 14,
-    y: shoulderCenter.y - Math.cos(leanRad) * 14,
+    x: shoulderCenter.x + Math.sin(leanRad) * 10,
+    y: shoulderCenter.y - Math.cos(leanRad) * 10,
   };
 
-  // Separate hip & shoulder roots horizontally so 3/4 stance reads cleanly
-  const backHip: Vec2 = { x: pelvis.x - 7 * hScale, y: pelvis.y + 4 * hScale };
-  const frontHip: Vec2 = { x: pelvis.x + 7 * hScale, y: pelvis.y + 4 * hScale };
-  const backShoulder: Vec2 = { x: shoulderCenter.x - 9 * hScale, y: shoulderCenter.y + 4 * hScale };
-  const frontShoulder: Vec2 = { x: shoulderCenter.x + 9 * hScale, y: shoulderCenter.y + 4 * hScale };
+  // Horizontal hip & shoulder separation for clean 3/4 silhouette
+  const backHip: Vec2 = { x: pelvis.x - 6, y: pelvis.y };
+  const frontHip: Vec2 = { x: pelvis.x + 6, y: pelvis.y };
+  const backShoulder: Vec2 = { x: shoulderCenter.x - 8, y: shoulderCenter.y + 6 };
+  const frontShoulder: Vec2 = { x: shoulderCenter.x + 8, y: shoulderCenter.y + 6 };
 
-  // Scale all IK end-effector targets by `hScale` so shorter characters (e.g. women/children)
-  // NEVER get compressed chicken-wing elbows or crouched knees!
-  const scaleTarget = (pt: Vec2): Vec2 => ({ x: pt.x * hScale, y: pt.y * hScale });
+  // Legs via biomechanical FK (standing legs stay straight & tall!)
+  const backLegRaw = fkLimb(backHip, thighLen, shinLen, pose.backThigh, pose.backKneeBend);
+  const frontLegRaw = fkLimb(frontHip, thighLen, shinLen, pose.frontThigh, pose.frontKneeBend);
 
-  // Anatomical IK: knees bend FORWARD (-1 in SVG Y-down when facing right), elbows bend FORWARD/UP (+1)
-  const backLeg = solveAnatomicalIK(backHip, scaleTarget(pose.backFoot), thighLen, shinLen, -1);
-  const frontLeg = solveAnatomicalIK(frontHip, scaleTarget(pose.frontFoot), thighLen, shinLen, -1);
-  const backArm = solveAnatomicalIK(backShoulder, scaleTarget(pose.backHand), upperArmLen, foreArmLen, 1);
-  const frontArm = solveAnatomicalIK(frontShoulder, scaleTarget(pose.frontHand), upperArmLen, foreArmLen, 1);
+  // Ground lock: anchor vertical frame so lowest foot sole always kisses y=0
+  const lowestFootY = Math.max(backLegRaw.end.y, frontLegRaw.end.y);
+  const groundOffset = -lowestFootY;
 
-  const mouthH = speaking > 0.05 ? 3 + Math.abs(Math.sin(t * 18)) * 7 * speaking : 0;
+  const backLeg = {
+    mid: { x: backLegRaw.mid.x, y: backLegRaw.mid.y + groundOffset },
+    end: { x: backLegRaw.end.x, y: backLegRaw.end.y + groundOffset },
+  };
+  const frontLeg = {
+    mid: { x: frontLegRaw.mid.x, y: frontLegRaw.mid.y + groundOffset },
+    end: { x: frontLegRaw.end.x, y: frontLegRaw.end.y + groundOffset },
+  };
+
+  const pAdj = { x: pelvis.x, y: pelvis.y + groundOffset };
+  const scAdj = { x: shoulderCenter.x, y: shoulderCenter.y + groundOffset };
+  const ntAdj = { x: neckTop.x, y: neckTop.y + groundOffset };
+  const bhAdj = { x: backHip.x, y: backHip.y + groundOffset };
+  const fhAdj = { x: frontHip.x, y: frontHip.y + groundOffset };
+  const bsAdj = { x: backShoulder.x, y: backShoulder.y + groundOffset };
+  const fsAdj = { x: frontShoulder.x, y: frontShoulder.y + groundOffset };
+
+  // Arms via natural hanging FK (positive elbowBend bends forearm smoothly forward)
+  const backArm = fkLimb(bsAdj, upperArmLen, foreArmLen, pose.backUpperArm, pose.backElbowBend);
+  const frontArm = fkLimb(fsAdj, upperArmLen, foreArmLen, pose.frontUpperArm, pose.frontElbowBend);
+
+  const mouthH = speaking > 0.05 ? 2.5 + Math.abs(Math.sin(t * 16)) * 6 * speaking : 0;
 
   return (
     <g
@@ -336,210 +404,122 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
       data-character={skin.name}
       transform={`translate(${x.toFixed(1)}, ${groundY.toFixed(1)}) scale(${(facing * scale).toFixed(3)}, ${scale.toFixed(3)})`}
     >
-      {/* LAYER 1: Automatic Ground Contact Shadow */}
-      <ellipse cx={0} cy={2} rx={36} ry={8} fill="#04060d" opacity={0.42} />
+      {/* LAYER 1: Ground Contact Shadow */}
+      <ellipse cx={0} cy={2} rx={34} ry={7} fill="#04060d" opacity={0.4} />
 
-      {/* LAYER 2: BACK ARM (Seamless two-pass stroke-under-fill — ZERO elbow seam!) */}
+      {/* LAYER 2: BACK ARM (Subtle darker shade, relaxed natural hang) */}
       <g data-limb="arm_back">
-        <path d={taperedLimbPath(backShoulder, backArm.mid, 8.0, 6.6)} fill={stroke} stroke={stroke} strokeWidth={sw * 1.9} strokeLinejoin="round" />
-        <path d={taperedLimbPath(backArm.mid, backArm.end, 6.4, 4.8)} fill={stroke} stroke={stroke} strokeWidth={sw * 1.9} strokeLinejoin="round" />
-        <circle cx={backArm.mid.x} cy={backArm.mid.y} r={6.5} fill={stroke} stroke={stroke} strokeWidth={sw * 1.9} />
-        <path d={taperedLimbPath(backShoulder, backArm.mid, 8.0, 6.6)} fill={backTop} />
-        <path d={taperedLimbPath(backArm.mid, backArm.end, 6.4, 4.8)} fill={backTop} />
-        <circle cx={backArm.mid.x} cy={backArm.mid.y} r={6.5} fill={backTop} />
-        <circle cx={backArm.end.x} cy={backArm.end.y} r={5.4} fill={backSkin} stroke={stroke} strokeWidth={sw * 0.85} />
+        <line x1={bsAdj.x} y1={bsAdj.y} x2={backArm.mid.x} y2={backArm.mid.y} stroke={stroke} strokeWidth={14.5} strokeLinecap="round" />
+        <line x1={bsAdj.x} y1={bsAdj.y} x2={backArm.mid.x} y2={backArm.mid.y} stroke={backTop} strokeWidth={10} strokeLinecap="round" />
+        <line x1={backArm.mid.x} y1={backArm.mid.y} x2={backArm.end.x} y2={backArm.end.y} stroke={stroke} strokeWidth={12.5} strokeLinecap="round" />
+        <line x1={backArm.mid.x} y1={backArm.mid.y} x2={backArm.end.x} y2={backArm.end.y} stroke={backTop} strokeWidth={8.5} strokeLinecap="round" />
+        <circle cx={backArm.end.x} cy={backArm.end.y} r={5.6} fill={backSkin} stroke={stroke} strokeWidth={sw * 0.8} />
       </g>
 
-      {/* LAYER 3: BACK LEG & BACK FOOT (Seamless two-pass stroke-under-fill — ZERO knee seam!) */}
+      {/* LAYER 3: BACK LEG & BACK FOOT */}
       <g data-limb="leg_back">
-        <path d={taperedLimbPath(backHip, backLeg.mid, 10.2, 7.8)} fill={stroke} stroke={stroke} strokeWidth={sw * 1.9} strokeLinejoin="round" />
-        <path d={taperedLimbPath(backLeg.mid, { x: backLeg.end.x, y: backLeg.end.y - 5 }, 7.6, 5.4)} fill={stroke} stroke={stroke} strokeWidth={sw * 1.9} strokeLinejoin="round" />
-        <circle cx={backLeg.mid.x} cy={backLeg.mid.y} r={7.7} fill={stroke} stroke={stroke} strokeWidth={sw * 1.9} />
-        <path d={taperedLimbPath(backHip, backLeg.mid, 10.2, 7.8)} fill={backBottom} />
-        <path d={taperedLimbPath(backLeg.mid, { x: backLeg.end.x, y: backLeg.end.y - 5 }, 7.6, 5.4)} fill={backBottom} />
-        <circle cx={backLeg.mid.x} cy={backLeg.mid.y} r={7.7} fill={backBottom} />
+        <line x1={bhAdj.x} y1={bhAdj.y} x2={backLeg.mid.x} y2={backLeg.mid.y} stroke={stroke} strokeWidth={17.5} strokeLinecap="round" />
+        <line x1={bhAdj.x} y1={bhAdj.y} x2={backLeg.mid.x} y2={backLeg.mid.y} stroke={backBottom} strokeWidth={13} strokeLinecap="round" />
+        <line x1={backLeg.mid.x} y1={backLeg.mid.y} x2={backLeg.end.x} y2={backLeg.end.y - 4} stroke={stroke} strokeWidth={15} strokeLinecap="round" />
+        <line x1={backLeg.mid.x} y1={backLeg.mid.y} x2={backLeg.end.x} y2={backLeg.end.y - 4} stroke={backBottom} strokeWidth={10.5} strokeLinecap="round" />
       </g>
       <g data-limb="foot_back">
         <path
-          d={`M ${(backLeg.end.x - 8).toFixed(1)},${(backLeg.end.y - 7).toFixed(1)} L ${(backLeg.end.x + 15).toFixed(1)},${(backLeg.end.y - 5).toFixed(1)} Q ${(backLeg.end.x + 20).toFixed(1)},${backLeg.end.y.toFixed(1)} ${(backLeg.end.x + 14).toFixed(1)},${backLeg.end.y.toFixed(1)} L ${(backLeg.end.x - 9).toFixed(1)},${backLeg.end.y.toFixed(1)} Z`}
+          d={`M ${(backLeg.end.x - 7).toFixed(1)},${(backLeg.end.y - 7).toFixed(1)} L ${(backLeg.end.x + 15).toFixed(1)},${(backLeg.end.y - 5).toFixed(1)} Q ${(backLeg.end.x + 18).toFixed(1)},${backLeg.end.y.toFixed(1)} ${(backLeg.end.x + 13).toFixed(1)},${backLeg.end.y.toFixed(1)} L ${(backLeg.end.x - 8).toFixed(1)},${backLeg.end.y.toFixed(1)} Z`}
           fill={backShoe}
           stroke={stroke}
-          strokeWidth={sw * 0.85}
+          strokeWidth={sw * 0.8}
         />
       </g>
 
-      {/* LAYER 4: FRONT LEG & FRONT FOOT (Seamless two-pass stroke-under-fill — ZERO knee seam!) */}
+      {/* LAYER 4: FRONT LEG & FRONT FOOT */}
       <g data-limb="leg_front">
-        <path d={taperedLimbPath(frontHip, frontLeg.mid, 10.8, 8.2)} fill={stroke} stroke={stroke} strokeWidth={sw * 1.9} strokeLinejoin="round" />
-        <path d={taperedLimbPath(frontLeg.mid, { x: frontLeg.end.x, y: frontLeg.end.y - 5 }, 8.0, 5.6)} fill={stroke} stroke={stroke} strokeWidth={sw * 1.9} strokeLinejoin="round" />
-        <circle cx={frontLeg.mid.x} cy={frontLeg.mid.y} r={8.1} fill={stroke} stroke={stroke} strokeWidth={sw * 1.9} />
-        <path d={taperedLimbPath(frontHip, frontLeg.mid, 10.8, 8.2)} fill={skin.bottomColor} />
-        <path d={taperedLimbPath(frontLeg.mid, { x: frontLeg.end.x, y: frontLeg.end.y - 5 }, 8.0, 5.6)} fill={skin.bottomColor} />
-        <circle cx={frontLeg.mid.x} cy={frontLeg.mid.y} r={8.1} fill={skin.bottomColor} />
+        <line x1={fhAdj.x} y1={fhAdj.y} x2={frontLeg.mid.x} y2={frontLeg.mid.y} stroke={stroke} strokeWidth={18.5} strokeLinecap="round" />
+        <line x1={fhAdj.x} y1={fhAdj.y} x2={frontLeg.mid.x} y2={frontLeg.mid.y} stroke={skin.bottomColor} strokeWidth={14} strokeLinecap="round" />
+        <line x1={frontLeg.mid.x} y1={frontLeg.mid.y} x2={frontLeg.end.x} y2={frontLeg.end.y - 4} stroke={stroke} strokeWidth={15.5} strokeLinecap="round" />
+        <line x1={frontLeg.mid.x} y1={frontLeg.mid.y} x2={frontLeg.end.x} y2={frontLeg.end.y - 4} stroke={skin.bottomColor} strokeWidth={11} strokeLinecap="round" />
       </g>
       <g data-limb="foot_front">
         <path
-          d={`M ${(frontLeg.end.x - 8).toFixed(1)},${(frontLeg.end.y - 7).toFixed(1)} L ${(frontLeg.end.x + 16).toFixed(1)},${(frontLeg.end.y - 5).toFixed(1)} Q ${(frontLeg.end.x + 21).toFixed(1)},${frontLeg.end.y.toFixed(1)} ${(frontLeg.end.x + 15).toFixed(1)},${frontLeg.end.y.toFixed(1)} L ${(frontLeg.end.x - 9).toFixed(1)},${frontLeg.end.y.toFixed(1)} Z`}
+          d={`M ${(frontLeg.end.x - 7).toFixed(1)},${(frontLeg.end.y - 7).toFixed(1)} L ${(frontLeg.end.x + 16).toFixed(1)},${(frontLeg.end.y - 5).toFixed(1)} Q ${(frontLeg.end.x + 19).toFixed(1)},${frontLeg.end.y.toFixed(1)} ${(frontLeg.end.x + 14).toFixed(1)},${frontLeg.end.y.toFixed(1)} L ${(frontLeg.end.x - 8).toFixed(1)},${frontLeg.end.y.toFixed(1)} Z`}
           fill={shoeColor}
           stroke={stroke}
-          strokeWidth={sw * 0.85}
+          strokeWidth={sw * 0.8}
         />
       </g>
 
-      {/* LAYER 4.5: PELVIS / WAIST CONNECTOR (Seamless hip-to-leg transition) */}
-      <ellipse cx={pelvis.x} cy={pelvis.y + 4} rx={16} ry={10} fill={skin.bottomColor} stroke={stroke} strokeWidth={sw * 0.85} />
-
-      {/* LAYER 5: SCULPTED NECK & TAILORED TORSO */}
-      {/* Curved anatomical neck tucked cleanly behind collar (NO rectangular neck box!) */}
-      <g data-part="neck">
-        <path
-          d={`M ${(neckTop.x - 5.5).toFixed(1)},${(neckTop.y - 6).toFixed(1)} C ${(neckTop.x - 5.5).toFixed(1)},${(neckTop.y + 4).toFixed(1)} ${(shoulderCenter.x - 10).toFixed(1)},${(shoulderCenter.y + 2).toFixed(1)} ${(shoulderCenter.x - 10).toFixed(1)},${(shoulderCenter.y + 6).toFixed(1)} L ${(shoulderCenter.x + 10).toFixed(1)},${(shoulderCenter.y + 6).toFixed(1)} C ${(shoulderCenter.x + 10).toFixed(1)},${(shoulderCenter.y + 2).toFixed(1)} ${(neckTop.x + 5.5).toFixed(1)},${(neckTop.y + 4).toFixed(1)} ${(neckTop.x + 5.5).toFixed(1)},${(neckTop.y - 6).toFixed(1)} Z`}
-          fill={skin.skinColor}
-          stroke={stroke}
-          strokeWidth={sw * 0.85}
-        />
-        <path
-          d={`M ${(neckTop.x - 5.5).toFixed(1)},${(neckTop.y - 5).toFixed(1)} L ${(neckTop.x + 5.5).toFixed(1)},${(neckTop.y - 5).toFixed(1)} L ${(neckTop.x + 5).toFixed(1)},${(neckTop.y + 4).toFixed(1)} Q ${neckTop.x.toFixed(1)},${(neckTop.y + 7).toFixed(1)} ${(neckTop.x - 5.5).toFixed(1)},${(neckTop.y + 4).toFixed(1)} Z`}
-          fill={backSkin}
-          opacity={0.72}
-        />
-      </g>
-
+      {/* LAYER 5: TORSO & GARMENT (Tailored upright silhouette) */}
       <g data-part="torso">
         <path
-          d={`M ${(shoulderCenter.x - 19).toFixed(1)},${(shoulderCenter.y + 2).toFixed(1)} Q ${shoulderCenter.x.toFixed(1)},${(shoulderCenter.y - 4).toFixed(1)} ${(shoulderCenter.x + 19).toFixed(1)},${(shoulderCenter.y + 2).toFixed(1)} L ${(pelvis.x + (skin.garment === "dress" ? 32 : 17)).toFixed(1)},${(pelvis.y + (skin.garment === "coat" ? 36 : skin.garment === "dress" ? 68 : 10)).toFixed(1)} L ${(pelvis.x - (skin.garment === "dress" ? 28 : 17)).toFixed(1)},${(pelvis.y + (skin.garment === "coat" ? 36 : skin.garment === "dress" ? 68 : 10)).toFixed(1)} Z`}
+          d={`M ${(scAdj.x - 19).toFixed(1)},${(scAdj.y + 2).toFixed(1)} Q ${scAdj.x.toFixed(1)},${(scAdj.y - 4).toFixed(1)} ${(scAdj.x + 19).toFixed(1)},${(scAdj.y + 2).toFixed(1)} L ${(pAdj.x + (skin.garment === "dress" ? 30 : 18)).toFixed(1)},${(pAdj.y + (skin.garment === "coat" ? 36 : skin.garment === "dress" ? 72 : 12)).toFixed(1)} L ${(pAdj.x - (skin.garment === "dress" ? 30 : 18)).toFixed(1)},${(pAdj.y + (skin.garment === "coat" ? 36 : skin.garment === "dress" ? 72 : 12)).toFixed(1)} Z`}
           fill={skin.topColor}
           stroke={stroke}
           strokeWidth={sw}
           strokeLinejoin="round"
         />
-        {/* Back cel-shadow strip on torso */}
-        <path
-          d={`M ${(shoulderCenter.x - 19).toFixed(1)},${(shoulderCenter.y + 2).toFixed(1)} L ${(shoulderCenter.x - 4).toFixed(1)},${shoulderCenter.y.toFixed(1)} L ${(pelvis.x - 4).toFixed(1)},${(pelvis.y + (skin.garment === "coat" ? 36 : skin.garment === "dress" ? 68 : 10)).toFixed(1)} L ${(pelvis.x - (skin.garment === "dress" ? 28 : 17)).toFixed(1)},${(pelvis.y + (skin.garment === "coat" ? 36 : skin.garment === "dress" ? 68 : 10)).toFixed(1)} Z`}
-          fill={backTop}
-          opacity={0.45}
-        />
-        {/* Collar V-neck & lapel detail */}
         {skin.accentColor && (
           <path
-            d={`M ${(shoulderCenter.x - 8).toFixed(1)},${shoulderCenter.y.toFixed(1)} L ${(shoulderCenter.x + 4).toFixed(1)},${(shoulderCenter.y + 20).toFixed(1)} L ${(shoulderCenter.x + 12).toFixed(1)},${shoulderCenter.y.toFixed(1)} Q ${(shoulderCenter.x + 2).toFixed(1)},${(shoulderCenter.y + 3).toFixed(1)} ${(shoulderCenter.x - 8).toFixed(1)},${shoulderCenter.y.toFixed(1)} Z`}
+            d={`M ${(scAdj.x - 8).toFixed(1)},${(scAdj.y + 1).toFixed(1)} L ${(scAdj.x + 1).toFixed(1)},${(scAdj.y + 20).toFixed(1)} L ${(scAdj.x + 10).toFixed(1)},${(scAdj.y + 1).toFixed(1)} Z`}
             fill={skin.accentColor}
             stroke={stroke}
             strokeWidth={sw * 0.72}
           />
         )}
-        {/* Subtle coat pocket & front highlight */}
-        <line
-          x1={(shoulderCenter.x + 15).toFixed(1)}
-          y1={(shoulderCenter.y + 6).toFixed(1)}
-          x2={(pelvis.x + 13).toFixed(1)}
-          y2={(pelvis.y + 18).toFixed(1)}
-          stroke="#FFFFFF"
-          strokeWidth={1.8}
-          opacity={0.2}
-          strokeLinecap="round"
-        />
       </g>
 
-      {/* LAYER 6: SCULPTED GRAPHIC-NOVEL 3/4 HEAD + EXPRESSIVE EYES & LAYERED HAIR */}
+      {/* LAYER 6: NECK & HEAD (Centered directly above spine, flush crown!) */}
       <g
         data-part="head"
-        transform={`translate(${neckTop.x.toFixed(1)}, ${neckTop.y.toFixed(1)}) rotate(${pose.headTiltDeg.toFixed(1)})`}
+        transform={`translate(${ntAdj.x.toFixed(1)}, ${ntAdj.y.toFixed(1)}) rotate(${pose.headTiltDeg.toFixed(1)})`}
       >
-        {/* Back hair (for bob) */}
-        {skin.headgear === "bob_hair" && (
-          <path
-            d="M -21,-22 C -23,-48 22,-50 22,-22 L 19,-2 L -19,-4 Z"
-            fill={skin.hairColor}
-            stroke={stroke}
-            strokeWidth={sw * 0.85}
-          />
-        )}
-        {/* Ear (drawn smoothly merged into cheek) */}
-        <path d="M -15,-24 C -20,-24 -21,-16 -15,-14" fill={skin.skinColor} stroke={stroke} strokeWidth={sw * 0.75} />
-        {/* Sculpted 3/4 face jaw & cheek */}
-        <path
-          d="M -16,-36 C -17,-47 17,-47 18,-32 L 19,-18 C 19,-7 10,-2 2,-2 C -9,-2 -17,-10 -17,-22 Z"
-          fill={skin.skinColor}
-          stroke={stroke}
-          strokeWidth={sw * 0.92}
-        />
-        <rect x={-17.5} y={-23} width={3} height={8} fill={skin.skinColor} />
-
-        {/* Expressive 3/4 eyes (sclera + iris + catchlight) */}
-        {skin.style !== "silhouette" && (
-          <>
-            <path d="M 1,-24 Q 5,-27 9,-24 Q 5,-21 1,-24 Z" fill="#F8FAFC" />
-            <circle cx={5.5} cy={-24} r={2.2} fill={stroke} />
-            <circle cx={6.3} cy={-24.8} r={0.8} fill="#FFFFFF" />
-            <path d="M 0,-24.5 Q 5,-28 9.5,-24" fill="none" stroke={stroke} strokeWidth={1.8} />
-
-            <path d="M 12,-24 Q 15.5,-27 18.5,-24 Q 15.5,-21 12,-24 Z" fill="#F8FAFC" />
-            <circle cx={15.5} cy={-24} r={2.1} fill={stroke} />
-            <circle cx={16.2} cy={-24.8} r={0.75} fill="#FFFFFF" />
-            <path d="M 11.5,-24.5 Q 15.5,-28 19,-24" fill="none" stroke={stroke} strokeWidth={1.8} />
-
-            <path d="M 0,-29 Q 5,-31 9,-29" fill="none" stroke={stroke} strokeWidth={1.9} strokeLinecap="round" />
-            <path d="M 12,-29 Q 15.5,-31 19,-29" fill="none" stroke={stroke} strokeWidth={1.9} strokeLinecap="round" />
-            {/* Nose bridge hint */}
-            <path d="M 12,-21 L 14,-16 L 11,-15" fill="none" stroke={stroke} strokeWidth={1.3} opacity={0.8} />
-            {mouthH > 0 ? (
-              <ellipse cx={10} cy={-10} rx={4.2} ry={mouthH * 0.5} fill="#2c141c" stroke={stroke} strokeWidth={1.5} />
-            ) : (
-              <path d="M 6,-10 Q 10.5,-8.2 14,-10.5" fill="none" stroke={stroke} strokeWidth={1.8} strokeLinecap="round" />
-            )}
-          </>
-        )}
-
-        {/* Layered Front Hair / Bangs (strictly above brow line -29) + Specular Sheen */}
+        <rect x={-5.5} y={-8} width={11} height={18} rx={4} fill={skin.skinColor} stroke={stroke} strokeWidth={sw * 0.8} />
+        <ellipse cx={0} cy={-26} rx={19} ry={22} fill={skin.skinColor} stroke={stroke} strokeWidth={sw} />
         {skin.headgear === "bob_hair" ? (
           <path
-            d="M -18,-28 C -20,-49 20,-50 20,-30 C 12,-36 4,-33 -4,-36 C -10,-32 -14,-33 -18,-28 Z"
+            d="M -20,-26 C -21,-52 21,-52 21,-26 L 20,-8 L 12,-12 L 12,-30 C 4,-36 -6,-36 -12,-28 L -12,-12 L -20,-8 Z"
             fill={skin.hairColor}
             stroke={stroke}
             strokeWidth={sw * 0.85}
           />
         ) : (
           <path
-            d="M -18,-28 C -21,-49 18,-51 20,-31 C 13,-37 6,-34 0,-38 C -6,-33 -12,-35 -18,-28 Z"
+            d="M -19,-28 C -19,-50 20,-50 20,-28 C 10,-36 -6,-36 -18,-28 Z"
             fill={skin.hairColor}
             stroke={stroke}
             strokeWidth={sw * 0.85}
           />
         )}
-        <path d="M -8,-42 Q 3,-46 13,-40" fill="none" stroke="#FFFFFF" strokeWidth={1.6} opacity={0.22} />
-
-        {/* Optional Cap or Crown */}
-        {skin.headgear === "cap" && (
-          <path d="M -18,-36 Q 2,-52 20,-35 L 28,-33 L 16,-30 L -18,-33 Z" fill={shadeHex(skin.topColor, 0.7)} stroke={stroke} strokeWidth={1.8} />
-        )}
+        {/* Flush golden crown seated directly on hair line */}
         {skin.headgear === "crown" && (
           <polygon
-            points="-16,-45 -14,-66 -4,-52 3,-70 10,-52 19,-64 17,-45"
+            points="-15,-41 -13,-61 -4,-48 1,-65 7,-48 15,-59 14,-41"
             fill="#1a1226"
             stroke="#ffd470"
-            strokeWidth={2.5}
+            strokeWidth={2.4}
           />
+        )}
+        {skin.style !== "silhouette" && (
+          <>
+            <circle cx={2} cy={-26} r={2.1} fill={stroke} />
+            <circle cx={12} cy={-26} r={2.1} fill={stroke} />
+            <line x1={-2} y1={-31.5} x2={5.5} y2={-30.8} stroke={stroke} strokeWidth={1.8} strokeLinecap="round" />
+            <line x1={8.5} y1={-30.8} x2={16} y2={-31.5} stroke={stroke} strokeWidth={1.8} strokeLinecap="round" />
+            {mouthH > 0 ? (
+              <ellipse cx={8} cy={-14} rx={4} ry={mouthH * 0.5} fill="#2c141c" stroke={stroke} strokeWidth={1.4} />
+            ) : (
+              <path d="M 4,-15 Q 8,-12 12,-15" fill="none" stroke={stroke} strokeWidth={1.8} strokeLinecap="round" />
+            )}
+          </>
         )}
       </g>
 
-      {/* LAYER 7: FRONT ARM & HAND (Seamless two-pass stroke-under-fill + shoulder blend!) */}
+      {/* LAYER 7: FRONT ARM & HAND */}
       <g data-limb="arm_front">
-        <path d={taperedLimbPath(frontShoulder, frontArm.mid, 8.4, 6.8)} fill={stroke} stroke={stroke} strokeWidth={sw * 1.9} strokeLinejoin="round" />
-        <path d={taperedLimbPath(frontArm.mid, frontArm.end, 6.6, 5.0)} fill={stroke} stroke={stroke} strokeWidth={sw * 1.9} strokeLinejoin="round" />
-        <circle cx={frontArm.mid.x} cy={frontArm.mid.y} r={6.7} fill={stroke} stroke={stroke} strokeWidth={sw * 1.9} />
-        <path d={taperedLimbPath(frontShoulder, frontArm.mid, 8.4, 6.8)} fill={skin.topColor} />
-        <path d={taperedLimbPath(frontArm.mid, frontArm.end, 6.6, 5.0)} fill={skin.topColor} />
-        <circle cx={frontArm.mid.x} cy={frontArm.mid.y} r={6.7} fill={skin.topColor} />
-        {/* Soft shoulder blend into jacket so arm never looks pinned on */}
-        <circle cx={frontShoulder.x - 1.5} cy={frontShoulder.y} r={8.6} fill={skin.topColor} />
-        {/* Sculpted hand silhouette */}
-        <path
-          d={`M ${(frontArm.end.x - 4.5).toFixed(1)},${(frontArm.end.y - 4.5).toFixed(1)} C ${(frontArm.end.x + 3).toFixed(1)},${(frontArm.end.y - 6).toFixed(1)} ${(frontArm.end.x + 8).toFixed(1)},${(frontArm.end.y + 1).toFixed(1)} ${(frontArm.end.x + 4.5).toFixed(1)},${(frontArm.end.y + 6.5).toFixed(1)} C ${(frontArm.end.x - 1).toFixed(1)},${(frontArm.end.y + 7.5).toFixed(1)} ${(frontArm.end.x - 6.5).toFixed(1)},${(frontArm.end.y + 2).toFixed(1)} ${(frontArm.end.x - 4.5).toFixed(1)},${(frontArm.end.y - 4.5).toFixed(1)} Z`}
-          fill={skin.skinColor}
-          stroke={stroke}
-          strokeWidth={sw * 0.82}
-        />
+        <line x1={fsAdj.x} y1={fsAdj.y} x2={frontArm.mid.x} y2={frontArm.mid.y} stroke={stroke} strokeWidth={15} strokeLinecap="round" />
+        <line x1={fsAdj.x} y1={fsAdj.y} x2={frontArm.mid.x} y2={frontArm.mid.y} stroke={skin.topColor} strokeWidth={10.5} strokeLinecap="round" />
+        <line x1={frontArm.mid.x} y1={frontArm.mid.y} x2={frontArm.end.x} y2={frontArm.end.y} stroke={stroke} strokeWidth={13} strokeLinecap="round" />
+        <line x1={frontArm.mid.x} y1={frontArm.mid.y} x2={frontArm.end.x} y2={frontArm.end.y} stroke={skin.topColor} strokeWidth={9} strokeLinecap="round" />
+        <circle cx={frontArm.end.x} cy={frontArm.end.y} r={5.8} fill={skin.skinColor} stroke={stroke} strokeWidth={sw * 0.8} />
         {handProp && (
           <g transform={`translate(${frontArm.end.x.toFixed(1)}, ${frontArm.end.y.toFixed(1)})`}>
             {handProp}
