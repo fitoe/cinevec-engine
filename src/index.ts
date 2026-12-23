@@ -119,6 +119,45 @@ export {
   type RiveFraming,
 } from "./rive-actor";
 
+// ===== v3.0 PAINTERLY CINEMA, SECONDARY MOTION & SHOT GRAMMAR =====
+export {
+  evaluateSpring,
+  evaluateAnticipation,
+  evaluateSquashStretch,
+  evaluateClothWave,
+  evaluateMicroMotion,
+  type SpringSpec,
+  type SquashStretchResult,
+  type ClothWaveResult,
+  type MicroMotionState,
+} from "./secondary-motion";
+
+export {
+  PainterlyInkFilter,
+  DirectionalCastShadow,
+  AtmosphericLightPool,
+  type PainterlyInkDefsProps,
+  type DirectionalCastShadowProps,
+  type AtmosphericLightPoolProps,
+} from "./lighting-2d";
+
+export {
+  OverTheShoulderShot,
+  type OTSActorSpec,
+  type OverTheShoulderShotProps,
+} from "./shot-grammar";
+
+export {
+  StarrySkyBackdrop,
+  AtmosphericMountains,
+  GothicArchInterior,
+  EnchantedForestLayer,
+  type StarrySkyBackdropProps,
+  type AtmosphericMountainsProps,
+  type GothicArchInteriorProps,
+  type EnchantedForestLayerProps,
+} from "./environment-kit";
+
 export {
   ShotCamera,
   CharacterLOD,

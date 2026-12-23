@@ -1,4 +1,5 @@
 import React, { useId } from "react";
+import { evaluateClothWave, evaluateMicroMotion } from "./secondary-motion";
 
 export type RigView = "front" | "three_quarter" | "side" | "back";
 
@@ -65,6 +66,10 @@ export interface FullBodyRigProps {
   action?: RigAction;
   scale?: number;
   speaking?: number;
+  /** Optional horizontal travel velocity (px/frame) for secondary cape/hair drag physics */
+  velocityX?: number;
+  /** Optional scene light X (0..1280) for directional ground cast shadow & rim alignment */
+  lightX?: number;
   handProp?: React.ReactNode;
   skin: CharacterSkin;
 }
@@ -454,6 +459,8 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
   action = "idle",
   scale = 1,
   speaking = 0,
+  velocityX = 0,
+  lightX,
   handProp,
   skin,
 }) => {
@@ -468,6 +475,15 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
   });
   const view = resolved.view;
   const effFacing = resolved.facing;
+  const frameApprox = t * 24;
+  const effVel = velocityX !== 0 ? velocityX * effFacing : action === "run" ? 9.5 : action === "walk" ? 3.5 : 0;
+  const capeWave = evaluateClothWave({ frame: frameApprox, velocityX: effVel, wind: 0.42, phase: 0.4 });
+  const hairWave = evaluateClothWave({ frame: frameApprox, velocityX: effVel * 0.8, wind: 0.32, phase: 1.7 });
+  const micro = evaluateMicroMotion({ frame: frameApprox, speechEnergy: speaking, seed: skin.name.length * 1.1 });
+  const castShadowDx =
+    lightX !== undefined
+      ? Math.max(-54, Math.min(54, ((x - lightX) / 480) * 44)) * effFacing
+      : 0;
   const pose = evaluatePose(action, t);
   const stroke = skin.strokeColor ?? "#141c2b";
   const sw = skin.strokeWidth ?? 2.2;
@@ -507,7 +523,7 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
   const leanRad = isSym ? 0 : (pose.torsoLeanDeg * Math.PI) / 180;
   const shoulderCenter: Vec2 = {
     x: pelvis.x + Math.sin(leanRad) * torsoLen,
-    y: pelvis.y - Math.cos(leanRad) * torsoLen + pose.chestLift,
+    y: pelvis.y - Math.cos(leanRad) * torsoLen + pose.chestLift + micro.breathY * 0.65,
   };
   const neckTop: Vec2 = {
     x: shoulderCenter.x + Math.sin(leanRad) * 10,
@@ -587,17 +603,27 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
           <stop offset="100%" stopColor={skinShadow} />
         </radialGradient>
       </defs>
-      {/* LAYER 1: Ground Contact Shadow */}
-      <ellipse cx={0} cy={2} rx={isSide ? 28 : 34} ry={7} fill="#04060d" opacity={0.4} />
+      {/* LAYER 1: Directional Cast Shadow + Ground Contact AO Shadow */}
+      {Math.abs(castShadowDx) > 2 && (
+        <ellipse
+          cx={castShadowDx}
+          cy={4}
+          rx={isSide ? 42 : 48}
+          ry={8.5}
+          fill="#04060d"
+          opacity={0.22}
+        />
+      )}
+      <ellipse cx={0} cy={2} rx={isSide ? 28 : 34} ry={6.5} fill="#04060d" opacity={0.42} />
 
-      {/* LAYER 1.5: OPTIONAL FLOWING ROYAL CAPE / LONG HAIR (Behind Torso on front/3q/side!) */}
+      {/* LAYER 1.5: OPTIONAL FLOWING ROYAL CAPE / LONG HAIR (Secondary-Motion Physics Driven!) */}
       {!isBack && skin.capeColor && (
         <path
           data-part="cape"
           d={
             isFront
-              ? `M ${(scAdj.x - 24).toFixed(1)},${(scAdj.y + 4).toFixed(1)} L ${(scAdj.x + 24).toFixed(1)},${(scAdj.y + 4).toFixed(1)} L ${(pAdj.x + 48).toFixed(1)},${(pAdj.y + 104).toFixed(1)} L ${(pAdj.x - 48).toFixed(1)},${(pAdj.y + 104).toFixed(1)} Z`
-              : `M ${(scAdj.x - 14).toFixed(1)},${(scAdj.y + 4).toFixed(1)} Q ${(scAdj.x - 44 + Math.sin(t * 1.8) * 5).toFixed(1)},${(pAdj.y + 18).toFixed(1)} ${(pAdj.x - 62 + Math.sin(t * 1.8) * 9).toFixed(1)},${(pAdj.y + 106).toFixed(1)} L ${(pAdj.x - 6).toFixed(1)},${(pAdj.y + 102).toFixed(1)} Z`
+              ? `M ${(scAdj.x - 24).toFixed(1)},${(scAdj.y + 4).toFixed(1)} L ${(scAdj.x + 24).toFixed(1)},${(scAdj.y + 4).toFixed(1)} L ${(pAdj.x + 48 + capeWave.tipLagX * 0.25).toFixed(1)},${(pAdj.y + 104 + capeWave.billowY).toFixed(1)} L ${(pAdj.x - 48 + capeWave.tipLagX * 0.25).toFixed(1)},${(pAdj.y + 104 + capeWave.billowY).toFixed(1)} Z`
+              : `M ${(scAdj.x - 14).toFixed(1)},${(scAdj.y + 4).toFixed(1)} Q ${(scAdj.x - 44 + capeWave.midLagX).toFixed(1)},${(pAdj.y + 18 + capeWave.billowY).toFixed(1)} ${(pAdj.x - 62 + capeWave.tipLagX).toFixed(1)},${(pAdj.y + 106 + capeWave.billowY).toFixed(1)} L ${(pAdj.x - 6 + capeWave.midLagX * 0.35).toFixed(1)},${(pAdj.y + 102).toFixed(1)} Z`
           }
           fill={skin.capeColor}
           stroke={stroke}
@@ -610,8 +636,8 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
           data-part="hair_back"
           d={
             isFront
-              ? `M ${(ntAdj.x - 23).toFixed(1)},${(ntAdj.y - 28).toFixed(1)} L ${(ntAdj.x + 23).toFixed(1)},${(ntAdj.y - 28).toFixed(1)} L ${(ntAdj.x + 26).toFixed(1)},${(ntAdj.y + 68).toFixed(1)} Q ${ntAdj.x.toFixed(1)},${(ntAdj.y + 82).toFixed(1)} ${(ntAdj.x - 26).toFixed(1)},${(ntAdj.y + 68).toFixed(1)} Z`
-              : `M ${(ntAdj.x - 21).toFixed(1)},${(ntAdj.y - 30).toFixed(1)} C ${(ntAdj.x - 30).toFixed(1)},${(ntAdj.y + 12).toFixed(1)} ${(ntAdj.x - 34 + Math.sin(t * 1.6) * 4).toFixed(1)},${(ntAdj.y + 62).toFixed(1)} ${(ntAdj.x - 16 + Math.sin(t * 1.6) * 6).toFixed(1)},${(ntAdj.y + 88).toFixed(1)} L ${(ntAdj.x + 8).toFixed(1)},${(ntAdj.y + 72).toFixed(1)} L ${(ntAdj.x + 12).toFixed(1)},${(ntAdj.y - 26).toFixed(1)} Z`
+              ? `M ${(ntAdj.x - 23).toFixed(1)},${(ntAdj.y - 28).toFixed(1)} L ${(ntAdj.x + 23).toFixed(1)},${(ntAdj.y - 28).toFixed(1)} L ${(ntAdj.x + 26 + hairWave.midLagX * 0.2).toFixed(1)},${(ntAdj.y + 68).toFixed(1)} Q ${(ntAdj.x + hairWave.tipLagX * 0.25).toFixed(1)},${(ntAdj.y + 82).toFixed(1)} ${(ntAdj.x - 26 + hairWave.midLagX * 0.2).toFixed(1)},${(ntAdj.y + 68).toFixed(1)} Z`
+              : `M ${(ntAdj.x - 21).toFixed(1)},${(ntAdj.y - 30).toFixed(1)} C ${(ntAdj.x - 30 + hairWave.midLagX * 0.4).toFixed(1)},${(ntAdj.y + 12).toFixed(1)} ${(ntAdj.x - 34 + hairWave.midLagX).toFixed(1)},${(ntAdj.y + 62).toFixed(1)} ${(ntAdj.x - 16 + hairWave.tipLagX).toFixed(1)},${(ntAdj.y + 88 + hairWave.billowY * 0.5).toFixed(1)} L ${(ntAdj.x + 8 + hairWave.midLagX * 0.25).toFixed(1)},${(ntAdj.y + 72).toFixed(1)} L ${(ntAdj.x + 12).toFixed(1)},${(ntAdj.y - 26).toFixed(1)} Z`
           }
           fill={skin.hairColor}
           stroke={stroke}
