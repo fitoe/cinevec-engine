@@ -1,7 +1,7 @@
 {
   "name": "@cinevec/engine",
-  "version": "2.2.0",
-  "description": "CineVec Pure-Vector Cinema Engine v2.2 — Declarative CinemaFilmComposer, Choreography (TwoShotDialogue + evaluateWalkPath), cinevec-init Scaffolder, Audio-First Lip-Sync & Pacing Auditor, 3x2 Contact-Sheet QA, CinemaStageCamera 4-Plane Parallax, CinemaOptics, Stage25D HD-2D & FullBodyRig 4-View",
+  "version": "2.3.0",
+  "description": "CineVec Pure-Vector Cinema Engine v2.3 — Declarative CinemaFilmComposer, ColorScript Engine, CinemaTitleCard & EndCreditsRoll, Choreography, cinevec-init Scaffolder, Audio-First Lip-Sync & Pacing Auditor, 3x2 Contact-Sheet QA, CinemaStageCamera 4-Plane Parallax, CinemaOptics, Stage25D HD-2D & FullBodyRig 4-View",
   "type": "module",
   "main": "./src/index.ts",
   "exports": {
@@ -12,6 +12,8 @@
     "./atmosphere-fx": "./src/atmosphere-fx.tsx",
     "./audio-sync": "./src/audio-sync.ts",
     "./choreography": "./src/choreography.tsx",
+    "./color-script": "./src/color-script.ts",
+    "./title-cards": "./src/title-cards.tsx",
     "./cinema-optics": "./src/cinema-optics.tsx",
     "./stage-25d": "./src/stage-25d.tsx",
     "./full-body-rig": "./src/full-body-rig.tsx",

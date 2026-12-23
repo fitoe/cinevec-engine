@@ -88,6 +88,16 @@ await build({
 const { evaluateWalkPath } = await import(pathToFileURL(tmpChoreo).href);
 fs.unlinkSync(tmpChoreo);
 
+const tmpCs = path.join(os.tmpdir(), `cinevec_cs_test_${Date.now()}.mjs`);
+await build({
+  entryPoints: [path.join(ENGINE_ROOT, "src", "color-script.ts")],
+  bundle: true,
+  format: "esm",
+  outfile: tmpCs,
+});
+const { COLOR_SCRIPTS, getColorScript } = await import(pathToFileURL(tmpCs).href);
+fs.unlinkSync(tmpCs);
+
 const cases = [
   {
     name: "cut_only",
@@ -156,4 +166,18 @@ if (endWalk.action !== "idle" || endWalk.facing !== -1 || !endWalk.arrived || en
   process.exit(1);
 }
 
-console.log(`[COMPOSER-INVARIANTS] PASSED ✅ (${cases.length} duration + 3 lip-sync + 2 pacing + 2 walk-path invariants verified)`);
+// Test ColorScript completeness (every mood must define valid hex colors & LUT)
+const moods = Object.keys(COLOR_SCRIPTS);
+if (moods.length < 9) {
+  console.error("[COLOR-SCRIPT] FAILED ❌: expected >= 9 moods");
+  process.exit(1);
+}
+for (const m of moods) {
+  const cs = getColorScript(m);
+  if (!cs.lut || !/^#[0-9a-f]{6}$/i.test(cs.skyTop) || !/^#[0-9a-f]{6}$/i.test(cs.rayColor)) {
+    console.error(`[COLOR-SCRIPT] FAILED ❌: invalid palette for ${m}`, cs);
+    process.exit(1);
+  }
+}
+
+console.log(`[COMPOSER-INVARIANTS] PASSED ✅ (${cases.length} duration + 3 lip-sync + 2 pacing + 2 walk-path + ${moods.length} color-script invariants verified)`);

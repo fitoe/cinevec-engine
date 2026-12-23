@@ -100,6 +100,20 @@ export {
 } from "./choreography";
 
 export {
+  COLOR_SCRIPTS,
+  getColorScript,
+  type ColorScriptMood,
+  type ColorScriptPalette,
+} from "./color-script";
+
+export {
+  CinemaTitleCard,
+  EndCreditsRoll,
+  type CinemaTitleCardProps,
+  type EndCreditsRollProps,
+} from "./title-cards";
+
+export {
   RiveActor,
   type RiveActorProps,
   type RiveFraming,
