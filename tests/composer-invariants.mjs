@@ -62,6 +62,19 @@ await build({
 const { computeFilmDuration } = await import(pathToFileURL(tmpOut).href);
 fs.unlinkSync(tmpOut);
 
+// Also compile and test audio-sync.ts (`evaluateSpeechEnvelope` & `auditPacingRhythm`)
+const tmpAudio = path.join(os.tmpdir(), `cinevec_audio_test_${Date.now()}.mjs`);
+await build({
+  entryPoints: [path.join(ENGINE_ROOT, "src", "audio-sync.ts")],
+  bundle: true,
+  format: "esm",
+  outfile: tmpAudio,
+  jsx: "automatic",
+  plugins: [shimPlugin],
+});
+const { evaluateSpeechEnvelope, auditPacingRhythm } = await import(pathToFileURL(tmpAudio).href);
+fs.unlinkSync(tmpAudio);
+
 const cases = [
   {
     name: "cut_only",
@@ -88,4 +101,34 @@ for (const c of cases) {
   }
 }
 
-console.log(`[COMPOSER-INVARIANTS] PASSED ✅ (${cases.length} exact TransitionSeries duration invariants verified)`);
+// Test evaluateSpeechEnvelope: 0 when silent or wrong speaker, > 0 when speaking
+const sampleVo = [
+  { id: "v1", speaker: "白雪公主", text: "你好", audioFile: "a.mp3", startFrame: 50, durationInFrames: 60 },
+  { id: "v2", speaker: "小矮人", text: "欢迎", audioFile: "b.mp3", startFrame: 120, durationInFrames: 50 },
+];
+if (evaluateSpeechEnvelope(20, sampleVo, "白雪公主") !== 0) {
+  console.error("[AUDIO-SYNC] FAILED ❌: expected 0 before startFrame");
+  process.exit(1);
+}
+if (evaluateSpeechEnvelope(75, sampleVo, "白雪公主") <= 0) {
+  console.error("[AUDIO-SYNC] FAILED ❌: expected > 0 while speaking");
+  process.exit(1);
+}
+if (evaluateSpeechEnvelope(75, sampleVo, "小矮人") !== 0) {
+  console.error("[AUDIO-SYNC] FAILED ❌: wrong speaker must be 0");
+  process.exit(1);
+}
+
+// Test auditPacingRhythm: passes valid sync, catches truncated voice
+const okAudit = auditPacingRhythm([{ id: "s1", durationInFrames: 200 }], sampleVo);
+if (!okAudit.passed) {
+  console.error("[PACING-AUDIT] FAILED ❌: valid film should pass", okAudit.failures);
+  process.exit(1);
+}
+const truncAudit = auditPacingRhythm([{ id: "s1", durationInFrames: 100 }], sampleVo);
+if (truncAudit.passed) {
+  console.error("[PACING-AUDIT] FAILED ❌: truncated voice must be blocked");
+  process.exit(1);
+}
+
+console.log(`[COMPOSER-INVARIANTS] PASSED ✅ (${cases.length} duration + 3 lip-sync + 2 pacing audit invariants verified)`);

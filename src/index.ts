@@ -85,6 +85,12 @@ export {
 } from "./atmosphere-fx";
 
 export {
+  evaluateSpeechEnvelope,
+  auditPacingRhythm,
+  type PacingAuditResult,
+} from "./audio-sync";
+
+export {
   RiveActor,
   type RiveActorProps,
   type RiveFraming,
