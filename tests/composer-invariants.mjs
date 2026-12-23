@@ -29,6 +29,7 @@ const shimPlugin = {
     b.onLoad({ filter: /.*/, namespace: "shim" }, () => ({
       contents: `
         export default {};
+        export const useId = () => 't';
         export const Fragment = Symbol('F');
         export const jsx = () => null;
         export const jsxs = () => null;
@@ -74,6 +75,18 @@ await build({
 });
 const { evaluateSpeechEnvelope, auditPacingRhythm } = await import(pathToFileURL(tmpAudio).href);
 fs.unlinkSync(tmpAudio);
+
+const tmpChoreo = path.join(os.tmpdir(), `cinevec_choreo_test_${Date.now()}.mjs`);
+await build({
+  entryPoints: [path.join(ENGINE_ROOT, "src", "choreography.tsx")],
+  bundle: true,
+  format: "esm",
+  outfile: tmpChoreo,
+  jsx: "automatic",
+  plugins: [shimPlugin],
+});
+const { evaluateWalkPath } = await import(pathToFileURL(tmpChoreo).href);
+fs.unlinkSync(tmpChoreo);
 
 const cases = [
   {
@@ -131,4 +144,16 @@ if (truncAudit.passed) {
   process.exit(1);
 }
 
-console.log(`[COMPOSER-INVARIANTS] PASSED ✅ (${cases.length} duration + 3 lip-sync + 2 pacing audit invariants verified)`);
+// Test evaluateWalkPath: smooth movement + auto-idle on arrival + facing
+const midWalk = evaluateWalkPath(1.5, { fromX: 200, toX: 500, startTime: 0, duration: 3, gait: "walk" });
+if (midWalk.action !== "walk" || midWalk.facing !== 1 || midWalk.arrived || midWalk.x <= 200 || midWalk.x >= 500) {
+  console.error("[CHOREOGRAPHY] FAILED ❌: midWalk invalid", midWalk);
+  process.exit(1);
+}
+const endWalk = evaluateWalkPath(3.2, { fromX: 500, toX: 200, startTime: 0, duration: 3, gait: "run" });
+if (endWalk.action !== "idle" || endWalk.facing !== -1 || !endWalk.arrived || endWalk.x !== 200) {
+  console.error("[CHOREOGRAPHY] FAILED ❌: endWalk must auto-idle at exact toX", endWalk);
+  process.exit(1);
+}
+
+console.log(`[COMPOSER-INVARIANTS] PASSED ✅ (${cases.length} duration + 3 lip-sync + 2 pacing + 2 walk-path invariants verified)`);

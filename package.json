@@ -1,7 +1,7 @@
 {
   "name": "@cinevec/engine",
-  "version": "2.1.0",
-  "description": "CineVec Pure-Vector Cinema Engine v2.1 — Declarative CinemaFilmComposer, Audio-First Lip-Sync & Pacing Auditor, 3x2 Visual Contact-Sheet QA, CinemaStageCamera 4-Plane Parallax, CinemaOptics, Stage25D HD-2D, FullBodyRig 4-View & AtmosphereFX",
+  "version": "2.2.0",
+  "description": "CineVec Pure-Vector Cinema Engine v2.2 — Declarative CinemaFilmComposer, Choreography (TwoShotDialogue + evaluateWalkPath), cinevec-init Scaffolder, Audio-First Lip-Sync & Pacing Auditor, 3x2 Contact-Sheet QA, CinemaStageCamera 4-Plane Parallax, CinemaOptics, Stage25D HD-2D & FullBodyRig 4-View",
   "type": "module",
   "main": "./src/index.ts",
   "exports": {
@@ -11,6 +11,7 @@
     "./film-composer": "./src/film-composer.tsx",
     "./atmosphere-fx": "./src/atmosphere-fx.tsx",
     "./audio-sync": "./src/audio-sync.ts",
+    "./choreography": "./src/choreography.tsx",
     "./cinema-optics": "./src/cinema-optics.tsx",
     "./stage-25d": "./src/stage-25d.tsx",
     "./full-body-rig": "./src/full-body-rig.tsx",
@@ -21,6 +22,7 @@
     "./qa": "./bin/cinevec-qa.mjs"
   },
   "bin": {
+    "cinevec-init": "./bin/cinevec-init.mjs",
     "cinevec-preview": "./bin/cinevec-preview.mjs",
     "cinevec-qa": "./bin/cinevec-qa.mjs",
     "cinevec-contact-sheet": "./bin/cinevec-contact-sheet.mjs"

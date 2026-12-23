@@ -91,6 +91,15 @@ export {
 } from "./audio-sync";
 
 export {
+  evaluateWalkPath,
+  TwoShotDialogue,
+  type WalkPathSpec,
+  type WalkPathState,
+  type TwoShotActor,
+  type TwoShotDialogueProps,
+} from "./choreography";
+
+export {
   RiveActor,
   type RiveActorProps,
   type RiveFraming,
