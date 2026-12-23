@@ -1,5 +1,7 @@
 import React from "react";
 
+export type RigView = "front" | "three_quarter" | "side" | "back";
+
 export type RigAction =
   | "idle"
   | "walk"
@@ -41,6 +43,8 @@ export interface FullBodyRigProps {
   x: number;
   groundY: number;
   facing?: 1 | -1;
+  /** Explicit anatomical turnaround view (default: "three_quarter") */
+  view?: RigView;
   t: number;
   action?: RigAction;
   scale?: number;
@@ -353,6 +357,7 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
   x,
   groundY,
   facing = 1,
+  view = "three_quarter",
   t,
   action = "idle",
   scale = 1,
@@ -370,6 +375,11 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
   const backSkin = shadeHex(skin.skinColor, 0.86);
   const backShoe = shadeHex(shoeColor, 0.8);
 
+  const isFront = view === "front";
+  const isSide = view === "side";
+  const isBack = view === "back";
+  const isSym = isFront || isBack;
+
   // Clean classic 1:6.5 animated feature proportions
   const thighLen = 58 * hScale;
   const shinLen = 58 * hScale;
@@ -382,7 +392,7 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
   const pelvisY = pose.isKneeling ? -58 * hScale : standingPelvisY - (pose.isRunning ? 4 : 0);
   const pelvis: Vec2 = { x: 0, y: pelvisY };
 
-  const leanRad = (pose.torsoLeanDeg * Math.PI) / 180;
+  const leanRad = isSym ? 0 : (pose.torsoLeanDeg * Math.PI) / 180;
   const shoulderCenter: Vec2 = {
     x: pelvis.x + Math.sin(leanRad) * torsoLen,
     y: pelvis.y - Math.cos(leanRad) * torsoLen + pose.chestLift,
@@ -392,15 +402,22 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
     y: shoulderCenter.y - Math.cos(leanRad) * 10,
   };
 
-  // Horizontal hip & shoulder separation for clean 3/4 silhouette
-  const backHip: Vec2 = { x: pelvis.x - 6, y: pelvis.y };
-  const frontHip: Vec2 = { x: pelvis.x + 6, y: pelvis.y };
-  const backShoulder: Vec2 = { x: shoulderCenter.x - 8, y: shoulderCenter.y + 6 };
-  const frontShoulder: Vec2 = { x: shoulderCenter.x + 8, y: shoulderCenter.y + 6 };
+  // View-specific shoulder & hip separation
+  const shoulderHalfW = isSym ? 22 : isSide ? 12 : 19;
+  const waistHalfW = isSym ? 19 : isSide ? 10 : 17;
+  const skirtHalfW = isSym ? 44 : isSide ? 34 : 42;
+  const backHip: Vec2 = { x: pelvis.x - (isSym ? 10 : isSide ? 0 : 6), y: pelvis.y };
+  const frontHip: Vec2 = { x: pelvis.x + (isSym ? 10 : isSide ? 0 : 6), y: pelvis.y };
+  const backShoulder: Vec2 = { x: shoulderCenter.x - (isSym ? 21 : isSide ? 0 : 8), y: shoulderCenter.y + 6 };
+  const frontShoulder: Vec2 = { x: shoulderCenter.x + (isSym ? 21 : isSide ? 0 : 8), y: shoulderCenter.y + 6 };
 
-  // Legs via biomechanical FK (standing legs stay straight & tall!)
-  const backLegRaw = fkLimb(backHip, thighLen, shinLen, pose.backThigh, pose.backKneeBend);
-  const frontLegRaw = fkLimb(frontHip, thighLen, shinLen, pose.frontThigh, pose.frontKneeBend);
+  // Legs via biomechanical FK (front/back views use clean subtle symmetric stance!)
+  const backLegRaw = isSym
+    ? fkLimb(backHip, thighLen, shinLen, -3, 0)
+    : fkLimb(backHip, thighLen, shinLen, pose.backThigh, pose.backKneeBend);
+  const frontLegRaw = isSym
+    ? fkLimb(frontHip, thighLen, shinLen, 3, 0)
+    : fkLimb(frontHip, thighLen, shinLen, pose.frontThigh, pose.frontKneeBend);
 
   // Ground lock: anchor vertical frame so lowest foot sole always kisses y=0
   const lowestFootY = Math.max(backLegRaw.end.y, frontLegRaw.end.y);
@@ -423,36 +440,49 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
   const bsAdj = { x: backShoulder.x, y: backShoulder.y + groundOffset };
   const fsAdj = { x: frontShoulder.x, y: frontShoulder.y + groundOffset };
 
-  // Arms via natural hanging FK (positive elbowBend bends forearm smoothly forward)
-  const backArm = fkLimb(bsAdj, upperArmLen, foreArmLen, pose.backUpperArm, pose.backElbowBend);
-  const frontArm = fkLimb(fsAdj, upperArmLen, foreArmLen, pose.frontUpperArm, pose.frontElbowBend);
+  // Arms via natural hanging FK (symmetric outward rest for front/back views!)
+  const backArm = isSym
+    ? fkLimb(bsAdj, upperArmLen, foreArmLen, -10 - Math.sin(t * 1.4) * 2, -6)
+    : fkLimb(bsAdj, upperArmLen, foreArmLen, pose.backUpperArm, pose.backElbowBend);
+  const frontArm = isSym
+    ? fkLimb(fsAdj, upperArmLen, foreArmLen, 10 + Math.sin(t * 1.4) * 2, 6)
+    : fkLimb(fsAdj, upperArmLen, foreArmLen, pose.frontUpperArm, pose.frontElbowBend);
 
   const mouthH = speaking > 0.05 ? 2.5 + Math.abs(Math.sin(t * 16)) * 6 * speaking : 0;
 
   return (
     <g
       data-rig="cinevec-fullbody"
+      data-view={view}
       data-character={skin.name}
       transform={`translate(${x.toFixed(1)}, ${groundY.toFixed(1)}) scale(${(facing * scale).toFixed(3)}, ${scale.toFixed(3)})`}
     >
       {/* LAYER 1: Ground Contact Shadow */}
-      <ellipse cx={0} cy={2} rx={34} ry={7} fill="#04060d" opacity={0.4} />
+      <ellipse cx={0} cy={2} rx={isSide ? 28 : 34} ry={7} fill="#04060d" opacity={0.4} />
 
-      {/* LAYER 1.5: OPTIONAL FLOWING ROYAL CAPE / LONG HAIR (Behind Torso & Arms!) */}
-      {skin.capeColor && (
+      {/* LAYER 1.5: OPTIONAL FLOWING ROYAL CAPE / LONG HAIR (Behind Torso on front/3q/side!) */}
+      {!isBack && skin.capeColor && (
         <path
           data-part="cape"
-          d={`M ${(scAdj.x - 14).toFixed(1)},${(scAdj.y + 4).toFixed(1)} Q ${(scAdj.x - 44 + Math.sin(t * 1.8) * 5).toFixed(1)},${(pAdj.y + 18).toFixed(1)} ${(pAdj.x - 62 + Math.sin(t * 1.8) * 9).toFixed(1)},${(pAdj.y + 106).toFixed(1)} L ${(pAdj.x - 6).toFixed(1)},${(pAdj.y + 102).toFixed(1)} Z`}
+          d={
+            isFront
+              ? `M ${(scAdj.x - 24).toFixed(1)},${(scAdj.y + 4).toFixed(1)} L ${(scAdj.x + 24).toFixed(1)},${(scAdj.y + 4).toFixed(1)} L ${(pAdj.x + 48).toFixed(1)},${(pAdj.y + 104).toFixed(1)} L ${(pAdj.x - 48).toFixed(1)},${(pAdj.y + 104).toFixed(1)} Z`
+              : `M ${(scAdj.x - 14).toFixed(1)},${(scAdj.y + 4).toFixed(1)} Q ${(scAdj.x - 44 + Math.sin(t * 1.8) * 5).toFixed(1)},${(pAdj.y + 18).toFixed(1)} ${(pAdj.x - 62 + Math.sin(t * 1.8) * 9).toFixed(1)},${(pAdj.y + 106).toFixed(1)} L ${(pAdj.x - 6).toFixed(1)},${(pAdj.y + 102).toFixed(1)} Z`
+          }
           fill={skin.capeColor}
           stroke={stroke}
           strokeWidth={sw * 0.9}
           strokeLinejoin="round"
         />
       )}
-      {skin.hairStyle === "long" && (
+      {!isBack && skin.hairStyle === "long" && (
         <path
           data-part="hair_back"
-          d={`M ${(ntAdj.x - 21).toFixed(1)},${(ntAdj.y - 30).toFixed(1)} C ${(ntAdj.x - 30).toFixed(1)},${(ntAdj.y + 12).toFixed(1)} ${(ntAdj.x - 34 + Math.sin(t * 1.6) * 4).toFixed(1)},${(ntAdj.y + 62).toFixed(1)} ${(ntAdj.x - 16 + Math.sin(t * 1.6) * 6).toFixed(1)},${(ntAdj.y + 88).toFixed(1)} L ${(ntAdj.x + 8).toFixed(1)},${(ntAdj.y + 72).toFixed(1)} L ${(ntAdj.x + 12).toFixed(1)},${(ntAdj.y - 26).toFixed(1)} Z`}
+          d={
+            isFront
+              ? `M ${(ntAdj.x - 23).toFixed(1)},${(ntAdj.y - 28).toFixed(1)} L ${(ntAdj.x + 23).toFixed(1)},${(ntAdj.y - 28).toFixed(1)} L ${(ntAdj.x + 26).toFixed(1)},${(ntAdj.y + 68).toFixed(1)} Q ${ntAdj.x.toFixed(1)},${(ntAdj.y + 82).toFixed(1)} ${(ntAdj.x - 26).toFixed(1)},${(ntAdj.y + 68).toFixed(1)} Z`
+              : `M ${(ntAdj.x - 21).toFixed(1)},${(ntAdj.y - 30).toFixed(1)} C ${(ntAdj.x - 30).toFixed(1)},${(ntAdj.y + 12).toFixed(1)} ${(ntAdj.x - 34 + Math.sin(t * 1.6) * 4).toFixed(1)},${(ntAdj.y + 62).toFixed(1)} ${(ntAdj.x - 16 + Math.sin(t * 1.6) * 6).toFixed(1)},${(ntAdj.y + 88).toFixed(1)} L ${(ntAdj.x + 8).toFixed(1)},${(ntAdj.y + 72).toFixed(1)} L ${(ntAdj.x + 12).toFixed(1)},${(ntAdj.y - 26).toFixed(1)} Z`
+          }
           fill={skin.hairColor}
           stroke={stroke}
           strokeWidth={sw * 0.85}
@@ -537,13 +567,13 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
         />
       </g>
 
-      {/* LAYER 5: TORSO & GARMENT (Supports two-tone princess bodice + full skirt!) */}
+      {/* LAYER 5: TORSO & GARMENT (View-aware width + two-tone princess dress + back cape drape!) */}
       <g data-part="torso">
         {skin.garment === "dress" && skin.skirtColor ? (
           <>
             {/* Flowing A-line Princess Skirt */}
             <path
-              d={`M ${(pAdj.x - 16).toFixed(1)},${(pAdj.y - 12).toFixed(1)} L ${(pAdj.x + 16).toFixed(1)},${(pAdj.y - 12).toFixed(1)} Q ${(pAdj.x + 36).toFixed(1)},${(pAdj.y + 34).toFixed(1)} ${(pAdj.x + 42).toFixed(1)},${(pAdj.y + 78).toFixed(1)} Q ${pAdj.x.toFixed(1)},${(pAdj.y + 84).toFixed(1)} ${(pAdj.x - 42).toFixed(1)},${(pAdj.y + 78).toFixed(1)} Q ${(pAdj.x - 36).toFixed(1)},${(pAdj.y + 34).toFixed(1)} ${(pAdj.x - 16).toFixed(1)},${(pAdj.y - 12).toFixed(1)} Z`}
+              d={`M ${(pAdj.x - (isSide ? 11 : 16)).toFixed(1)},${(pAdj.y - 12).toFixed(1)} L ${(pAdj.x + (isSide ? 11 : 16)).toFixed(1)},${(pAdj.y - 12).toFixed(1)} Q ${(pAdj.x + skirtHalfW - 6).toFixed(1)},${(pAdj.y + 34).toFixed(1)} ${(pAdj.x + skirtHalfW).toFixed(1)},${(pAdj.y + 78).toFixed(1)} Q ${pAdj.x.toFixed(1)},${(pAdj.y + 84).toFixed(1)} ${(pAdj.x - skirtHalfW).toFixed(1)},${(pAdj.y + 78).toFixed(1)} Q ${(pAdj.x - skirtHalfW + 6).toFixed(1)},${(pAdj.y + 34).toFixed(1)} ${(pAdj.x - (isSide ? 11 : 16)).toFixed(1)},${(pAdj.y - 12).toFixed(1)} Z`}
               fill={skin.skirtColor}
               stroke={stroke}
               strokeWidth={sw}
@@ -551,7 +581,7 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
             />
             {/* Fitted Upper Bodice */}
             <path
-              d={`M ${(scAdj.x - 18).toFixed(1)},${(scAdj.y + 2).toFixed(1)} Q ${scAdj.x.toFixed(1)},${(scAdj.y - 4).toFixed(1)} ${(scAdj.x + 18).toFixed(1)},${(scAdj.y + 2).toFixed(1)} L ${(pAdj.x + 16).toFixed(1)},${(pAdj.y - 10).toFixed(1)} L ${(pAdj.x - 16).toFixed(1)},${(pAdj.y - 10).toFixed(1)} Z`}
+              d={`M ${(scAdj.x - shoulderHalfW).toFixed(1)},${(scAdj.y + 2).toFixed(1)} Q ${scAdj.x.toFixed(1)},${(scAdj.y - 4).toFixed(1)} ${(scAdj.x + shoulderHalfW).toFixed(1)},${(scAdj.y + 2).toFixed(1)} L ${(pAdj.x + (isSide ? 11 : 16)).toFixed(1)},${(pAdj.y - 10).toFixed(1)} L ${(pAdj.x - (isSide ? 11 : 16)).toFixed(1)},${(pAdj.y - 10).toFixed(1)} Z`}
               fill={skin.topColor}
               stroke={stroke}
               strokeWidth={sw}
@@ -560,16 +590,27 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
           </>
         ) : (
           <path
-            d={`M ${(scAdj.x - 19).toFixed(1)},${(scAdj.y + 2).toFixed(1)} Q ${scAdj.x.toFixed(1)},${(scAdj.y - 4).toFixed(1)} ${(scAdj.x + 19).toFixed(1)},${(scAdj.y + 2).toFixed(1)} L ${(pAdj.x + (skin.garment === "dress" ? 30 : 18)).toFixed(1)},${(pAdj.y + (skin.garment === "coat" ? 36 : skin.garment === "dress" ? 72 : 12)).toFixed(1)} L ${(pAdj.x - (skin.garment === "dress" ? 30 : 18)).toFixed(1)},${(pAdj.y + (skin.garment === "coat" ? 36 : skin.garment === "dress" ? 72 : 12)).toFixed(1)} Z`}
+            d={`M ${(scAdj.x - shoulderHalfW).toFixed(1)},${(scAdj.y + 2).toFixed(1)} Q ${scAdj.x.toFixed(1)},${(scAdj.y - 4).toFixed(1)} ${(scAdj.x + shoulderHalfW).toFixed(1)},${(scAdj.y + 2).toFixed(1)} L ${(pAdj.x + (skin.garment === "dress" ? skirtHalfW - 10 : waistHalfW)).toFixed(1)},${(pAdj.y + (skin.garment === "coat" ? 36 : skin.garment === "dress" ? 72 : 12)).toFixed(1)} L ${(pAdj.x - (skin.garment === "dress" ? skirtHalfW - 10 : waistHalfW)).toFixed(1)},${(pAdj.y + (skin.garment === "coat" ? 36 : skin.garment === "dress" ? 72 : 12)).toFixed(1)} Z`}
             fill={skin.topColor}
             stroke={stroke}
             strokeWidth={sw}
             strokeLinejoin="round"
           />
         )}
-        {skin.accentColor && (
+        {/* Back View Full Cape Drape over shoulders */}
+        {isBack && skin.capeColor && (
           <path
-            d={`M ${(scAdj.x - 9).toFixed(1)},${(scAdj.y + 1).toFixed(1)} L ${(scAdj.x + 1).toFixed(1)},${(scAdj.y + 18).toFixed(1)} L ${(scAdj.x + 11).toFixed(1)},${(scAdj.y + 1).toFixed(1)} Z`}
+            data-part="cape_back"
+            d={`M ${(scAdj.x - 24).toFixed(1)},${(scAdj.y + 4).toFixed(1)} Q ${scAdj.x.toFixed(1)},${(scAdj.y - 2).toFixed(1)} ${(scAdj.x + 24).toFixed(1)},${(scAdj.y + 4).toFixed(1)} L ${(pAdj.x + 48).toFixed(1)},${(pAdj.y + 102).toFixed(1)} Q ${pAdj.x.toFixed(1)},${(pAdj.y + 110).toFixed(1)} ${(pAdj.x - 48).toFixed(1)},${(pAdj.y + 102).toFixed(1)} Z`}
+            fill={skin.capeColor}
+            stroke={stroke}
+            strokeWidth={sw}
+            strokeLinejoin="round"
+          />
+        )}
+        {!isBack && skin.accentColor && (
+          <path
+            d={`M ${(scAdj.x - (isSide ? 4 : 9)).toFixed(1)},${(scAdj.y + 1).toFixed(1)} L ${(scAdj.x + (isSide ? 5 : 1)).toFixed(1)},${(scAdj.y + 18).toFixed(1)} L ${(scAdj.x + (isSide ? 11 : 11)).toFixed(1)},${(scAdj.y + 1).toFixed(1)} Z`}
             fill={skin.accentColor}
             stroke={stroke}
             strokeWidth={sw * 0.72}
@@ -577,36 +618,117 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
         )}
       </g>
 
-      {/* LAYER 6: NECK & HEAD (Centered directly above spine, flush crown!) */}
+      {/* LAYER 6: NECK & HEAD (Explicit anatomy for front / three_quarter / side / back!) */}
       <g
         data-part="head"
-        transform={`translate(${ntAdj.x.toFixed(1)}, ${ntAdj.y.toFixed(1)}) rotate(${pose.headTiltDeg.toFixed(1)})`}
+        transform={`translate(${ntAdj.x.toFixed(1)}, ${ntAdj.y.toFixed(1)}) rotate(${isSym ? 0 : pose.headTiltDeg.toFixed(1)})`}
       >
         <rect x={-5.5} y={-8} width={11} height={18} rx={4} fill={skin.skinColor} stroke={stroke} strokeWidth={sw * 0.8} />
-        <ellipse cx={0} cy={-26} rx={19} ry={22} fill={skin.skinColor} stroke={stroke} strokeWidth={sw} />
-        {skin.headgear === "bob_hair" || skin.hairStyle === "bob" ? (
-          <path
-            d="M -20,-26 C -21,-52 21,-52 21,-26 L 20,-8 L 12,-12 L 12,-30 C 4,-36 -6,-36 -12,-28 L -12,-12 L -20,-8 Z"
-            fill={skin.hairColor}
-            stroke={stroke}
-            strokeWidth={sw * 0.85}
-          />
-        ) : skin.hairStyle === "long" ? (
-          <path
-            d="M -21,-24 C -22,-52 21,-52 21,-26 C 12,-35 -4,-35 -12,-26 L -12,4 L -21,10 Z"
-            fill={skin.hairColor}
-            stroke={stroke}
-            strokeWidth={sw * 0.85}
-          />
+        {isBack ? (
+          <>
+            {/* BACK VIEW: Full hair covers head — ZERO facial features! */}
+            <ellipse cx={0} cy={-26} rx={20} ry={22} fill={skin.hairColor} stroke={stroke} strokeWidth={sw} />
+            {skin.hairStyle === "long" ? (
+              <path
+                d={`M -21,-24 L 21,-24 L 24,${(68 + Math.sin(t * 1.6) * 2).toFixed(1)} Q 0,80 -24,${(68 - Math.sin(t * 1.6) * 2).toFixed(1)} Z`}
+                fill={skin.hairColor}
+                stroke={stroke}
+                strokeWidth={sw * 0.9}
+              />
+            ) : skin.hairStyle === "bob" || skin.headgear === "bob_hair" ? (
+              <path d="M -21,-26 L 21,-26 L 22,-4 Q 0,4 -22,-4 Z" fill={skin.hairColor} stroke={stroke} strokeWidth={sw * 0.9} />
+            ) : null}
+          </>
         ) : (
-          <path
-            d="M -19,-28 C -19,-50 20,-50 20,-28 C 10,-36 -6,-36 -18,-28 Z"
-            fill={skin.hairColor}
-            stroke={stroke}
-            strokeWidth={sw * 0.85}
-          />
+          <>
+            {/* Head oval + subtle side nose silhouette on profile view */}
+            {isSide ? (
+              <path
+                d="M -17,-26 C -17,-48 16,-48 17,-26 L 22,-20 L 17,-16 C 16,-4 -15,-4 -17,-26 Z"
+                fill={skin.skinColor}
+                stroke={stroke}
+                strokeWidth={sw}
+                strokeLinejoin="round"
+              />
+            ) : (
+              <ellipse cx={0} cy={-26} rx={19} ry={22} fill={skin.skinColor} stroke={stroke} strokeWidth={sw} />
+            )}
+
+            {/* Hair cap per style */}
+            {skin.headgear === "bob_hair" || skin.hairStyle === "bob" ? (
+              isFront ? (
+                <path
+                  d="M -20,-26 C -21,-52 21,-52 21,-26 L 22,-6 L 14,-8 L 14,-28 C 6,-36 -6,-36 -14,-28 L -14,-8 L -22,-6 Z"
+                  fill={skin.hairColor}
+                  stroke={stroke}
+                  strokeWidth={sw * 0.85}
+                />
+              ) : (
+                <path
+                  d="M -20,-26 C -21,-52 21,-52 21,-26 L 20,-8 L 12,-12 L 12,-30 C 4,-36 -6,-36 -12,-28 L -12,-12 L -20,-8 Z"
+                  fill={skin.hairColor}
+                  stroke={stroke}
+                  strokeWidth={sw * 0.85}
+                />
+              )
+            ) : skin.hairStyle === "long" ? (
+              <path
+                d="M -21,-24 C -22,-52 21,-52 21,-26 C 12,-35 -4,-35 -12,-26 L -12,4 L -21,10 Z"
+                fill={skin.hairColor}
+                stroke={stroke}
+                strokeWidth={sw * 0.85}
+              />
+            ) : (
+              <path
+                d="M -19,-28 C -19,-50 20,-50 20,-28 C 10,-36 -6,-36 -18,-28 Z"
+                fill={skin.hairColor}
+                stroke={stroke}
+                strokeWidth={sw * 0.85}
+              />
+            )}
+
+            {/* View-aware Facial Features */}
+            {skin.style !== "silhouette" && (
+              isFront ? (
+                <>
+                  <circle cx={-6.5} cy={-25} r={2.1} fill={stroke} />
+                  <circle cx={6.5} cy={-25} r={2.1} fill={stroke} />
+                  <line x1={-10} y1={-31} x2={-3} y2={-30.5} stroke={stroke} strokeWidth={1.8} strokeLinecap="round" />
+                  <line x1={3} y1={-30.5} x2={10} y2={-31} stroke={stroke} strokeWidth={1.8} strokeLinecap="round" />
+                  {mouthH > 0 ? (
+                    <ellipse cx={0} cy={-14} rx={4} ry={mouthH * 0.5} fill="#2c141c" stroke={stroke} strokeWidth={1.4} />
+                  ) : (
+                    <path d="M -4,-15 Q 0,-12 4,-15" fill="none" stroke={stroke} strokeWidth={1.8} strokeLinecap="round" />
+                  )}
+                </>
+              ) : isSide ? (
+                <>
+                  <circle cx={10.5} cy={-25} r={2.1} fill={stroke} />
+                  <line x1={6.5} y1={-31} x2={14.5} y2={-30.5} stroke={stroke} strokeWidth={1.8} strokeLinecap="round" />
+                  {mouthH > 0 ? (
+                    <ellipse cx={12} cy={-14} rx={3.5} ry={mouthH * 0.48} fill="#2c141c" stroke={stroke} strokeWidth={1.4} />
+                  ) : (
+                    <path d="M 9,-15 Q 13,-13 15,-14.5" fill="none" stroke={stroke} strokeWidth={1.8} strokeLinecap="round" />
+                  )}
+                </>
+              ) : (
+                <>
+                  <circle cx={2} cy={-26} r={2.1} fill={stroke} />
+                  <circle cx={12} cy={-26} r={2.1} fill={stroke} />
+                  <line x1={-2} y1={-31.5} x2={5.5} y2={-30.8} stroke={stroke} strokeWidth={1.8} strokeLinecap="round" />
+                  <line x1={8.5} y1={-30.8} x2={16} y2={-31.5} stroke={stroke} strokeWidth={1.8} strokeLinecap="round" />
+                  {mouthH > 0 ? (
+                    <ellipse cx={8} cy={-14} rx={4} ry={mouthH * 0.5} fill="#2c141c" stroke={stroke} strokeWidth={1.4} />
+                  ) : (
+                    <path d="M 4,-15 Q 8,-12 12,-15" fill="none" stroke={stroke} strokeWidth={1.8} strokeLinecap="round" />
+                  )}
+                </>
+              )
+            )}
+          </>
         )}
-        {/* Flush golden crown seated directly on hair line */}
+
+        {/* Flush golden crown seated directly on hair line (visible from all 4 views!) */}
         {skin.headgear === "crown" && (
           <polygon
             points="-15,-41 -13,-61 -4,-48 1,-65 7,-48 15,-59 14,-41"
@@ -615,7 +737,7 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
             strokeWidth={2.4}
           />
         )}
-        {/* Iconic Ribbon Hair Bow (e.g. Snow White's crimson headband bow) */}
+        {/* Iconic Ribbon Hair Bow (visible from front, 3/4, side, and back!) */}
         {skin.headBowColor && (
           <g transform="translate(0, -45)">
             <path d="M -16,2 C -8,-3 8,-3 16,2" fill="none" stroke={skin.headBowColor} strokeWidth={4} strokeLinecap="round" />
@@ -623,19 +745,6 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
             <ellipse cx={7} cy={-3} rx={7} ry={4.5} transform="rotate(18 7 -3)" fill={skin.headBowColor} stroke={stroke} strokeWidth={1.6} />
             <circle cx={0} cy={-2} r={3.2} fill={skin.headBowColor} stroke={stroke} strokeWidth={1.5} />
           </g>
-        )}
-        {skin.style !== "silhouette" && (
-          <>
-            <circle cx={2} cy={-26} r={2.1} fill={stroke} />
-            <circle cx={12} cy={-26} r={2.1} fill={stroke} />
-            <line x1={-2} y1={-31.5} x2={5.5} y2={-30.8} stroke={stroke} strokeWidth={1.8} strokeLinecap="round" />
-            <line x1={8.5} y1={-30.8} x2={16} y2={-31.5} stroke={stroke} strokeWidth={1.8} strokeLinecap="round" />
-            {mouthH > 0 ? (
-              <ellipse cx={8} cy={-14} rx={4} ry={mouthH * 0.5} fill="#2c141c" stroke={stroke} strokeWidth={1.4} />
-            ) : (
-              <path d="M 4,-15 Q 8,-12 12,-15" fill="none" stroke={stroke} strokeWidth={1.8} strokeLinecap="round" />
-            )}
-          </>
         )}
       </g>
 

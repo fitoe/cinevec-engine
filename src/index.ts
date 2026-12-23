@@ -36,6 +36,7 @@ export {
   type FullBodyRigProps,
   type CharacterSkin,
   type RigAction,
+  type RigView,
 } from "./full-body-rig";
 
 export {
