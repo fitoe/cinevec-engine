@@ -196,6 +196,16 @@ export {
   type ContinuityAuditReport,
 } from "./continuity-audit";
 
+// ===== v6.0 PAINTERLY SURFACE TEXTURES & FEATURE-FILM CRAFT =====
+export {
+  WoodPlankPattern,
+  StoneMasonryPattern,
+  RoyalDamaskPattern,
+  type WoodPlankPatternProps,
+  type StoneMasonryPatternProps,
+  type RoyalDamaskPatternProps,
+} from "./surface-textures";
+
 export {
   ShotCamera,
   CharacterLOD,

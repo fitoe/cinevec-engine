@@ -485,8 +485,8 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
       ? Math.max(-54, Math.min(54, ((x - lightX) / 480) * 44)) * effFacing
       : 0;
   const pose = evaluatePose(action, t);
-  const stroke = skin.strokeColor ?? "#141c2b";
-  const sw = skin.strokeWidth ?? 2.2;
+  const stroke = skin.strokeColor ?? "#1c2030";
+  const sw = skin.strokeWidth ?? 1.85;
   const hScale = skin.heightScale ?? 1;
   const shoeColor = skin.shoeColor ?? "#1a1d26";
   const backTop = shadeHex(skin.topColor, 0.74);
@@ -708,13 +708,20 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
               strokeWidth={sw}
               strokeLinejoin="round"
             />
-            {/* Soft vertical cloth drapery folds */}
+            {/* Soft vertical cloth drapery folds + delicate royal hem trim */}
             <path
               d={`M ${(pAdj.x - 5).toFixed(1)},${(pAdj.y - 4).toFixed(1)} Q ${(pAdj.x - 12).toFixed(1)},${(pAdj.y + 38).toFixed(1)} ${(pAdj.x - 16).toFixed(1)},${(pAdj.y + 78).toFixed(1)} M ${(pAdj.x + 6).toFixed(1)},${(pAdj.y - 4).toFixed(1)} Q ${(pAdj.x + 14).toFixed(1)},${(pAdj.y + 38).toFixed(1)} ${(pAdj.x + 19).toFixed(1)},${(pAdj.y + 77).toFixed(1)}`}
               fill="none"
               stroke={skirtDark}
-              strokeWidth={1.8}
+              strokeWidth={1.6}
               opacity={0.42}
+            />
+            <path
+              d={`M ${(pAdj.x - skirtHalfW + 3).toFixed(1)},${(pAdj.y + 73).toFixed(1)} Q ${pAdj.x.toFixed(1)},${(pAdj.y + 79).toFixed(1)} ${(pAdj.x + skirtHalfW - 3).toFixed(1)},${(pAdj.y + 73).toFixed(1)}`}
+              fill="none"
+              stroke="#fff4c8"
+              strokeWidth={1.6}
+              opacity={0.55}
             />
             {/* Fitted Upper Bodice with Gradient */}
             <path
@@ -831,7 +838,7 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
           </>
         ) : (
           <>
-            {/* Head oval with warm radial shading + subtle side nose silhouette */}
+            {/* Sculpted Storybook Head & Tapered Chin Jawline (replaces flat geometric oval!) */}
             {isSide ? (
               <path
                 d="M -17,-26 C -17,-48 16,-48 17,-26 L 22,-20 L 17,-16 C 16,-4 -15,-4 -17,-26 Z"
@@ -841,7 +848,28 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
                 strokeLinejoin="round"
               />
             ) : (
-              <ellipse cx={0} cy={-26} rx={19} ry={22} fill={`url(#faceG_${uid})`} stroke={stroke} strokeWidth={sw} />
+              <path
+                data-part="sculpted_head"
+                d="M -18,-30 C -18,-49 18,-49 18,-30 C 18,-14 9,-4 0,-3 C -9,-4 -18,-14 -18,-30 Z"
+                fill={`url(#faceG_${uid})`}
+                stroke={stroke}
+                strokeWidth={sw}
+                strokeLinejoin="round"
+              />
+            )}
+
+            {/* Warm Subsurface Cheek Blush for living storybook warmth */}
+            {!skin.beardColor && (
+              <g data-fx="cheek-blush" opacity={emotion === "happy" || emotion === "wonder" ? 0.32 : 0.18}>
+                {isFront ? (
+                  <>
+                    <ellipse cx={-10} cy={-18} rx={4.2} ry={2.4} fill="#e86a78" />
+                    <ellipse cx={10} cy={-18} rx={4.2} ry={2.4} fill="#e86a78" />
+                  </>
+                ) : (
+                  <ellipse cx={9} cy={-18} rx={4.2} ry={2.4} fill="#e86a78" />
+                )}
+              </g>
             )}
 
             {/* Directional Rim-Light Crescent on lit side of head (ties character into scene light!) */}
