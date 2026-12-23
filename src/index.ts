@@ -172,6 +172,30 @@ export {
   type AudioDuckingOptions,
 } from "./sound-design";
 
+// ===== v5.0 SPEAKER-REACTIVE CAMERA, PROPS VFX & CONTINUITY AUDITOR =====
+export {
+  evaluateSpeakerTrackCamera,
+  evaluateImpactShake,
+  type SpeakerTarget,
+  type SpeakerTrackCameraState,
+  type ImpactShakeResult,
+} from "./camera-beats";
+
+export {
+  GlowingLantern,
+  MagicAuraRing,
+  LightLeakOverlay,
+  type GlowingLanternProps,
+  type MagicAuraRingProps,
+  type LightLeakOverlayProps,
+} from "./cinema-props";
+
+export {
+  auditFilmContinuity,
+  type ContinuityShotMeta,
+  type ContinuityAuditReport,
+} from "./continuity-audit";
+
 export {
   ShotCamera,
   CharacterLOD,

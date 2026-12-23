@@ -1,12 +1,15 @@
 {
   "name": "@cinevec/engine",
-  "version": "4.0.0",
-  "description": "CineVec Pure-Vector Cinema Engine v4.0 — Declarative Storyboard Compiler DSL, Broadcast Smooth Audio Ducking, Rim-Lit FullBodyRig with Micro-Acting, Secondary Motion Physics, 2D Painterly Lighting, OTS Shot Grammar & Painterly Environment Kit",
+  "version": "5.0.0",
+  "description": "CineVec Pure-Vector Cinema Engine v5.0 — Speaker-Reactive Camera & Trauma Shake, Animated Cinema Props & Magic VFX, Automated Continuity Auditor, Storyboard Compiler DSL, Smooth Audio Ducking, Rim-Lit FullBodyRig, Secondary Motion Physics, Painterly Lighting, OTS Shot Grammar & Environment Kit",
   "type": "module",
   "main": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
     "./camera": "./src/camera.ts",
+    "./camera-beats": "./src/camera-beats.ts",
+    "./cinema-props": "./src/cinema-props.tsx",
+    "./continuity-audit": "./src/continuity-audit.ts",
     "./storyboard-dsl": "./src/storyboard-dsl.ts",
     "./sound-design": "./src/sound-design.ts",
     "./secondary-motion": "./src/secondary-motion.ts",
@@ -36,7 +39,7 @@
     "cinevec-contact-sheet": "./bin/cinevec-contact-sheet.mjs"
   },
   "scripts": {
-    "test": "node tests/rig-invariants.mjs && node tests/composer-invariants.mjs && node tests/v3-physics-invariants.mjs && node tests/v4-cinema-invariants.mjs"
+    "test": "node tests/rig-invariants.mjs && node tests/composer-invariants.mjs && node tests/v3-physics-invariants.mjs && node tests/v4-cinema-invariants.mjs && node tests/v5-director-invariants.mjs"
   },
   "peerDependencies": {
     "@remotion/noise": "^4.0.0",
