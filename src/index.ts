@@ -266,6 +266,20 @@ export {
   type StoryArcTemplate,
 } from "./emotion-arc";
 
+// ===== v10.0 SCREENPLAY PARSER & ENGINE CAPABILITY REGISTRY =====
+export {
+  estimateReadingFrames,
+  parseScreenplay,
+  type ParsedDialogueLine,
+  type ParsedSceneBlock,
+} from "./script-parser";
+
+export {
+  CINEVEC_ENGINE_VERSION,
+  ENGINE_CAPABILITIES,
+  type EngineCapability,
+} from "./engine-info";
+
 export {
   ShotCamera,
   CharacterLOD,

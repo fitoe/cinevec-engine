@@ -1,12 +1,14 @@
 {
   "name": "@cinevec/engine",
-  "version": "9.0.0",
-  "description": "CineVec Pure-Vector Cinema Engine v9.0 — Cast Archetype Registry, Story Tension Arc Advisor, Live Multi-Aspect Delivery Reframe, Kinetic Subtitles, Continuous Time-of-Day, Multi-Viseme Lip-Sync, Painterly Textures & 9-Suite QA",
+  "version": "10.0.0",
+  "description": "CineVec Pure-Vector Cinema Engine v10.0 — Full Studio Release: Screenplay Parser, Engine Capability Registry, Cast Archetypes, Story Tension Arc, Multi-Aspect Delivery, Kinetic Subtitles, Multi-Viseme Lip-Sync, Painterly Textures, Secondary Motion & 10-Suite QA",
   "type": "module",
   "main": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
     "./camera": "./src/camera.ts",
+    "./script-parser": "./src/script-parser.ts",
+    "./engine-info": "./src/engine-info.ts",
     "./cast-archetypes": "./src/cast-archetypes.ts",
     "./emotion-arc": "./src/emotion-arc.ts",
     "./delivery-presets": "./src/delivery-presets.ts",
@@ -49,7 +51,7 @@
     "cinevec-contact-sheet": "./bin/cinevec-contact-sheet.mjs"
   },
   "scripts": {
-    "test": "node tests/rig-invariants.mjs && node tests/composer-invariants.mjs && node tests/v3-physics-invariants.mjs && node tests/v4-cinema-invariants.mjs && node tests/v5-director-invariants.mjs && node tests/v6-craft-invariants.mjs && node tests/v7-viseme-invariants.mjs && node tests/v8-delivery-invariants.mjs && node tests/v9-studio-invariants.mjs"
+    "test": "node tests/rig-invariants.mjs && node tests/composer-invariants.mjs && node tests/v3-physics-invariants.mjs && node tests/v4-cinema-invariants.mjs && node tests/v5-director-invariants.mjs && node tests/v6-craft-invariants.mjs && node tests/v7-viseme-invariants.mjs && node tests/v8-delivery-invariants.mjs && node tests/v9-studio-invariants.mjs && node tests/v10-pipeline-invariants.mjs"
   },
   "peerDependencies": {
     "@remotion/noise": "^4.0.0",
