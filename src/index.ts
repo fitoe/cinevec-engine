@@ -33,6 +33,7 @@ export {
 export {
   FullBodyRig,
   solveAnatomicalIK,
+  resolveCharacterView,
   type FullBodyRigProps,
   type CharacterSkin,
   type RigAction,

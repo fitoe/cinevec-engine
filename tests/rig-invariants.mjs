@@ -57,7 +57,7 @@ await build({
   plugins: [reactShimPlugin],
 });
 
-const { evaluatePose, RIG_ACTIONS } = await import(pathToFileURL(tmpOut).href);
+const { evaluatePose, resolveCharacterView, RIG_ACTIONS } = await import(pathToFileURL(tmpOut).href);
 fs.unlinkSync(tmpOut);
 
 const STATIC_STANDING = new Set(["idle", "talk", "offer", "phone", "point", "bow", "shock"]);
@@ -106,6 +106,20 @@ for (const action of RIG_ACTIONS) {
     }
     prev = p;
   }
+}
+
+// 6. Framework View-Resolution Invariants (prevents staring straight at camera during dialogue & wrong run views)
+const talkFrontGuard = resolveCharacterView({ x: 640, lookAtX: 435, view: "front", action: "talk" });
+if (talkFrontGuard.view !== "three_quarter" || talkFrontGuard.facing !== -1) {
+  failures.push(`VIEW_RESOLVER_FAIL: talk+front without directToCamera must auto-correct to three_quarter facing listener (got ${JSON.stringify(talkFrontGuard)})`);
+}
+const runDefault = resolveCharacterView({ x: 200, lookAtX: 600, action: "run" });
+if (runDefault.view !== "side" || runDefault.facing !== 1) {
+  failures.push(`VIEW_RESOLVER_FAIL: run without explicit view must default to side facing target (got ${JSON.stringify(runDefault)})`);
+}
+const directOptIn = resolveCharacterView({ x: 640, view: "front", action: "talk", directToCamera: true });
+if (directOptIn.view !== "front") {
+  failures.push(`VIEW_RESOLVER_FAIL: explicit directToCamera must allow front talk view (got ${JSON.stringify(directOptIn)})`);
 }
 
 if (failures.length > 0) {

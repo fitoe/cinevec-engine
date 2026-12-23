@@ -63,8 +63,16 @@ export function auditRigCompleteness(targetPath) {
       }
     }
 
-    const passed = (usesEngineRig || missing.length === 0 || isExplicitCloseup) && segmentedLimbs.length === 0;
-    checked.push({ file: path.basename(file), usesEngineRig, missing, segmentedLimbs, passed });
+    // Dialogue facing check: forbid explicit action="talk" + view="front" unless directToCamera is opted in
+    const badFrontDialogue =
+      /<FullBodyRig\b[^>]*action=["']talk["'][^>]*view=["']front["'][^>]*>/g.test(src) &&
+      !/directToCamera/.test(src);
+
+    const passed =
+      (usesEngineRig || missing.length === 0 || isExplicitCloseup) &&
+      segmentedLimbs.length === 0 &&
+      !badFrontDialogue;
+    checked.push({ file: path.basename(file), usesEngineRig, missing, segmentedLimbs, badFrontDialogue, passed });
     if (missing.length > 0 && !usesEngineRig && !isExplicitCloseup) {
       failures.push(
         `LIMB_INCOMPLETE_FAIL (${path.basename(file)}): missing [${missing.join(", ")}]. Use <FullBodyRig> from "@cinevec/engine" or render all 6 required limbs!`
@@ -73,6 +81,11 @@ export function auditRigCompleteness(targetPath) {
     if (segmentedLimbs.length > 0) {
       failures.push(
         `LIMB_SEGMENTED_SEAM_FAIL (${path.basename(file)}): [${segmentedLimbs.join(", ")}] use multi-<line> segments causing elbow/knee seams. Use continuous two-pass <polyline> or <path>!`
+      );
+    }
+    if (badFrontDialogue) {
+      failures.push(
+        `DIALOGUE_FRONT_VIEW_FAIL (${path.basename(file)}): action="talk" with view="front" without directToCamera! Use view="three_quarter" or pass lookAtX.`
       );
     }
   }

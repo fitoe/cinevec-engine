@@ -43,14 +43,53 @@ export interface FullBodyRigProps {
   x: number;
   groundY: number;
   facing?: 1 | -1;
-  /** Explicit anatomical turnaround view (default: "three_quarter") */
+  /** Optional target X coordinate the character looks/speaks/moves toward. Auto-computes `facing` and prevents unnatural `front` dialogue framing! */
+  lookAtX?: number;
+  /** Explicit anatomical turnaround view (if omitted, automatically resolved from `action` & `lookAtX`) */
   view?: RigView;
+  /** Explicit opt-in required if a character deliberately breaks the fourth wall (`action="talk"` + `view="front"`) */
+  directToCamera?: boolean;
   t: number;
   action?: RigAction;
   scale?: number;
   speaking?: number;
   handProp?: React.ReactNode;
   skin: CharacterSkin;
+}
+
+/**
+ * Framework-level smart view & facing resolver:
+ * Eliminates manual view-mismatch bugs (e.g. staring straight at the camera while talking to someone beside you,
+ * or running in a flat frontal pose instead of profile).
+ */
+export function resolveCharacterView(opts: {
+  x: number;
+  facing?: 1 | -1;
+  lookAtX?: number;
+  view?: RigView;
+  action?: RigAction;
+  directToCamera?: boolean;
+}): { facing: 1 | -1; view: RigView } {
+  const action = opts.action ?? "idle";
+  const resolvedFacing: 1 | -1 =
+    opts.lookAtX !== undefined && Math.abs(opts.lookAtX - opts.x) > 8
+      ? opts.lookAtX >= opts.x
+        ? 1
+        : -1
+      : opts.facing ?? 1;
+
+  if (opts.view) {
+    // Hard framework guard: talking straight at camera without explicit opt-in auto-corrects to 3/4 view!
+    if (action === "talk" && opts.view === "front" && !opts.directToCamera) {
+      return { facing: resolvedFacing, view: "three_quarter" };
+    }
+    return { facing: resolvedFacing, view: opts.view };
+  }
+
+  // Action-driven default turnaround view
+  const defaultView: RigView =
+    action === "walk" || action === "run" ? "side" : "three_quarter";
+  return { facing: resolvedFacing, view: defaultView };
 }
 
 interface Vec2 {
@@ -357,7 +396,9 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
   x,
   groundY,
   facing = 1,
-  view = "three_quarter",
+  lookAtX,
+  view: viewProp,
+  directToCamera = false,
   t,
   action = "idle",
   scale = 1,
@@ -365,6 +406,16 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
   handProp,
   skin,
 }) => {
+  const resolved = resolveCharacterView({
+    x,
+    facing,
+    lookAtX,
+    view: viewProp,
+    action,
+    directToCamera,
+  });
+  const view = resolved.view;
+  const effFacing = resolved.facing;
   const pose = evaluatePose(action, t);
   const stroke = skin.strokeColor ?? "#141c2b";
   const sw = skin.strokeWidth ?? 2.3;
@@ -455,7 +506,7 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
       data-rig="cinevec-fullbody"
       data-view={view}
       data-character={skin.name}
-      transform={`translate(${x.toFixed(1)}, ${groundY.toFixed(1)}) scale(${(facing * scale).toFixed(3)}, ${scale.toFixed(3)})`}
+      transform={`translate(${x.toFixed(1)}, ${groundY.toFixed(1)}) scale(${(effFacing * scale).toFixed(3)}, ${scale.toFixed(3)})`}
     >
       {/* LAYER 1: Ground Contact Shadow */}
       <ellipse cx={0} cy={2} rx={isSide ? 28 : 34} ry={7} fill="#04060d" opacity={0.4} />
