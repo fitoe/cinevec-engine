@@ -47,11 +47,32 @@ export function auditRigCompleteness(targetPath) {
     const usesEngineRig = /<FullBodyRig\b/.test(src);
     const missing = REQUIRED_LIMBS.filter((limb) => !new RegExp(`data-limb=["']${limb}["']`).test(src));
     const isExplicitCloseup = /@rig-allow-closeup|framing=["'](MCU|CU|ECU)["']/.test(src);
-    const passed = usesEngineRig || missing.length === 0 || isExplicitCloseup;
-    checked.push({ file: path.basename(file), usesEngineRig, missing, passed });
-    if (!passed) {
+
+    // Seamless two-pass limb check: manual data-limb groups must NOT stack multiple <line> segments
+    // (which causes visible dark cap seams at elbows/knees). Use continuous <polyline> or <path>!
+    const segmentedLimbs = [];
+    if (!usesEngineRig && missing.length === 0) {
+      const limbBlocks = src.match(/<g[^>]*data-limb=["'][^"']+["'][^>]*>[\s\S]*?<\/g>/g) || [];
+      for (const blk of limbBlocks) {
+        const limbName = (blk.match(/data-limb=["']([^"']+)["']/) || [])[1] || "limb";
+        const lineCount = (blk.match(/<line\b/g) || []).length;
+        const hasContinuous = /<(polyline|path)\b/.test(blk);
+        if (lineCount >= 4 && !hasContinuous) {
+          segmentedLimbs.push(limbName);
+        }
+      }
+    }
+
+    const passed = (usesEngineRig || missing.length === 0 || isExplicitCloseup) && segmentedLimbs.length === 0;
+    checked.push({ file: path.basename(file), usesEngineRig, missing, segmentedLimbs, passed });
+    if (missing.length > 0 && !usesEngineRig && !isExplicitCloseup) {
       failures.push(
         `LIMB_INCOMPLETE_FAIL (${path.basename(file)}): missing [${missing.join(", ")}]. Use <FullBodyRig> from "@cinevec/engine" or render all 6 required limbs!`
+      );
+    }
+    if (segmentedLimbs.length > 0) {
+      failures.push(
+        `LIMB_SEGMENTED_SEAM_FAIL (${path.basename(file)}): [${segmentedLimbs.join(", ")}] use multi-<line> segments causing elbow/knee seams. Use continuous two-pass <polyline> or <path>!`
       );
     }
   }

@@ -133,7 +133,20 @@ interface BiomechPose {
   backKneeBend: number;
 }
 
-function evaluatePose(action: RigAction, t: number): BiomechPose {
+export const RIG_ACTIONS: RigAction[] = [
+  "idle",
+  "walk",
+  "talk",
+  "offer",
+  "phone",
+  "point",
+  "bow",
+  "kneel",
+  "shock",
+  "run",
+];
+
+export function evaluatePose(action: RigAction, t: number): BiomechPose {
   const breathe = Math.sin(t * 2.2) * 1.4;
 
   switch (action) {

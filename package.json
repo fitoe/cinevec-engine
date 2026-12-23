@@ -20,6 +20,9 @@
     "cinevec-preview": "./bin/cinevec-preview.mjs",
     "cinevec-qa": "./bin/cinevec-qa.mjs"
   },
+  "scripts": {
+    "test": "node tests/rig-invariants.mjs"
+  },
   "peerDependencies": {
     "@remotion/noise": "^4.0.0",
     "@remotion/paths": "^4.0.0",
