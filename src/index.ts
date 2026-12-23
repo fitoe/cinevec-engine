@@ -252,6 +252,20 @@ export {
   type CelestialArcPoint,
 } from "./time-of-day";
 
+// ===== v9.0 CAST ARCHETYPE REGISTRY & STORY TENSION ARC ENGINE =====
+export {
+  CAST_ARCHETYPES,
+  createCharacterSkin,
+  type CastArchetypeId,
+} from "./cast-archetypes";
+
+export {
+  evaluateStoryTension,
+  suggestCameraForTension,
+  suggestMoodForTension,
+  type StoryArcTemplate,
+} from "./emotion-arc";
+
 export {
   ShotCamera,
   CharacterLOD,
