@@ -206,6 +206,28 @@ export {
   type RoyalDamaskPatternProps,
 } from "./surface-textures";
 
+// ===== v7.0 MULTI-VISEME LIP-SYNC, SCENE TEMPLATES & PRODUCTION MANIFEST =====
+export {
+  evaluateViseme,
+  type VisemeShape,
+  type VisemeState,
+} from "./viseme-engine";
+
+export {
+  CinematicSceneShell,
+  HearthInteriorTemplate,
+  type CinematicSceneShellProps,
+  type HearthInteriorTemplateProps,
+} from "./scene-templates";
+
+export {
+  formatTimecode,
+  exportFilmManifest,
+  type ManifestShotEntry,
+  type ManifestDialogueEntry,
+  type FilmProductionManifest,
+} from "./manifest-export";
+
 export {
   ShotCamera,
   CharacterLOD,

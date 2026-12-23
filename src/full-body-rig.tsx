@@ -1,5 +1,6 @@
 import React, { useId } from "react";
 import { evaluateClothWave, evaluateMicroMotion } from "./secondary-motion";
+import { evaluateViseme } from "./viseme-engine";
 
 export type RigView = "front" | "three_quarter" | "side" | "back";
 
@@ -576,7 +577,12 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
     ? fkLimb(fsAdj, upperArmLen, foreArmLen, 10 + Math.sin(t * 1.4) * 2, 6)
     : fkLimb(fsAdj, upperArmLen, foreArmLen, pose.frontUpperArm, pose.frontElbowBend);
 
-  const mouthH = speaking > 0.05 ? 2.5 + Math.abs(Math.sin(t * 16)) * 6 * speaking : 0;
+  const viseme = evaluateViseme({
+    frame: frameApprox,
+    speechEnergy: speaking,
+    emotion,
+    seed: skin.name.length * 0.7,
+  });
 
   return (
     <g
@@ -1019,19 +1025,84 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
                     );
                   })}
 
-                  {/* Emotion & lip-sync mouth */}
-                  {mouthH > 0 ? (
-                    <ellipse cx={mouthX} cy={-14} rx={4.2} ry={mouthH * 0.52} fill="#3a121c" stroke={stroke} strokeWidth={1.3} />
+                  {/* Emotion & Multi-Viseme Lip-Sync Mouth (v7.0) */}
+                  {viseme.shape !== "closed" ? (
+                    <g data-viseme={viseme.shape}>
+                      {viseme.shape === "oh" ? (
+                        <ellipse
+                          cx={mouthX}
+                          cy={-13.8}
+                          rx={2.9 * viseme.widthScale + 1.1}
+                          ry={2.2 + viseme.openness * 3.1}
+                          fill="#42121e"
+                          stroke={stroke}
+                          strokeWidth={1.2}
+                        />
+                      ) : viseme.shape === "ee" ? (
+                        <>
+                          <rect
+                            x={mouthX - 4.8 * viseme.widthScale}
+                            y={-15.4}
+                            width={9.6 * viseme.widthScale}
+                            height={2.2 + viseme.openness * 2.4}
+                            rx={1.8}
+                            fill="#42121e"
+                            stroke={stroke}
+                            strokeWidth={1.15}
+                          />
+                          <line
+                            x1={mouthX - 3.6}
+                            y1={-14.4}
+                            x2={mouthX + 3.6}
+                            y2={-14.4}
+                            stroke="#fffaf2"
+                            strokeWidth={1.2}
+                            strokeLinecap="round"
+                          />
+                        </>
+                      ) : viseme.shape === "fv" ? (
+                        <path
+                          d={`M ${(mouthX - 4.2).toFixed(1)},-14.5 Q ${mouthX.toFixed(1)},-12.6 ${(mouthX + 4.2).toFixed(1)},-14.5`}
+                          fill="#fffaf2"
+                          stroke={stroke}
+                          strokeWidth={1.3}
+                          strokeLinecap="round"
+                        />
+                      ) : (
+                        <>
+                          {/* Open "ah" viseme with upper teeth hint & warm tongue */}
+                          <ellipse
+                            cx={mouthX}
+                            cy={-13.6}
+                            rx={4.5}
+                            ry={2.1 + viseme.openness * 3.6}
+                            fill="#42121e"
+                            stroke={stroke}
+                            strokeWidth={1.2}
+                          />
+                          <ellipse cx={mouthX} cy={-12.1} rx={2.5} ry={1.2} fill="#c44d5c" opacity={0.75} />
+                          <line
+                            x1={mouthX - 2.8}
+                            y1={-15.1}
+                            x2={mouthX + 2.8}
+                            y2={-15.1}
+                            stroke="#fffaf2"
+                            strokeWidth={1.15}
+                            strokeLinecap="round"
+                          />
+                        </>
+                      )}
+                    </g>
                   ) : emotion === "happy" ? (
-                    <path d={`M ${mouthX - 4.8},-15.5 Q ${mouthX},-10.8 ${mouthX + 4.8},-15.5`} fill="none" stroke={stroke} strokeWidth={2} strokeLinecap="round" />
+                    <path d={`M ${mouthX - 4.8},-15.5 Q ${mouthX},-10.8 ${mouthX + 4.8},-15.5`} fill="none" stroke={stroke} strokeWidth={1.85} strokeLinecap="round" />
                   ) : emotion === "sad" || emotion === "fear" ? (
-                    <path d={`M ${mouthX - 4},-12.5 Q ${mouthX},-16.2 ${mouthX + 4},-12.5`} fill="none" stroke={stroke} strokeWidth={1.9} strokeLinecap="round" />
+                    <path d={`M ${mouthX - 4},-12.5 Q ${mouthX},-16.2 ${mouthX + 4},-12.5`} fill="none" stroke={stroke} strokeWidth={1.8} strokeLinecap="round" />
                   ) : emotion === "angry" ? (
-                    <path d={`M ${mouthX - 4.5},-13.5 L ${mouthX + 4.5},-14.8`} fill="none" stroke={stroke} strokeWidth={2} strokeLinecap="round" />
+                    <path d={`M ${mouthX - 4.5},-13.5 L ${mouthX + 4.5},-14.8`} fill="none" stroke={stroke} strokeWidth={1.85} strokeLinecap="round" />
                   ) : emotion === "wonder" ? (
-                    <circle cx={mouthX} cy={-13.8} r={2.8} fill="#3a121c" stroke={stroke} strokeWidth={1.3} />
+                    <circle cx={mouthX} cy={-13.8} r={2.6} fill="#42121e" stroke={stroke} strokeWidth={1.2} />
                   ) : (
-                    <path d={`M ${mouthX - 3.8},-15 Q ${mouthX},-12.2 ${mouthX + 3.8},-15`} fill="none" stroke={stroke} strokeWidth={1.8} strokeLinecap="round" />
+                    <path d={`M ${mouthX - 3.8},-15 Q ${mouthX},-12.2 ${mouthX + 3.8},-15`} fill="none" stroke={stroke} strokeWidth={1.7} strokeLinecap="round" />
                   )}
                 </>
               );

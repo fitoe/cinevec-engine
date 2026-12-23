@@ -1,12 +1,15 @@
 {
   "name": "@cinevec/engine",
-  "version": "6.0.0",
-  "description": "CineVec Pure-Vector Cinema Engine v6.0 — Painterly Surface Textures, Sculpted Storybook FullBodyRig, cinevec-doctor CLI, Speaker-Reactive Camera, Cinema Props VFX, Continuity Auditor, Storyboard DSL, Smooth Audio Ducking & Secondary Motion Physics",
+  "version": "7.0.0",
+  "description": "CineVec Pure-Vector Cinema Engine v7.0 — Multi-Viseme Lip-Sync, 1-Call Theatrical Scene Templates, Production Manifest Exporter, Painterly Surface Textures, Sculpted FullBodyRig, cinevec-doctor CLI, Speaker-Reactive Camera & Secondary Motion Physics",
   "type": "module",
   "main": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
     "./camera": "./src/camera.ts",
+    "./viseme-engine": "./src/viseme-engine.ts",
+    "./scene-templates": "./src/scene-templates.tsx",
+    "./manifest-export": "./src/manifest-export.ts",
     "./surface-textures": "./src/surface-textures.tsx",
     "./camera-beats": "./src/camera-beats.ts",
     "./cinema-props": "./src/cinema-props.tsx",
@@ -41,7 +44,7 @@
     "cinevec-contact-sheet": "./bin/cinevec-contact-sheet.mjs"
   },
   "scripts": {
-    "test": "node tests/rig-invariants.mjs && node tests/composer-invariants.mjs && node tests/v3-physics-invariants.mjs && node tests/v4-cinema-invariants.mjs && node tests/v5-director-invariants.mjs && node tests/v6-craft-invariants.mjs"
+    "test": "node tests/rig-invariants.mjs && node tests/composer-invariants.mjs && node tests/v3-physics-invariants.mjs && node tests/v4-cinema-invariants.mjs && node tests/v5-director-invariants.mjs && node tests/v6-craft-invariants.mjs && node tests/v7-viseme-invariants.mjs"
   },
   "peerDependencies": {
     "@remotion/noise": "^4.0.0",
