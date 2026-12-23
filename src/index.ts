@@ -59,6 +59,14 @@ export {
 } from "./crowd-layer";
 
 export {
+  CinemaStageCamera,
+  DepthLayer,
+  type CinemaShotPreset,
+  type DepthBand,
+  type CinemaStageCameraProps,
+} from "./cinema-stage-camera";
+
+export {
   RiveActor,
   type RiveActorProps,
   type RiveFraming,
