@@ -2,6 +2,7 @@ import React, { useId } from "react";
 import { evaluateClothWave, evaluateMicroMotion } from "./secondary-motion";
 import { evaluateViseme } from "./viseme-engine";
 import { buildHandGesturePath, resolveHandGesture } from "./hand-gestures";
+import { blendPoses } from "./pose-blending";
 
 export type RigView = "front" | "three_quarter" | "side" | "back";
 
@@ -17,7 +18,12 @@ export type RigAction =
   | "bow"
   | "kneel"
   | "shock"
-  | "run";
+  | "run"
+  | "sit"
+  | "cry"
+  | "turn_back"
+  | "hold_prop"
+  | "embrace";
 
 export interface CharacterSkin {
   name: string;
@@ -68,6 +74,10 @@ export interface FullBodyRigProps {
   emotion?: RigEmotion;
   t: number;
   action?: RigAction;
+  /** Optional previous action to cross-fade smoothly from (v12.0 Pose Blending) */
+  blendFrom?: RigAction;
+  /** Cross-fade progress 0..1 (0 = blendFrom, 1 = action; default 1) */
+  blendAlpha?: number;
   scale?: number;
   speaking?: number;
   /** Optional horizontal travel velocity (px/frame) for secondary cape/hair drag physics */
@@ -219,7 +229,7 @@ function shadeHex(hex: string, factor = 0.78): string {
   return `#${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${b.toString(16).padStart(2, "0")}`;
 }
 
-interface BiomechPose {
+export interface BiomechPose {
   /** Breathing moves ONLY chest/shoulders/head — NEVER buckles standing knees! */
   chestLift: number;
   /** Spine lean in degrees (0 = perfectly upright!) */
@@ -229,6 +239,8 @@ interface BiomechPose {
   isKneeling: boolean;
   isWalking: boolean;
   isRunning: boolean;
+  /** Optional smooth pelvis drop factor 0 (standing) .. 1 (kneel/sit) for cross-fade transitions */
+  pelvisDropFactor?: number;
   /** Arm FK angles (deg): 0 = straight down, + = forward, - = backward; elbowBend >= 0 bends forward */
   frontUpperArm: number;
   frontElbowBend: number;
@@ -252,6 +264,11 @@ export const RIG_ACTIONS: RigAction[] = [
   "kneel",
   "shock",
   "run",
+  "sit",
+  "cry",
+  "turn_back",
+  "hold_prop",
+  "embrace",
 ];
 
 export function evaluatePose(action: RigAction, t: number): BiomechPose {
@@ -427,6 +444,99 @@ export function evaluatePose(action: RigAction, t: number): BiomechPose {
         backThigh: -5,
         backKneeBend: 0,
       };
+    case "sit":
+      // Seated on bench/chair with natural upright torso & bent knees
+      return {
+        chestLift: breathe * 0.8,
+        torsoLeanDeg: 1.5,
+        headTiltDeg: Math.sin(t * 1.4) * 1.6,
+        isKneeling: true,
+        pelvisDropFactor: 0.72,
+        isWalking: false,
+        isRunning: false,
+        frontUpperArm: 22,
+        frontElbowBend: 38,
+        backUpperArm: 14,
+        backElbowBend: 34,
+        frontThigh: 76,
+        frontKneeBend: -76,
+        backThigh: 68,
+        backKneeBend: -68,
+      };
+    case "cry": {
+      // Bowed head + gentle sobbing chest tremor + hands raised near face
+      const sob = Math.sin(t * 6.4) * 1.8;
+      return {
+        chestLift: sob,
+        torsoLeanDeg: 5.5,
+        headTiltDeg: 9.5 + sob * 0.6,
+        isKneeling: false,
+        isWalking: false,
+        isRunning: false,
+        frontUpperArm: 42,
+        frontElbowBend: 78,
+        backUpperArm: 34,
+        backElbowBend: 72,
+        frontThigh: 2,
+        frontKneeBend: 0,
+        backThigh: -3,
+        backKneeBend: 0,
+      };
+    }
+    case "turn_back":
+      // Dramatic over-the-shoulder glance backward
+      return {
+        chestLift: breathe,
+        torsoLeanDeg: -2.0,
+        headTiltDeg: -6.5 + Math.sin(t * 1.5) * 1.4,
+        isKneeling: false,
+        isWalking: false,
+        isRunning: false,
+        frontUpperArm: -12,
+        frontElbowBend: 18,
+        backUpperArm: 14,
+        backElbowBend: 16,
+        frontThigh: 4,
+        frontKneeBend: 0,
+        backThigh: -5,
+        backKneeBend: 0,
+      };
+    case "hold_prop":
+      // Two-handed cradling posture (apple, velvet box, lantern, letter)
+      return {
+        chestLift: breathe,
+        torsoLeanDeg: 1.5,
+        headTiltDeg: 2.5,
+        isKneeling: false,
+        isWalking: false,
+        isRunning: false,
+        frontUpperArm: 34,
+        frontElbowBend: 48,
+        backUpperArm: 28,
+        backElbowBend: 44,
+        frontThigh: 2.5,
+        frontKneeBend: 0,
+        backThigh: -3.5,
+        backKneeBend: 0,
+      };
+    case "embrace":
+      // Warm open-armed welcoming / reunion stance
+      return {
+        chestLift: breathe + 1.2,
+        torsoLeanDeg: 3.0,
+        headTiltDeg: -2.0,
+        isKneeling: false,
+        isWalking: false,
+        isRunning: false,
+        frontUpperArm: 54,
+        frontElbowBend: 24,
+        backUpperArm: 42,
+        backElbowBend: 22,
+        frontThigh: 4,
+        frontKneeBend: 0,
+        backThigh: -4,
+        backKneeBend: 0,
+      };
     case "idle":
     default:
       return {
@@ -467,6 +577,8 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
   emotion = "neutral",
   t,
   action = "idle",
+  blendFrom,
+  blendAlpha = 1,
   scale = 1,
   speaking = 0,
   velocityX = 0,
@@ -495,7 +607,11 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
     lightX !== undefined
       ? Math.max(-54, Math.min(54, ((x - lightX) / 480) * 44)) * effFacing
       : 0;
-  const pose = evaluatePose(action, t);
+  const basePose = evaluatePose(action, t);
+  const pose =
+    blendFrom && blendFrom !== action && blendAlpha < 0.999
+      ? blendPoses(evaluatePose(blendFrom, t), basePose, blendAlpha)
+      : basePose;
   const stroke = skin.strokeColor ?? "#1c2030";
   const sw = skin.strokeWidth ?? 1.85;
   const hScale = skin.heightScale ?? 1;
@@ -526,9 +642,10 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
   const upperArmLen = 38 * hScale;
   const foreArmLen = 36 * hScale;
 
-  // Standing pelvis Y is mathematically derived from straight leg height (NEVER lower than standing height!)
+  // Standing pelvis Y is mathematically derived from straight leg height (smoothly interpolates during kneel/sit cross-fade!)
   const standingPelvisY = -(thighLen + shinLen - 2);
-  const pelvisY = pose.isKneeling ? -58 * hScale : standingPelvisY - (pose.isRunning ? 4 : 0);
+  const dropFactor = pose.pelvisDropFactor ?? (pose.isKneeling ? 1 : 0);
+  const pelvisY = standingPelvisY + dropFactor * (-58 * hScale - standingPelvisY) - (pose.isRunning ? 4 : 0);
   const pelvis: Vec2 = { x: 0, y: pelvisY };
 
   const leanRad = isSym ? 0 : (pose.torsoLeanDeg * Math.PI) / 180;

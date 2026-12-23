@@ -287,6 +287,14 @@ export {
   type HandGesture,
 } from "./hand-gestures";
 
+// ===== v12.0 POSE CROSS-FADE BLENDING & DRAMATIC ACTING MOTIONS =====
+export {
+  blendPoses,
+  evaluateActionTimeline,
+  type ActionKeyframe,
+  type BlendedActionState,
+} from "./pose-blending";
+
 export {
   ShotCamera,
   CharacterLOD,

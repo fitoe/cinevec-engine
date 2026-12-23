@@ -10,15 +10,23 @@ import type { RigAction } from "./full-body-rig";
 export type HandGesture = "relaxed" | "open_palm" | "point" | "fist" | "hold_prop";
 
 export function resolveHandGesture(action: RigAction, isFrontArm: boolean): HandGesture {
-  if (!isFrontArm) return action === "shock" ? "open_palm" : "relaxed";
+  if (!isFrontArm) {
+    if (action === "shock" || action === "embrace") return "open_palm";
+    if (action === "hold_prop" || action === "cry") return "hold_prop";
+    return "relaxed";
+  }
   switch (action) {
     case "point":
       return "point";
     case "talk":
     case "shock":
+    case "embrace":
+    case "turn_back":
       return "open_palm";
     case "offer":
     case "phone":
+    case "hold_prop":
+    case "cry":
       return "hold_prop";
     case "run":
       return "fist";
