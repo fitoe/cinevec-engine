@@ -228,6 +228,30 @@ export {
   type FilmProductionManifest,
 } from "./manifest-export";
 
+// ===== v8.0 MULTI-ASPECT DELIVERY, KINETIC SUBTITLES & TIME-OF-DAY =====
+export {
+  DELIVERY_PRESETS,
+  computeSmartReframe,
+  type DeliveryPresetId,
+  type DeliveryPreset,
+  type SmartReframeTransform,
+} from "./delivery-presets";
+
+export {
+  KineticSubtitleBar,
+  tokenizeSubtitle,
+  evaluateActiveWordIndex,
+  type KineticSubtitleStyle,
+  type KineticSubtitleProps,
+} from "./kinetic-subtitles";
+
+export {
+  lerpHexColor,
+  interpolateColorScript,
+  evaluateSunArc,
+  type CelestialArcPoint,
+} from "./time-of-day";
+
 export {
   ShotCamera,
   CharacterLOD,
