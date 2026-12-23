@@ -1,13 +1,15 @@
 {
   "name": "@cinevec/engine",
-  "version": "1.7.0",
-  "description": "CineVec Pure-Vector Cinema Engine — CinemaStageCamera 4-Plane Parallax, CinemaOptics, Stage25D HD-2D, FullBodyRig 4-View, BrollShot, ExpositionMontage, CrowdLayer & Physical QA Gates",
+  "version": "2.0.0",
+  "description": "CineVec Pure-Vector Cinema Engine v2.0 — Declarative CinemaFilmComposer, CinemaStageCamera 4-Plane Parallax, CinemaOptics, Stage25D HD-2D, FullBodyRig 4-View, AtmosphereFX, BrollShot, ExpositionMontage, CrowdLayer & Physical QA Gates",
   "type": "module",
   "main": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
     "./camera": "./src/camera.ts",
     "./cinema-stage-camera": "./src/cinema-stage-camera.tsx",
+    "./film-composer": "./src/film-composer.tsx",
+    "./atmosphere-fx": "./src/atmosphere-fx.tsx",
     "./cinema-optics": "./src/cinema-optics.tsx",
     "./stage-25d": "./src/stage-25d.tsx",
     "./full-body-rig": "./src/full-body-rig.tsx",
@@ -22,7 +24,7 @@
     "cinevec-qa": "./bin/cinevec-qa.mjs"
   },
   "scripts": {
-    "test": "node tests/rig-invariants.mjs"
+    "test": "node tests/rig-invariants.mjs && node tests/composer-invariants.mjs"
   },
   "peerDependencies": {
     "@remotion/noise": "^4.0.0",

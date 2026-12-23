@@ -68,6 +68,23 @@ export {
 } from "./cinema-stage-camera";
 
 export {
+  CinemaFilmComposer,
+  computeFilmDuration,
+  type CinemaTransitionKind,
+  type ComposerShotSpec,
+  type ComposerVoiceCue,
+  type ComposerSfxCue,
+  type ComposerBgmSpec,
+  type CinemaFilmComposerProps,
+} from "./film-composer";
+
+export {
+  AtmosphereFX,
+  type AtmospherePreset,
+  type AtmosphereFXProps,
+} from "./atmosphere-fx";
+
+export {
   RiveActor,
   type RiveActorProps,
   type RiveFraming,
