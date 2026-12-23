@@ -145,18 +145,14 @@ function evaluatePose(action: RigAction, t: number): PoseTargets {
       const forwardSwing = Math.max(0, -s);
       const backSwing = Math.max(0, s);
       return {
-        // Real human gait: pelvis is HIGHEST at passing mid-stance (|c|=1, nearly straight leg)
-        // and slightly lower at double-support stride (c=0).
-        pelvisY: -113.5 - Math.abs(c) * 2.5,
-        torsoLeanDeg: 3.5 + Math.abs(s) * 1.0,
-        headTiltDeg: -1.5 + c * 1.5,
-        // Balanced symmetric stride with gentle foot clearance (no high-stepping march)
-        frontFoot: { x: s * 26, y: Math.min(0, -c * 11) },
-        backFoot: { x: -s * 26, y: Math.min(0, c * 11) },
-        // Natural relaxed arm swing: hands stay low near hip height (-109..-114),
-        // slightly lifted only on the FORWARD swing, nearly straight on the BACK swing (no chicken-wing!)
-        frontHand: { x: 10 - s * 20, y: -109 - forwardSwing * 6 + backSwing * 2 },
-        backHand: { x: -4 + s * 20, y: -109 - backSwing * 6 + forwardSwing * 2 },
+        pelvisY: -116.8 - Math.abs(c) * 2.8,
+        torsoLeanDeg: 2.0 + Math.abs(s) * 0.6,
+        headTiltDeg: -0.8 + c * 1.0,
+        frontFoot: { x: s * 22, y: Math.min(0, -c * 9) },
+        backFoot: { x: -s * 22, y: Math.min(0, c * 9) },
+        // Clean pendulum arm swing: distance stays ~76.5..77.5 near full natural hang (no chicken-wing)
+        frontHand: { x: 11 - s * 14, y: -112.2 - forwardSwing * 3 + backSwing * 1 },
+        backHand: { x: -7 + s * 14, y: -112.2 - backSwing * 3 + forwardSwing * 1 },
       };
     }
     case "run": {
@@ -173,49 +169,48 @@ function evaluatePose(action: RigAction, t: number): PoseTargets {
       };
     }
     case "offer": {
-      const sway = Math.sin(t * 2.8) * 4;
       return {
-        pelvisY: -118 + breathe,
-        torsoLeanDeg: 7,
-        headTiltDeg: 3,
-        frontFoot: { x: 18, y: 0 },
-        backFoot: { x: -20, y: 0 },
-        frontHand: { x: 74, y: -158 + sway },
-        backHand: { x: -26, y: -118 + breathe },
+        pelvisY: -119.5 + breathe * 0.4,
+        torsoLeanDeg: 4,
+        headTiltDeg: 2,
+        frontFoot: { x: 10, y: 0 },
+        backFoot: { x: -12, y: 0 },
+        frontHand: { x: 64, y: -148 },
+        backHand: { x: -7, y: -112 },
       };
     }
     case "talk": {
-      const g = Math.sin(t * 4.4);
       return {
-        pelvisY: -118 + breathe,
-        torsoLeanDeg: 3,
-        headTiltDeg: g * 4,
-        frontFoot: { x: 15, y: 0 },
-        backFoot: { x: -17, y: 0 },
-        frontHand: { x: 46 + g * 10, y: -148 - Math.abs(g) * 10 },
-        backHand: { x: -22, y: -120 + g * 4 },
+        pelvisY: -119.5 + breathe * 0.3,
+        torsoLeanDeg: 1.2,
+        headTiltDeg: Math.sin(t * 1.4) * 1.0,
+        frontFoot: { x: 9, y: 0 },
+        backFoot: { x: -10, y: 0 },
+        // Steady relaxed conversing arms (zero arbitrary waving while talking!)
+        frontHand: { x: 22, y: -122 },
+        backHand: { x: -7, y: -112.0 },
       };
     }
     case "phone": {
       return {
-        pelvisY: -118 + breathe,
-        torsoLeanDeg: -2,
-        headTiltDeg: -6 + Math.sin(t * 1.8) * 2,
-        frontFoot: { x: 14, y: 0 },
-        backFoot: { x: -16, y: 0 },
-        frontHand: { x: 20, y: -206 + breathe },
-        backHand: { x: -28, y: -118 + breathe },
+        pelvisY: -119.5 + breathe * 0.4,
+        torsoLeanDeg: -1,
+        headTiltDeg: -5 + Math.sin(t * 1.6) * 1.5,
+        frontFoot: { x: 10, y: 0 },
+        backFoot: { x: -11, y: 0 },
+        frontHand: { x: 20, y: -206 + breathe * 0.4 },
+        backHand: { x: -7, y: -113 + breathe * 0.3 },
       };
     }
     case "point": {
       return {
-        pelvisY: -118 + breathe,
-        torsoLeanDeg: 6,
+        pelvisY: -119.5 + breathe * 0.4,
+        torsoLeanDeg: 4,
         headTiltDeg: 2,
-        frontFoot: { x: 20, y: 0 },
-        backFoot: { x: -20, y: 0 },
-        frontHand: { x: 84, y: -176 + Math.sin(t * 3) * 3 },
-        backHand: { x: -26, y: -122 },
+        frontFoot: { x: 12, y: 0 },
+        backFoot: { x: -12, y: 0 },
+        frontHand: { x: 76, y: -168 },
+        backHand: { x: -7, y: -112 },
       };
     }
     case "bow": {
@@ -256,13 +251,14 @@ function evaluatePose(action: RigAction, t: number): PoseTargets {
     case "idle":
     default:
       return {
-        pelvisY: -118 + breathe,
-        torsoLeanDeg: 1.5,
-        headTiltDeg: Math.sin(t * 1.4) * 2,
-        frontFoot: { x: 14, y: 0 },
-        backFoot: { x: -18, y: 0 },
-        frontHand: { x: 24, y: -116 + breathe },
-        backHand: { x: -26, y: -118 + breathe },
+        pelvisY: -119.5 + breathe * 0.3,
+        torsoLeanDeg: 0.8,
+        headTiltDeg: Math.sin(t * 1.2) * 0.8,
+        frontFoot: { x: 9, y: 0 },
+        backFoot: { x: -9, y: 0 },
+        // Steady relaxed arms hanging straight beneath shoulders (zero arbitrary swaying)
+        frontHand: { x: 11, y: -112.0 },
+        backHand: { x: -7, y: -112.0 },
       };
   }
 }
