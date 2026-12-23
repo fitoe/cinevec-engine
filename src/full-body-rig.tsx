@@ -137,40 +137,50 @@ function evaluatePose(action: RigAction, t: number): BiomechPose {
   const breathe = Math.sin(t * 2.2) * 1.4;
 
   switch (action) {
-    case "walk":
+    case "walk": {
+      // Anatomical human gait cycle (matches BVH mocap walk_cycle: negative knee bend = shin swings BACK!)
+      const ph = t * 5.2;
+      const s = Math.sin(ph);
+      const c = Math.cos(ph);
       return {
-        chestLift: Math.abs(Math.cos(t * 5.0)) * 2.2,
-        torsoLeanDeg: 2.0,
-        headTiltDeg: Math.sin(t * 5.0) * 1.2,
+        chestLift: Math.abs(c) * 2.4,
+        torsoLeanDeg: 3.0,
+        headTiltDeg: -1.0 + s * 1.2,
         isKneeling: false,
         isWalking: true,
         isRunning: false,
-        frontUpperArm: -Math.sin(t * 5.0) * 20,
-        frontElbowBend: 14,
-        backUpperArm: Math.sin(t * 5.0) * 20,
-        backElbowBend: 12,
-        frontThigh: Math.sin(t * 5.0) * 22,
-        frontKneeBend: Math.max(0, -Math.cos(t * 5.0) * 18),
-        backThigh: -Math.sin(t * 5.0) * 22,
-        backKneeBend: Math.max(0, Math.cos(t * 5.0) * 18),
+        frontUpperArm: -s * 22,
+        frontElbowBend: 14 + Math.max(0, -s) * 14,
+        backUpperArm: s * 22,
+        backElbowBend: 14 + Math.max(0, s) * 14,
+        frontThigh: s * 24,
+        frontKneeBend: -Math.max(0, -c * 24),
+        backThigh: -s * 24,
+        backKneeBend: -Math.max(0, c * 24),
       };
-    case "run":
+    }
+    case "run": {
+      // True anatomical sprint cycle (opposite arm-leg counter-swing, NEGATIVE knee flexion behind thigh!)
+      const ph = t * 8.4;
+      const s = Math.sin(ph);
+      const c = Math.cos(ph);
       return {
-        chestLift: Math.abs(Math.cos(t * 9.0)) * 4.5,
-        torsoLeanDeg: 10,
-        headTiltDeg: -4,
+        chestLift: -Math.abs(s) * 5.0,
+        torsoLeanDeg: 9.0,
+        headTiltDeg: -4.5,
         isKneeling: false,
         isWalking: false,
         isRunning: true,
-        frontUpperArm: -Math.sin(t * 9.0) * 42 + 12,
+        frontUpperArm: -s * 42 + 8,
         frontElbowBend: 58,
-        backUpperArm: Math.sin(t * 9.0) * 42 + 12,
+        backUpperArm: s * 42 + 8,
         backElbowBend: 58,
-        frontThigh: Math.sin(t * 9.0) * 34,
-        frontKneeBend: Math.max(6, -Math.cos(t * 9.0) * 38),
-        backThigh: -Math.sin(t * 9.0) * 34,
-        backKneeBend: Math.max(6, Math.cos(t * 9.0) * 38),
+        frontThigh: s * 36 + 4,
+        frontKneeBend: -(14 + Math.max(0, -c) * 44),
+        backThigh: -s * 36 + 4,
+        backKneeBend: -(14 + Math.max(0, c) * 44),
       };
+    }
     case "offer": {
       const sway = Math.sin(t * 2.4) * 3;
       return {
