@@ -25,6 +25,10 @@ export interface CharacterSkin {
   strokeWidth?: number;
   garment?: "pants" | "coat" | "dress";
   headgear?: "none" | "crown" | "cap" | "bob_hair";
+  /** Long flowing hair behind head & shoulders (prevents royal/female characters looking short-haired!) */
+  hairStyle?: "short" | "bob" | "long";
+  /** Optional flowing royal cape/cloak billowing behind torso */
+  capeColor?: string;
   heightScale?: number;
   shoulderWidth?: number;
 }
@@ -407,6 +411,28 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
       {/* LAYER 1: Ground Contact Shadow */}
       <ellipse cx={0} cy={2} rx={34} ry={7} fill="#04060d" opacity={0.4} />
 
+      {/* LAYER 1.5: OPTIONAL FLOWING ROYAL CAPE / LONG HAIR (Behind Torso & Arms!) */}
+      {skin.capeColor && (
+        <path
+          data-part="cape"
+          d={`M ${(scAdj.x - 14).toFixed(1)},${(scAdj.y + 4).toFixed(1)} Q ${(scAdj.x - 44 + Math.sin(t * 1.8) * 5).toFixed(1)},${(pAdj.y + 18).toFixed(1)} ${(pAdj.x - 62 + Math.sin(t * 1.8) * 9).toFixed(1)},${(pAdj.y + 106).toFixed(1)} L ${(pAdj.x - 6).toFixed(1)},${(pAdj.y + 102).toFixed(1)} Z`}
+          fill={skin.capeColor}
+          stroke={stroke}
+          strokeWidth={sw * 0.9}
+          strokeLinejoin="round"
+        />
+      )}
+      {skin.hairStyle === "long" && (
+        <path
+          data-part="hair_back"
+          d={`M ${(ntAdj.x - 21).toFixed(1)},${(ntAdj.y - 30).toFixed(1)} C ${(ntAdj.x - 30).toFixed(1)},${(ntAdj.y + 12).toFixed(1)} ${(ntAdj.x - 34 + Math.sin(t * 1.6) * 4).toFixed(1)},${(ntAdj.y + 62).toFixed(1)} ${(ntAdj.x - 16 + Math.sin(t * 1.6) * 6).toFixed(1)},${(ntAdj.y + 88).toFixed(1)} L ${(ntAdj.x + 8).toFixed(1)},${(ntAdj.y + 72).toFixed(1)} L ${(ntAdj.x + 12).toFixed(1)},${(ntAdj.y - 26).toFixed(1)} Z`}
+          fill={skin.hairColor}
+          stroke={stroke}
+          strokeWidth={sw * 0.85}
+          strokeLinejoin="round"
+        />
+      )}
+
       {/* LAYER 2: BACK ARM (Subtle darker shade, relaxed natural hang) */}
       <g data-limb="arm_back">
         <line x1={bsAdj.x} y1={bsAdj.y} x2={backArm.mid.x} y2={backArm.mid.y} stroke={stroke} strokeWidth={14.5} strokeLinecap="round" />
@@ -474,9 +500,16 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
       >
         <rect x={-5.5} y={-8} width={11} height={18} rx={4} fill={skin.skinColor} stroke={stroke} strokeWidth={sw * 0.8} />
         <ellipse cx={0} cy={-26} rx={19} ry={22} fill={skin.skinColor} stroke={stroke} strokeWidth={sw} />
-        {skin.headgear === "bob_hair" ? (
+        {skin.headgear === "bob_hair" || skin.hairStyle === "bob" ? (
           <path
             d="M -20,-26 C -21,-52 21,-52 21,-26 L 20,-8 L 12,-12 L 12,-30 C 4,-36 -6,-36 -12,-28 L -12,-12 L -20,-8 Z"
+            fill={skin.hairColor}
+            stroke={stroke}
+            strokeWidth={sw * 0.85}
+          />
+        ) : skin.hairStyle === "long" ? (
+          <path
+            d="M -21,-24 C -22,-52 21,-52 21,-26 C 12,-35 -4,-35 -12,-26 L -12,4 L -21,10 Z"
             fill={skin.hairColor}
             stroke={stroke}
             strokeWidth={sw * 0.85}
