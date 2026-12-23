@@ -295,6 +295,21 @@ export {
   type BlendedActionState,
 } from "./pose-blending";
 
+// ===== v13.0 REAL AUDIO-WAVEFORM LIP-SYNC & FOLEY SOUNDSCAPE =====
+export {
+  evaluateRealSpeechEnvelope,
+  type AudioEnvelopeMap,
+  type RealLipSyncOptions,
+} from "./audio-envelope";
+
+export {
+  AMBIENT_BED_PRESETS,
+  planFoleyCues,
+  type AmbientBedSpec,
+  type FoleyEventKind,
+  type FoleyEventSpec,
+} from "./foley-engine";
+
 export {
   ShotCamera,
   CharacterLOD,

@@ -1,12 +1,14 @@
 {
   "name": "@cinevec/engine",
-  "version": "12.0.0",
-  "description": "CineVec Pure-Vector Cinema Engine v12.0 — Pose Cross-Fade Blending, 15 Dramatic Acting Motions, Illustrated Beauty & Part Slots, Screenplay Parser, Multi-Aspect Delivery, Multi-Viseme Lip-Sync & 12-Suite QA",
+  "version": "13.0.0",
+  "description": "CineVec Pure-Vector Cinema Engine v13.0 — Real Audio-Waveform 24fps Lip-Sync, Ambient Bed & Foley Scheduler, Pose Cross-Fade, 15 Acting Motions, Illustrated Beauty & Part Slots, Screenplay Parser & 13-Suite QA",
   "type": "module",
   "main": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
     "./camera": "./src/camera.ts",
+    "./audio-envelope": "./src/audio-envelope.ts",
+    "./foley-engine": "./src/foley-engine.ts",
     "./pose-blending": "./src/pose-blending.ts",
     "./hand-gestures": "./src/hand-gestures.tsx",
     "./script-parser": "./src/script-parser.ts",
@@ -50,10 +52,11 @@
     "cinevec-preview": "./bin/cinevec-preview.mjs",
     "cinevec-qa": "./bin/cinevec-qa.mjs",
     "cinevec-doctor": "./bin/cinevec-doctor.mjs",
+    "cinevec-lipsync": "./bin/cinevec-lipsync.mjs",
     "cinevec-contact-sheet": "./bin/cinevec-contact-sheet.mjs"
   },
   "scripts": {
-    "test": "node tests/rig-invariants.mjs && node tests/composer-invariants.mjs && node tests/v3-physics-invariants.mjs && node tests/v4-cinema-invariants.mjs && node tests/v5-director-invariants.mjs && node tests/v6-craft-invariants.mjs && node tests/v7-viseme-invariants.mjs && node tests/v8-delivery-invariants.mjs && node tests/v9-studio-invariants.mjs && node tests/v10-pipeline-invariants.mjs && node tests/v11-beauty-invariants.mjs && node tests/v12-motion-invariants.mjs"
+    "test": "node tests/rig-invariants.mjs && node tests/composer-invariants.mjs && node tests/v3-physics-invariants.mjs && node tests/v4-cinema-invariants.mjs && node tests/v5-director-invariants.mjs && node tests/v6-craft-invariants.mjs && node tests/v7-viseme-invariants.mjs && node tests/v8-delivery-invariants.mjs && node tests/v9-studio-invariants.mjs && node tests/v10-pipeline-invariants.mjs && node tests/v11-beauty-invariants.mjs && node tests/v12-motion-invariants.mjs && node tests/v13-audio-invariants.mjs"
   },
   "peerDependencies": {
     "@remotion/noise": "^4.0.0",
