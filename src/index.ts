@@ -280,6 +280,13 @@ export {
   type EngineCapability,
 } from "./engine-info";
 
+// ===== v11.0 ILLUSTRATED CHARACTER BEAUTY, PART SLOTS & HAND GESTURES =====
+export {
+  resolveHandGesture,
+  buildHandGesturePath,
+  type HandGesture,
+} from "./hand-gestures";
+
 export {
   ShotCamera,
   CharacterLOD,

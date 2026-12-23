@@ -1,6 +1,7 @@
 import React, { useId } from "react";
 import { evaluateClothWave, evaluateMicroMotion } from "./secondary-motion";
 import { evaluateViseme } from "./viseme-engine";
+import { buildHandGesturePath, resolveHandGesture } from "./hand-gestures";
 
 export type RigView = "front" | "three_quarter" | "side" | "back";
 
@@ -42,6 +43,8 @@ export interface CharacterSkin {
   highCollar?: boolean;
   /** Optional directional rim-light tint tying character into scene light */
   rimLightColor?: string;
+  /** Optional rich iris eye color (default deep warm chestnut "#382822") */
+  eyeColor?: string;
   headgear?: "none" | "crown" | "cap" | "bob_hair" | "gnome_hat";
   /** Long flowing hair behind head & shoulders (prevents royal/female characters looking short-haired!) */
   hairStyle?: "short" | "bob" | "long";
@@ -71,6 +74,12 @@ export interface FullBodyRigProps {
   velocityX?: number;
   /** Optional scene light X (0..1280) for directional ground cast shadow & rim alignment */
   lightX?: number;
+  /** Optional bespoke illustrated SVG/PNG override slots mounted onto the live animated FK skeleton */
+  illustratedSlots?: {
+    head?: React.ReactNode;
+    torso?: React.ReactNode;
+    backHair?: React.ReactNode;
+  };
   handProp?: React.ReactNode;
   skin: CharacterSkin;
 }
@@ -462,6 +471,7 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
   speaking = 0,
   velocityX = 0,
   lightX,
+  illustratedSlots,
   handProp,
   skin,
 }) => {
@@ -661,7 +671,7 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
           strokeWidth={sw * 0.92}
           strokeLinejoin="round"
         />
-        <path d={sculptedHandPath(backArm.end.x, backArm.end.y, 5.2)} fill={backSkin} stroke={stroke} strokeWidth={sw * 0.78} />
+        <path d={buildHandGesturePath(resolveHandGesture(action, false), backArm.end.x, backArm.end.y, 5.2)} fill={backSkin} stroke={stroke} strokeWidth={sw * 0.72} />
       </g>
 
       {/* LAYER 3: BACK LEG & BACK FOOT (Seamless tapered thigh -> slender ankle!) */}
@@ -820,14 +830,17 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
         data-part="head"
         transform={`translate(${ntAdj.x.toFixed(1)}, ${ntAdj.y.toFixed(1)}) rotate(${((isSym ? 0 : pose.headTiltDeg) + micro.headNodDeg * 0.65).toFixed(1)})`}
       >
-        {/* Organic tapered neck (no rigid peg-doll rectangle!) */}
+        {/* Organic tapered neck + soft chin-cast shadow */}
         <path
           d="M -5,-9 Q -6,2 -9,11 L 9,11 Q 6,2 5,-9 Z"
           fill={skinShadow}
           stroke={stroke}
           strokeWidth={sw * 0.72}
         />
-        {isBack ? (
+        <ellipse cx={0} cy={-3.5} rx={5.8} ry={2.8} fill="#1a1220" opacity={0.18} />
+        {illustratedSlots?.head ? (
+          <g data-slot="illustrated-head">{illustratedSlots.head}</g>
+        ) : isBack ? (
           <>
             {/* BACK VIEW: Full hair covers head — ZERO facial features! */}
             <ellipse cx={0} cy={-26} rx={20} ry={22} fill={skin.hairColor} stroke={stroke} strokeWidth={sw} />
@@ -910,87 +923,130 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
               opacity={0.24}
             />
 
-            {/* Hair cap per style + soft specular hair sheen arc */}
+            {/* Layered Hair Cap + Sculpted Fringe Locks (v11.0 Illustrated Craft) */}
             {skin.headgear === "bob_hair" || skin.hairStyle === "bob" ? (
               isFront ? (
-                <path
-                  d="M -20,-26 C -21,-52 21,-52 21,-26 L 22,-6 L 14,-8 L 14,-28 C 6,-36 -6,-36 -14,-28 L -14,-8 L -22,-6 Z"
-                  fill={skin.hairColor}
-                  stroke={stroke}
-                  strokeWidth={sw * 0.85}
-                />
+                <g>
+                  <path
+                    d="M -21,-26 C -22,-54 22,-54 22,-26 L 23,-4 Q 18,-2 14,-8 L 14,-29 C 8,-37 2,-33 0,-27 C -3,-34 -9,-37 -14,-29 L -14,-8 Q -18,-2 -23,-4 Z"
+                    fill={skin.hairColor}
+                    stroke={stroke}
+                    strokeWidth={sw * 0.8}
+                    strokeLinejoin="round"
+                  />
+                  {/* Swept Bangs / Temple Strands */}
+                  <path d="M -11,-36 Q -5,-28 -2,-32 M 3,-36 Q 8,-27 12,-31" fill="none" stroke={stroke} strokeWidth={1.15} opacity={0.45} strokeLinecap="round" />
+                </g>
               ) : (
-                <path
-                  d="M -20,-26 C -21,-52 21,-52 21,-26 L 20,-8 L 12,-12 L 12,-30 C 4,-36 -6,-36 -12,-28 L -12,-12 L -20,-8 Z"
-                  fill={skin.hairColor}
-                  stroke={stroke}
-                  strokeWidth={sw * 0.85}
-                />
+                <g>
+                  <path
+                    d="M -21,-26 C -22,-54 22,-54 21,-26 L 20,-7 Q 15,-5 12,-12 L 12,-31 C 5,-38 -4,-36 -11,-28 L -11,-11 Q -16,-5 -21,-7 Z"
+                    fill={skin.hairColor}
+                    stroke={stroke}
+                    strokeWidth={sw * 0.8}
+                    strokeLinejoin="round"
+                  />
+                  {/* Sweeping side-parted bang lock */}
+                  <path d="M -6,-38 Q 4,-29 12,-33" fill="none" stroke={stroke} strokeWidth={1.2} opacity={0.45} strokeLinecap="round" />
+                </g>
               )
             ) : skin.hairStyle === "long" ? (
-              <path
-                d="M -21,-24 C -22,-52 21,-52 21,-26 C 12,-35 -4,-35 -12,-26 L -12,4 L -21,10 Z"
-                fill={skin.hairColor}
-                stroke={stroke}
-                strokeWidth={sw * 0.85}
-              />
+              <g>
+                <path
+                  d="M -21,-24 C -22,-54 21,-54 21,-26 C 12,-36 -4,-36 -12,-26 L -12,4 L -21,10 Z"
+                  fill={skin.hairColor}
+                  stroke={stroke}
+                  strokeWidth={sw * 0.8}
+                  strokeLinejoin="round"
+                />
+                <path d="M -14,-34 Q -4,-28 6,-34" fill="none" stroke="#ffffff" strokeWidth={1.6} opacity={0.18} strokeLinecap="round" />
+              </g>
             ) : (
-              <path
-                d="M -19,-28 C -19,-50 20,-50 20,-28 C 10,-36 -6,-36 -18,-28 Z"
-                fill={skin.hairColor}
-                stroke={stroke}
-                strokeWidth={sw * 0.85}
-              />
+              <g>
+                <path
+                  d="M -19,-28 C -20,-52 21,-52 20,-28 C 12,-37 2,-33 -4,-29 C -10,-35 -15,-34 -19,-28 Z"
+                  fill={skin.hairColor}
+                  stroke={stroke}
+                  strokeWidth={sw * 0.8}
+                  strokeLinejoin="round"
+                />
+              </g>
             )}
-            {/* Subtle animated hair sheen highlight */}
-            <path d="M -10,-39 Q 0,-43 10,-38" fill="none" stroke="#ffffff" strokeWidth={2} strokeLinecap="round" opacity={0.22} />
+            {/* Luminous Hair Crown Sheen Arc */}
+            <path d="M -11,-40 Q 0,-45 11,-39" fill="none" stroke="#ffffff" strokeWidth={2.2} strokeLinecap="round" opacity={0.28} />
 
-            {/* Expressive Feature-Film Facial Acting (Blinking Eyes + Catchlights + Warm Blush + Emotion Brows/Mouth!) */}
+            {/* Expressive Feature-Film Facial Acting (v11.0: Proper 3/4 Eye Spacing, Winged Lashes, Dual Catchlights & Nose!) */}
             {skin.style !== "silhouette" && (() => {
-              const eyeCoords = isFront ? [-6.8, 6.8] : isSide ? [10.5] : [2.2, 12.2];
-              const mouthX = isFront ? 0 : isSide ? 11.5 : 7.8;
+              const eyeCoords = isFront ? [-7.4, 7.4] : isSide ? [10.6] : [-1.2, 11.0];
+              const mouthX = isFront ? 0 : isSide ? 11.4 : 6.4;
+              const noseX = isFront ? 0 : isSide ? 16.5 : 6.6;
+              const irisCol = skin.eyeColor ?? "#362b42";
+              const irisGlow = shadeHex(irisCol, 1.55);
               const browTilt = emotion === "angry" ? 2.4 : emotion === "sad" || emotion === "fear" ? -2.2 : 0;
-              const browLift = emotion === "wonder" || emotion === "fear" ? -2.5 : emotion === "angry" ? 1.5 : 0;
-              const eyeR = emotion === "fear" || emotion === "wonder" ? 3.2 : 2.7;
+              const browLift = emotion === "wonder" || emotion === "fear" ? -2.4 : emotion === "angry" ? 1.4 : 0;
+              const eyeR = emotion === "fear" || emotion === "wonder" ? 3.2 : 2.85;
               return (
                 <>
-                  {/* Soft warm storybook cheek blush */}
-                  {isFront ? (
-                    <>
-                      <ellipse cx={-10.5} cy={-19} rx={3.6} ry={2.0} fill="#e86878" opacity={0.28} />
-                      <ellipse cx={10.5} cy={-19} rx={3.6} ry={2.0} fill="#e86878" opacity={0.28} />
-                    </>
-                  ) : (
-                    <ellipse cx={isSide ? 9.5 : 9.5} cy={-19} rx={3.8} ry={2.1} fill="#e86878" opacity={0.26} />
-                  )}
-
-                  {/* Expressive Illustrated Eyes (white sclera + colored iris + pupil + curved upper lash + catchlight!) */}
-                  {eyeCoords.map((ex, idx) =>
-                    isBlinking ? (
+                  {/* Feature-Film Illustrated Eyes (NO heavy dark bottom outline — graceful winged upper lash + dual catchlights!) */}
+                  {eyeCoords.map((ex, idx) => {
+                    const perspX = !isFront && !isSide && idx === 1 ? 0.84 : 1.0;
+                    const rx = (eyeR + 1.1) * perspX;
+                    const ry = eyeR + 0.55;
+                    return isBlinking ? (
                       <path
                         key={idx}
-                        d={`M ${(ex - 3.6).toFixed(1)},-25 Q ${ex.toFixed(1)},-22.8 ${(ex + 3.6).toFixed(1)},-25`}
+                        d={`M ${(ex - 3.6 * perspX).toFixed(1)},-24.8 Q ${ex.toFixed(1)},-22.4 ${(ex + 3.6 * perspX).toFixed(1)},-24.8`}
                         fill="none"
                         stroke={stroke}
-                        strokeWidth={2}
+                        strokeWidth={1.9}
                         strokeLinecap="round"
                       />
                     ) : (
-                      <g key={idx}>
-                        <ellipse cx={ex} cy={-25.2} rx={eyeR + 1.3} ry={eyeR + 0.6} fill="#ffffff" stroke={stroke} strokeWidth={1.1} />
-                        <circle cx={ex + (isFront ? 0 : 0.6)} cy={-25.2} r={eyeR * 0.78} fill="#222a3e" />
-                        <circle cx={ex + (isFront ? 0 : 0.6)} cy={-25.2} r={eyeR * 0.45} fill="#0a0c14" />
-                        <circle cx={ex - 0.8} cy={-26.4} r={1.15} fill="#ffffff" />
-                        {/* Curved expressive upper lash line */}
+                      <g key={idx} data-part="illustrated_eye">
+                        {/* Clean sclera without heavy bottom cartoon ring */}
+                        <ellipse cx={ex} cy={-24.8} rx={rx} ry={ry} fill="#ffffff" />
+                        {/* Soft subtle lower lash hint */}
                         <path
-                          d={`M ${(ex - eyeR - 1.5).toFixed(1)},-26.2 Q ${ex.toFixed(1)},${(-28.4 - eyeR * 0.35).toFixed(1)} ${(ex + eyeR + 1.5).toFixed(1)},-26.0`}
+                          d={`M ${(ex - rx * 0.65).toFixed(1)},${(-24.8 + ry * 0.88).toFixed(1)} Q ${ex.toFixed(1)},${(-24.8 + ry * 1.05).toFixed(1)} ${(ex + rx * 0.65).toFixed(1)},${(-24.8 + ry * 0.88).toFixed(1)}`}
                           fill="none"
                           stroke={stroke}
-                          strokeWidth={1.7}
+                          strokeWidth={0.75}
+                          opacity={0.42}
+                        />
+                        {/* Rich Colored Iris + Luminous Lower Crescent + Deep Pupil */}
+                        <ellipse cx={ex + (isFront ? 0 : 0.45)} cy={-24.7} rx={eyeR * 0.82 * perspX} ry={eyeR * 0.92} fill={irisCol} />
+                        <ellipse cx={ex + (isFront ? 0 : 0.45)} cy={-23.5} rx={eyeR * 0.52 * perspX} ry={eyeR * 0.34} fill={irisGlow} opacity={0.62} />
+                        <circle cx={ex + (isFront ? 0 : 0.45)} cy={-24.9} r={eyeR * 0.44 * perspX} fill="#0c0e18" />
+                        {/* Dual Specular Catchlights (primary + sparkle) */}
+                        <circle cx={ex - 0.85 * perspX} cy={-26.0} r={1.15} fill="#ffffff" />
+                        <circle cx={ex + 0.8 * perspX} cy={-23.8} r={0.55} fill="#ffffff" opacity={0.85} />
+                        {/* Sculpted Winged Upper Lash Line */}
+                        <path
+                          d={`M ${(ex - rx - 0.9).toFixed(1)},-25.6 Q ${ex.toFixed(1)},${(-28.4 - eyeR * 0.3).toFixed(1)} ${(ex + rx + 1.1).toFixed(1)},-25.5`}
+                          fill="none"
+                          stroke={stroke}
+                          strokeWidth={2.05}
                           strokeLinecap="round"
                         />
                       </g>
-                    )
+                    );
+                  })}
+
+                  {/* Delicate Storybook Nose Accent (for non-bearded characters) */}
+                  {!skin.beardColor && !isSide && (
+                    <path
+                      data-part="illustrated_nose"
+                      d={
+                        isFront
+                          ? "M -0.8,-21.4 Q 0,-18.8 1.2,-19.2"
+                          : `M ${noseX.toFixed(1)},-22.2 L ${(noseX + 1.6).toFixed(1)},-18.8 L ${(noseX - 0.4).toFixed(1)},-18.5`
+                      }
+                      fill="none"
+                      stroke={shadeHex(skin.skinColor, 0.72)}
+                      strokeWidth={1.25}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
                   )}
 
                   {/* Sculpted Fairytale Fluffy Beard (Dwarfs, Elders, Wizards) */}
@@ -1152,7 +1208,7 @@ export const FullBodyRig: React.FC<FullBodyRigProps> = ({
           strokeWidth={sw * 0.92}
           strokeLinejoin="round"
         />
-        <path d={sculptedHandPath(frontArm.end.x, frontArm.end.y, 5.5)} fill={skin.skinColor} stroke={stroke} strokeWidth={sw * 0.78} />
+        <path d={buildHandGesturePath(resolveHandGesture(action, true), frontArm.end.x, frontArm.end.y, 5.6)} fill={skin.skinColor} stroke={stroke} strokeWidth={sw * 0.72} />
         {handProp && (
           <g transform={`translate(${frontArm.end.x.toFixed(1)}, ${frontArm.end.y.toFixed(1)})`}>
             {handProp}
