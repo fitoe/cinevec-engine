@@ -52,6 +52,7 @@ import {
   buildSeriesDashboardHtml,
 } from "../src/series-flywheel.mjs";
 import { retargetBvhTo2DClip } from "../src/bvh-motion-retarget.mjs";
+import { validateFountainCoverage } from "../src/fountain-script-engine.mjs";
 
 const [, , cmd, target, ...rest] = process.argv;
 
@@ -1021,6 +1022,17 @@ if (isMain) {
       const html = fs.readFileSync(out, "utf8");
       http.createServer((_, res) => { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }); res.end(html); })
         .listen(port, "127.0.0.1", () => console.log(`[CINEVEC-STUDIO SERIES-DASHBOARD] Serving at http://127.0.0.1:${port}/`));
+    }
+  } else if (cmd === "script-check" && target) {
+    const fountainPath = path.resolve(target);
+    const atomsPath = flags.atoms ? path.resolve(flags.atoms) : path.join(path.dirname(fountainPath), "00-source-atoms.json");
+    const fountainText = fs.readFileSync(fountainPath, "utf8");
+    const atomsSpec = JSON.parse(fs.readFileSync(atomsPath, "utf8"));
+    const res = validateFountainCoverage(fountainText, atomsSpec);
+    console.log(`[CINEVEC-STUDIO SCRIPT-CHECK] ${res.passed ? "PASS" : "FAIL"}`, JSON.stringify(res.metrics));
+    if (!res.passed) {
+      console.error(res.violations.map((v) => `  - ${v}`).join("\n"));
+      process.exit(1);
     }
   } else if (cmd === "import-bvh" && target) {
     const bvhPath = path.resolve(target);
