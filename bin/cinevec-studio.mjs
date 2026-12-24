@@ -39,6 +39,12 @@ import {
   readAssetApproval,
   writeAssetApproval,
 } from "../src/continuity-auditor.mjs";
+import {
+  initSeriesProject,
+  syncEpisodeWithFlywheel,
+  promoteEpisodeAssetsToShared,
+  buildSeriesDashboardHtml,
+} from "../src/series-flywheel.mjs";
 
 const [, , cmd, target, ...rest] = process.argv;
 
@@ -907,6 +913,26 @@ if (isMain) {
   } else if (cmd === "contact-sheet" && target) {
     const out = buildContactSheetHtml(target, flags.out, loadInlineHighCraftRuntime());
     console.log(`[CINEVEC-STUDIO CONTACT-SHEET] Built -> ${out}`);
+  } else if (cmd === "series-init" && target) {
+    const res = initSeriesProject(target, { title: flags.title, slug: flags.slug, episodes: flags.episodes });
+    console.log(JSON.stringify(res, null, 2));
+  } else if (cmd === "series-sync" && target) {
+    if (!flags.ep) throw new Error("Missing --ep <episodeId>");
+    const res = syncEpisodeWithFlywheel(target, flags.ep);
+    console.log(JSON.stringify(res, null, 2));
+  } else if (cmd === "series-promote" && target) {
+    if (!flags.ep) throw new Error("Missing --ep <episodeId>");
+    const res = promoteEpisodeAssetsToShared(target, flags.ep, { force: Boolean(flags.force), overwrite: Boolean(flags.overwrite) });
+    console.log(JSON.stringify(res, null, 2));
+  } else if (cmd === "series-dashboard" && target) {
+    const out = buildSeriesDashboardHtml(target, flags.out, loadInlineHighCraftRuntime());
+    console.log(`[CINEVEC-STUDIO SERIES-DASHBOARD] Built -> ${out}`);
+    if (flags.serve) {
+      const port = Number(flags.port || 7890);
+      const html = fs.readFileSync(out, "utf8");
+      http.createServer((_, res) => { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }); res.end(html); })
+        .listen(port, "127.0.0.1", () => console.log(`[CINEVEC-STUDIO SERIES-DASHBOARD] Serving at http://127.0.0.1:${port}/`));
+    }
   } else if (cmd === "approve" && target) {
     const { path: fp, record } = writeAssetApproval(target, {
       status: flags.reject ? "REJECTED" : "APPROVED",
