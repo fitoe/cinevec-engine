@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { parseFountain, validateFountainCoverage } from "../src/fountain-script-engine.mjs";
+import { parseFountain, validateFountainCoverage, splitIntoSubtitleSentences, fountainToStoryIr } from "../src/fountain-script-engine.mjs";
+import { compileStoryIrToDirectorPlan } from "../src/story-ir-compiler.mjs";
+import { gateDirectorPlan } from "../src/studio-gates.ts";
 
 console.log("=== Running v25 Fountain Screenplay & 100% Source-Atom Coverage Invariants ===");
 
@@ -91,4 +93,23 @@ assert.equal(goodRes.passed, true, `Clean Fountain script must PASS, got: ${good
 assert.equal(goodRes.metrics.coveragePct, 100);
 assert.equal(goodRes.metrics.sceneCount, 2);
 
-console.log(`[PASS] v25 Fountain Coverage Validator verified (100% coverage, chronological lock, spoken-causal enforcement).`);
+// 4. Short-sentence subtitle splitting & Fountain -> StoryIR -> Gate-Compliant DirectorPlan
+const longText = "冬天到了，雪花像羽毛一样从天上飘落下来。一位王后坐在乌木窗框前做针线活，她抬头望雪，一不小心用针刺破了手指，三滴血落在白雪上。";
+const chunks = splitIntoSubtitleSentences(longText, 28);
+assert.ok(chunks.length >= 3, "63-char paragraph must split into >=3 subtitle-safe sentences");
+assert.ok(chunks.every((c) => c.length <= 28), `Every subtitle line must be <=28 chars, got ${chunks.map((c) => c.length)}`);
+assert.equal(chunks.join(""), longText, "Splitting must preserve 100% of original characters verbatim");
+
+const ir = fountainToStoryIr(cleanScript, {
+  cast: {
+    birth_queen: { name: "生母王后", headKind: "long_flowing", outfit: "bell_gown", colors: { top: "#E6C2B3", bottom: "#F5EFE6" } },
+  },
+  stages: {
+    palace_window: { preset: "palace_window", atmosphere: "snow" },
+    grand_hall: { preset: "grand_hall", atmosphere: "none" },
+  },
+});
+const compiled = compileStoryIrToDirectorPlan(ir);
+assert.equal(gateDirectorPlan(compiled).passed, true, `fountainToStoryIr compiled plan must pass gateDirectorPlan: ${gateDirectorPlan(compiled).violations.join("; ")}`);
+
+console.log(`[PASS] v25 Fountain Coverage, Short-Subtitle Splitter & fountainToStoryIr verified (100% lossless, ${compiled.shots.length} shots).`);

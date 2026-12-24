@@ -52,7 +52,7 @@ import {
   buildSeriesDashboardHtml,
 } from "../src/series-flywheel.mjs";
 import { retargetBvhTo2DClip } from "../src/bvh-motion-retarget.mjs";
-import { validateFountainCoverage } from "../src/fountain-script-engine.mjs";
+import { validateFountainCoverage, fountainToStoryIr } from "../src/fountain-script-engine.mjs";
 
 const [, , cmd, target, ...rest] = process.argv;
 
@@ -1023,6 +1023,17 @@ if (isMain) {
       http.createServer((_, res) => { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }); res.end(html); })
         .listen(port, "127.0.0.1", () => console.log(`[CINEVEC-STUDIO SERIES-DASHBOARD] Serving at http://127.0.0.1:${port}/`));
     }
+  } else if (cmd === "fountain-to-ir" && target) {
+    const fountainPath = path.resolve(target);
+    const dir = path.dirname(fountainPath);
+    const fountainText = fs.readFileSync(fountainPath, "utf8");
+    const cfgPath = flags.config ? path.resolve(flags.config) : path.join(dir, "cast-stages.json");
+    const cfg = fs.existsSync(cfgPath) ? JSON.parse(fs.readFileSync(cfgPath, "utf8")) : {};
+    const ir = fountainToStoryIr(fountainText, { ...cfg, sourceName: path.basename(fountainPath) });
+    const outPath = flags.out ? path.resolve(flags.out) : path.join(dir, "story-ir.json");
+    fs.writeFileSync(outPath, JSON.stringify(ir, null, 2), "utf8");
+    const totalBeats = ir.scenes.reduce((acc, s) => acc + (s.beats?.length || 0), 0);
+    console.log(`[CINEVEC-STUDIO FOUNTAIN-TO-IR] Generated ${ir.scenes.length} scenes / ${totalBeats} short-subtitle beats -> ${outPath}`);
   } else if (cmd === "script-check" && target) {
     const fountainPath = path.resolve(target);
     const atomsPath = flags.atoms ? path.resolve(flags.atoms) : path.join(path.dirname(fountainPath), "00-source-atoms.json");

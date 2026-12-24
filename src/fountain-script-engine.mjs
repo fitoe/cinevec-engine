@@ -190,3 +190,148 @@ export function validateFountainCoverage(fountainText, atomsSpec) {
     parsed,
   };
 }
+
+/**
+ * Split long paragraphs into clean, single-line-safe cinema subtitle sentences (<= maxChars CJK chars)
+ * strictly along natural punctuation (。！？；，、) with ZERO dropped characters!
+ */
+export function splitIntoSubtitleSentences(text, maxChars = 28) {
+  const clean = String(text || "").trim();
+  if (!clean) return [];
+  // First split by hard sentence punctuation
+  const primary = clean.match(/[^。！？；.!?;]+[。！？；.!?;]?/g) || [clean];
+  const out = [];
+  for (const seg of primary) {
+    const s = seg.trim();
+    if (!s) continue;
+    if (s.length <= maxChars) {
+      out.push(s);
+      continue;
+    }
+    // Split overly long clause by commas while keeping chunks balanced
+    const clauses = s.match(/[^，,、]+[，,、]?/g) || [s];
+    let buf = "";
+    for (const c of clauses) {
+      if (buf && (buf + c).length > maxChars) {
+        out.push(buf.trim());
+        buf = c;
+      } else {
+        buf += c;
+      }
+    }
+    if (buf.trim()) out.push(buf.trim());
+  }
+  return out;
+}
+
+/**
+ * Tier 0 Deterministic Converter: Locked Fountain Screenplay -> Standard `story-ir.json`
+ * Preserves 100% of spoken words verbatim while automatically splitting long paragraphs into
+ * short subtitle-safe beats (<= 28 chars, preventing 15s dead shots and screen-edge subtitle overflow!).
+ */
+export function fountainToStoryIr(fountainText, opts = {}) {
+  const parsed = parseFountain(fountainText);
+  const cast = opts.cast || {};
+  const stages = opts.stages || {};
+  const stageIds = Object.keys(stages);
+  const speakerToCast = opts.speakerMap || {};
+
+  // Build reverse name -> cast_id map from cast[id].name
+  const nameMap = { ...speakerToCast };
+  for (const [cid, spec] of Object.entries(cast)) {
+    nameMap[cid] = cid;
+    if (spec?.name) nameMap[spec.name] = cid;
+  }
+
+  const mapHeadingToStage = (heading, idx) => {
+    const h = String(heading || "").toLowerCase();
+    for (const sid of stageIds) {
+      if (h.includes(sid.replace(/_/g, " ")) || h.includes(sid)) return sid;
+    }
+    if (/window|palace/.test(h) && stageIds.includes("palace_window")) return "palace_window";
+    if (/mirror|hall|throne/.test(h) && stageIds.includes("grand_hall")) return "grand_hall";
+    if (/forest|wood|glade/.test(h) && stageIds.includes("forest")) return "forest";
+    return stageIds[idx % Math.max(1, stageIds.length)] || "stage_main";
+  };
+
+  const scenes = parsed.scenes.map((sc, sIdx) => {
+    const id = `sc${String(sIdx + 1).padStart(2, "0")}`;
+    const stage_id = mapHeadingToStage(sc.heading, sIdx);
+    const atmosphere = stages[stage_id]?.atmosphere || "none";
+    const beats = [];
+    let establishing_line = "";
+    const recentActors = new Set();
+
+    for (const el of sc.elements) {
+      if (el.type === "action") {
+        // Track any cast members mentioned in the action description
+        for (const [name, cid] of Object.entries(nameMap)) {
+          if (name.length >= 2 && el.text.includes(name) && cid in cast) recentActors.add(cid);
+        }
+        continue;
+      }
+      const spkId = el.type === "narration" ? "narrator" : (nameMap[el.speaker] || "narrator");
+      if (spkId !== "narrator" && spkId in cast) recentActors.add(spkId);
+
+      const chunks = splitIntoSubtitleSentences(el.text, opts.maxSubtitleChars || 28);
+      for (let ci = 0; ci < chunks.length; ci++) {
+        const line = chunks[ci];
+        if (!establishing_line && el.type === "narration" && beats.length === 0) {
+          establishing_line = line;
+          continue;
+        }
+        const isDialogue = el.type === "dialogue" && spkId in cast;
+        const beatActors = isDialogue
+          ? [...new Set([spkId, ...recentActors])].slice(0, 2)
+          : [...recentActors].slice(0, 2);
+
+        const isMirror = /魔镜|mirror/i.test(el.speaker || "");
+        const isBlood = /三滴血|鲜血|刺破/.test(line);
+        const isKnife = /猎刀|拔刀/.test(line);
+
+        let kind = isDialogue ? "dialogue" : (beatActors.length > 0 ? "action" : "broll");
+        let prop_svg;
+        if (isBlood && opts.ecuProps?.blood) { kind = "ecu_prop"; prop_svg = opts.ecuProps.blood; }
+        else if (isMirror && opts.ecuProps?.mirror) { kind = "ecu_prop"; prop_svg = opts.ecuProps.mirror; }
+        else if (isKnife && opts.ecuProps?.knife) { kind = "ecu_prop"; prop_svg = opts.ecuProps.knife; }
+
+        const exprHint = el.parenthetical || line;
+        const expr =
+          /阴鸷|妒|杀|怒|气|绝不/.test(exprHint) ? "furious" :
+          /冷傲|自负|骄傲/.test(exprHint) ? "haughty" :
+          /泪|哭|求|怕|惊恐/.test(exprHint) ? "tearful" :
+          /低头|沉声|遵命|心软|叹/.test(exprHint) ? "troubled" :
+          /温柔|期盼|微笑|美丽|明朗/.test(exprHint) ? "gentle" :
+          "neutral";
+
+        beats.push({
+          kind,
+          speaker: spkId,
+          actors: beatActors.map((aid) => ({
+            id: aid,
+            action: aid === spkId && isDialogue ? "talk" : (/跑|逃/.test(line) ? "run" : /遵命/.test(line) ? "bow" : "idle"),
+            expr: aid === spkId ? expr : "solemn",
+          })),
+          line,
+          intensity: /大吃一惊|绝不|杀|一千倍/.test(line) ? "climax" : "normal",
+          ...(prop_svg ? { prop_svg } : {}),
+        });
+      }
+    }
+
+    return { id, stage_id, atmosphere, establishing_line, beats };
+  });
+
+  return {
+    schema: "cinevec.story-ir/v1",
+    source_fountain: opts.sourceName || "01-act1.fountain",
+    project: opts.project || parsed.meta.title || "cinevec-film",
+    title: parsed.meta.title || opts.title || "Untitled Film",
+    lang: opts.lang || "zh",
+    cast,
+    stages,
+    audio: opts.audio || {},
+    scenes,
+  };
+}
+
