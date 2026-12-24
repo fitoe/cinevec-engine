@@ -314,9 +314,11 @@ export function compileStoryIrToDirectorPlan(ir, opts = {}) {
       pushShot({
         sceneId,
         stageId,
+        stagePlate: sc.establishing_stage_plate,
         size: estSize,
         type: sIdx === 0 ? "establishing" : "broll",
         cam: estCam,
+        camKeyframes: sc.establishing_cam_keyframes,
         dur: estDur,
         subtitle: sc.establishing_line || "",
         atmosphere,
@@ -396,12 +398,14 @@ export function compileStoryIrToDirectorPlan(ir, opts = {}) {
           pushShot({
             sceneId,
             stageId,
+            stagePlate: b.stage_plate,
             grammar: "OTS_REVERSE",
             otsActor: listener.cast_id,
             otsSide: otsSideA,
             size: "OTS",
             type,
             cam: camA,
+            camKeyframes: b.cam_keyframes,
             dur: durA,
             subtitle: b.line || b.subtitle || "",
             atmosphere: b.atmosphere || atmosphere,
@@ -419,10 +423,12 @@ export function compileStoryIrToDirectorPlan(ir, opts = {}) {
           pushShot({
             sceneId,
             stageId,
+            stagePlate: b.stage_plate,
             grammar: "TWO_SHOT_STAGING",
             size,
             type,
             cam: camA,
+            camKeyframes: b.cam_keyframes,
             dur: durA,
             subtitle: b.line || b.subtitle || "",
             atmosphere: b.atmosphere || atmosphere,
@@ -441,6 +447,7 @@ export function compileStoryIrToDirectorPlan(ir, opts = {}) {
         pushShot({
           sceneId,
           stageId,
+          stagePlate: b.reverse_stage_plate || b.stage_plate,
           grammar: "OTS_REVERSE",
           otsActor: speakerActor.cast_id,
           otsSide: otsSideB,
@@ -456,7 +463,7 @@ export function compileStoryIrToDirectorPlan(ir, opts = {}) {
           focusY: 345,
           dissolveIn: 0,
         });
-      } else if ((type === "dialogue" || type === "action") && actors.length === 1 && clampedDur >= 5.0) {
+      } else if ((type === "dialogue" || type === "action") && actors.length === 1 && clampedDur >= 5.0 && !b.cam_keyframes) {
         // Classic Disney/Anime punch-in cut on long solo beats: MS -> CU on speaker's face (L-Cut audio bridge!)
         const durA = round2(clampedDur * 0.54);
         const durB = round2(clampedDur - durA);
