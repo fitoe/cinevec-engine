@@ -194,6 +194,89 @@ export function evaluateFlatVectorPose(view, action, t, speechLevel) {
 
 let __actorUidCounter = 0;
 
+/** Darken a #RRGGBB hex color by factor (0..1) so missing `*Shadow` fields never become `undefined`/black */
+function darkenHex(hex, factor = 0.76) {
+  if (typeof hex !== "string" || !/^#[0-9a-f]{6}$/i.test(hex)) return "#1e2433";
+  const r = Math.max(0, Math.min(255, Math.round(parseInt(hex.slice(1, 3), 16) * factor)));
+  const g = Math.max(0, Math.min(255, Math.round(parseInt(hex.slice(3, 5), 16) * factor)));
+  const b = Math.max(0, Math.min(255, Math.round(parseInt(hex.slice(5, 7), 16) * factor)));
+  return `#${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${b.toString(16).padStart(2, "0")}`;
+}
+
+/**
+ * Defensive normalizer: guarantees every cast spec has valid headKind, outfit, accessory, and full shaded colors
+ * even if an upstream LLM uses synonym keys (`primary`/`secondary`/`trim`, `crimson_ribbon_bow`, `velvet_winter_gown`, etc.).
+ */
+export function normalizeActorSpec(raw = {}) {
+  const rc = raw.colors || {};
+  const skin = rc.skin || "#fae0cc";
+  const top = rc.top || rc.primary || "#2f5896";
+  const bottom = rc.bottom || rc.secondary || "#24385c";
+  const accent = rc.accent || rc.trim || "#c42b3b";
+  const shoe = rc.shoe || darkenHex(bottom, 0.55);
+
+  const hint = `${raw.id || ""} ${raw.name || ""} ${raw.headKind || ""} ${raw.genre || ""} ${raw.accessory || ""} ${raw.outfit || ""}`.toLowerCase();
+  const VALID_HEADS = new Set(["snow_white", "queen", "mother", "prince", "huntsman", "classic_bob", "long_flowing", "ponytail", "bun", "royal_hood", "short_hero", "bearded_ranger"]);
+  let headKind = VALID_HEADS.has(raw.headKind) ? raw.headKind : "";
+  if (!headKind) {
+    if (/snow_white|princess|bow|ribbon/.test(hint)) headKind = "snow_white";
+    else if (/evil_queen|villain|regal|hood/.test(hint)) headKind = "queen";
+    else if (/mother|noble|tiara/.test(hint)) headKind = "mother";
+    else if (/huntsman|ranger|rugged|beard|forest_cap/.test(hint)) headKind = "huntsman";
+    else if (/prince|king|royal/.test(hint)) headKind = "prince";
+    else if (/ponytail/.test(hint)) headKind = "ponytail";
+    else if (/bun/.test(hint)) headKind = "bun";
+    else if (/long/.test(hint)) headKind = "long_flowing";
+    else headKind = "short_hero";
+  }
+
+  const VALID_OUTFITS = new Set(["bell_gown", "robe", "tunic", "jumpsuit", "suit", "casual", "hanfu", "spacesuit"]);
+  let outfit = VALID_OUTFITS.has(raw.outfit) ? raw.outfit : "";
+  if (!outfit) {
+    if (/tunic|leather|huntsman|ranger/.test(hint)) outfit = "tunic";
+    else if (/dress|bell|princess|bodice/.test(hint)) outfit = "bell_gown";
+    else if (/gown|cloak|robe|villain|queen|mother/.test(hint)) outfit = "robe";
+    else if (/hanfu/.test(hint)) outfit = "hanfu";
+    else if (/space/.test(hint)) outfit = "spacesuit";
+    else if (/suit/.test(hint)) outfit = "suit";
+    else outfit = "tunic";
+  }
+
+  const VALID_ACC = new Set(["none", "bow", "crown", "glasses", "visor", "feather_hat"]);
+  let accessory = VALID_ACC.has(raw.accessory) ? raw.accessory : "";
+  if (!accessory) {
+    if (/bow|ribbon/.test(hint)) accessory = "bow";
+    else if (/crown|tiara/.test(hint)) accessory = "crown";
+    else if (/cap|hat|feather/.test(hint)) accessory = "feather_hat";
+    else if (/glass/.test(hint)) accessory = "glasses";
+    else if (/visor/.test(hint)) accessory = "visor";
+    else accessory = "none";
+  }
+
+  return {
+    ...raw,
+    headKind,
+    outfit,
+    accessory,
+    build: raw.build || (/huntsman|ranger|rugged|stocky/.test(hint) ? "stocky" : /princess|queen|mother|slim/.test(hint) ? "slim" : "average"),
+    hasCape: raw.hasCape !== undefined ? raw.hasCape : /cloak|cape|queen|princess|prince|huntsman|mother|royal/.test(hint),
+    hasCollar: raw.hasCollar !== undefined ? raw.hasCollar : /collar|queen|princess|prince|mother|royal/.test(hint),
+    hasPuffSleeves: raw.hasPuffSleeves !== undefined ? raw.hasPuffSleeves : /snow_white|princess|bodice_dress/.test(hint),
+    colors: {
+      skin,
+      skinShadow: rc.skinShadow || darkenHex(skin, 0.86),
+      top,
+      topShadow: rc.topShadow || darkenHex(top, 0.72),
+      bottom,
+      bottomShadow: rc.bottomShadow || darkenHex(bottom, 0.72),
+      accent,
+      accentShadow: rc.accentShadow || darkenHex(accent, 0.70),
+      shoe,
+      shoeShadow: rc.shoeShadow || darkenHex(shoe, 0.68),
+    },
+  };
+}
+
 /**
  * Commercial Storybook Eye: sclera + upper lid shadow + luminous iris crescent + pupil + eyelid crease + winged lash + dual sparkle
  */
@@ -429,8 +512,9 @@ export function renderHighCraftActorSvg({
   t = 0,
   speechLevel,
   expr = "neutral",
-  spec,
+  spec: rawSpec,
 }) {
+  const spec = normalizeActorSpec(rawSpec);
   const uid = `hc${++__actorUidCounter}`;
   const pose = evaluateFlatVectorPose(view, action, t, speechLevel);
   const isSide = view === "side";

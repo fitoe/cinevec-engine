@@ -71,6 +71,13 @@ const BROLL_SIZES = new Set(["EWS", "BROLL"]);
 const BROLL_TYPES = new Set(["broll", "montage", "establishing_broll"]);
 const CLOSEUP_SIZES = new Set(["ECU", "CU", "MCU", "OTS"]);
 const STATIC_CAMS = new Set(["static", "none", "fixed", ""]);
+const VALID_HEAD_KINDS = new Set([
+  "snow_white", "queen", "mother", "prince", "huntsman",
+  "classic_bob", "long_flowing", "ponytail", "bun", "royal_hood", "short_hero", "bearded_ranger",
+]);
+const VALID_OUTFITS = new Set([
+  "bell_gown", "robe", "tunic", "jumpsuit", "suit", "casual", "hanfu", "spacesuit",
+]);
 
 export function gateSceneScript(scene: SceneScriptSpec): GateResult {
   const violations: string[] = [];
@@ -124,6 +131,23 @@ export function gateDirectorPlan(plan: DirectorPlanSpec): GateResult {
   let missingActorShots = 0;
   const hasCastMap = Boolean(plan.cast && Object.keys(plan.cast).length > 0);
   const NARRATIVE_TYPES = new Set(["master", "dialogue", "action", "entrance", "reaction"]);
+
+  // Cast schema enum gate: prevents LLM from inventing unrecognized headKind/outfit/color keys!
+  if (hasCastMap && plan.cast) {
+    for (const [cid, raw] of Object.entries(plan.cast)) {
+      const sp = raw as Record<string, any>;
+      if (!sp || typeof sp !== "object") continue;
+      if (sp.headKind && !VALID_HEAD_KINDS.has(sp.headKind)) {
+        violations.push(`Cast '${cid}' uses unknown headKind '${sp.headKind}'. Allowed: ${[...VALID_HEAD_KINDS].join(", ")}.`);
+      }
+      if (sp.outfit && !VALID_OUTFITS.has(sp.outfit)) {
+        violations.push(`Cast '${cid}' uses unknown outfit '${sp.outfit}'. Allowed: ${[...VALID_OUTFITS].join(", ")}.`);
+      }
+      const cols = sp.colors || {};
+      if (!cols.top && !cols.primary) violations.push(`Cast '${cid}' missing colors.top.`);
+      if (!cols.bottom && !cols.secondary) violations.push(`Cast '${cid}' missing colors.bottom.`);
+    }
+  }
 
   for (let i = 0; i < shots.length; i++) {
     const s = shots[i];
