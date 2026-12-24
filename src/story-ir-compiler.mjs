@@ -119,12 +119,13 @@ function buildBlockingActors(beatActors, castIds, size, speakerId) {
   const count = Math.min(filtered.length, isClose ? 2 : 3);
   const picked = filtered.slice(0, count);
 
-  const groundY = size === "WS" ? 560 : size === "MS" ? 575 : size === "MCU" ? 640 : 695;
-  const scale = size === "WS" ? 0.92 : size === "MS" ? 1.05 : size === "MCU" ? 1.32 : 1.55;
+  // Keep characters at natural human world scale (camera lens handles MCU/CU zoom + 2.5D parallax!)
+  const groundY = size === "WS" ? 560 : 575;
+  const scale = size === "WS" ? 0.92 : 1.05;
 
   const xSlots =
     count === 1 ? [640] :
-    count === 2 ? [420, 860] :
+    count === 2 ? [440, 840] :
     [320, 640, 960];
 
   return picked.map((a, idx) => {
@@ -220,11 +221,14 @@ export function compileStoryIrToDirectorPlan(ir, opts = {}) {
   let prevCam = "";
   let prevWasBroll = false;
 
-  const pushShot = ({ sceneId, stageId, size, type, cam, dur, subtitle, atmosphere, actors, propSvg, speaker, audioSrc, audioDur }) => {
+  const pushShot = ({ sceneId, stageId, size, type, cam, dur, subtitle, atmosphere, actors, propSvg, speaker, audioSrc, audioDur, dissolveIn, focusX, focusY }) => {
     const start = round2(cursor);
     const end = round2(cursor + dur);
     cursor = end;
     const id = `sh${String(shotSeq++).padStart(2, "0")}`;
+    const focusActor = (actors || []).find((a) => a.cast_id === speaker) || (actors || [])[0];
+    const resolvedFocusX = Number.isFinite(focusX) ? focusX : (focusActor ? focusActor.x : 640);
+    const resolvedFocusY = Number.isFinite(focusY) ? focusY : (size === "CU" ? 315 : size === "MCU" ? 355 : 360);
     const shot = {
       id,
       scene: sceneId,
@@ -235,6 +239,9 @@ export function compileStoryIrToDirectorPlan(ir, opts = {}) {
       cam,
       start,
       end,
+      dissolve_in: dissolveIn !== undefined ? dissolveIn : 0,
+      focus_x: resolvedFocusX,
+      focus_y: resolvedFocusY,
       atmosphere: sanitizeAtmosphere(atmosphere),
       subtitle: subtitle || "",
       actors: actors || [],
@@ -243,6 +250,7 @@ export function compileStoryIrToDirectorPlan(ir, opts = {}) {
     rawShots.push(shot);
     if (audioSrc) {
       voices.push({
+        id: `v_${id}`,
         shot_id: id,
         src: audioSrc,
         start: round2(start + 0.15),
@@ -256,7 +264,7 @@ export function compileStoryIrToDirectorPlan(ir, opts = {}) {
     prevWasBroll = size === "EWS" || size === "BROLL" || type === "broll" || type === "establishing";
   };
 
-  // Pass 1: Compile each scene with an establishing/B-Roll opener (unless previous shot was B-Roll) + narrative beats
+  // Pass 1: Compile each scene with an establishing/B-Roll opener (never consecutive!) + narrative beats
   for (let sIdx = 0; sIdx < scenes.length; sIdx++) {
     const sc = scenes[sIdx];
     const sceneId = sc.id || `sc${String(sIdx + 1).padStart(2, "0")}`;
@@ -265,11 +273,16 @@ export function compileStoryIrToDirectorPlan(ir, opts = {}) {
     const atmosphere = sc.atmosphere || stageSpec.atmosphere || "none";
     const beats = Array.isArray(sc.beats) ? sc.beats : [];
 
-    // Automatic Scene Establishing B-Roll (never consecutive!)
+    // Automatic Scene Establishing B-Roll (uses real establishing_audio_duration so voice NEVER overlaps!)
     if (!prevWasBroll) {
       const estSize = sIdx === 0 ? "EWS" : "BROLL";
       const estCam = pickCamera(BROLL_CAMS, prevSize, prevCam, estSize, shotSeq);
-      const estDur = sc.establishing_duration ? round2(Math.max(2.6, Math.min(6.0, Number(sc.establishing_duration)))) : 3.8;
+      const estAudioDur = sc.establishing_audio_duration ? Number(sc.establishing_audio_duration) : 0;
+      const estDur = sc.establishing_duration
+        ? round2(Math.max(2.6, Math.min(8.5, Number(sc.establishing_duration))))
+        : estAudioDur > 0
+          ? round2(Math.max(3.2, Math.min(8.5, estAudioDur + 0.85)))
+          : 4.0;
       pushShot({
         sceneId,
         stageId,
@@ -281,11 +294,12 @@ export function compileStoryIrToDirectorPlan(ir, opts = {}) {
         atmosphere,
         actors: [],
         audioSrc: sc.establishing_audio_src,
-        audioDur: sc.establishing_audio_duration,
+        audioDur: estAudioDur,
+        dissolveIn: sIdx === 0 ? 0 : 0.55,
       });
     }
 
-    // Narrative beats
+    // Narrative beats (with L-Cut montage splitting on long 2-actor dialogue beats!)
     for (let bIdx = 0; bIdx < beats.length; bIdx++) {
       const b = beats[bIdx];
       const kind = String(b.kind || b.type || "dialogue").toLowerCase();
@@ -322,36 +336,82 @@ export function compileStoryIrToDirectorPlan(ir, opts = {}) {
         camPool = WIDE_CAMS;
         actors = buildBlockingActors(b.actors, castIds, size, speaker);
       } else {
-        // Dialogue rhythm alternates MS <-> MCU/CU so close-up ratio stays healthy (>=35%)
         size = bIdx % 2 === 0 ? "MS" : "MCU";
         type = "dialogue";
         camPool = size === "MCU" ? CLOSE_CAMS : WIDE_CAMS;
         actors = buildBlockingActors(b.actors, castIds, size, speaker);
       }
 
-      const cam = pickCamera(camPool, prevSize, prevCam, size, shotSeq + bIdx);
       const audioDur = b.audio_duration ? Number(b.audio_duration) : 0;
       const baseDur = b.duration
         ? Number(b.duration)
         : audioDur > 0
-          ? round2(Math.max(2.4, Math.min(7.8, audioDur + 1.0)))
+          ? round2(Math.max(2.4, Math.min(7.8, audioDur + 0.95)))
           : estimateSpeechDuration(b.line || b.subtitle || "");
+      const clampedDur = round2(Math.max(2.2, Math.min(8.5, baseDur)));
+      const dissolveIn = type === "broll" ? 0.55 : 0;
 
-      pushShot({
-        sceneId,
-        stageId,
-        size,
-        type,
-        cam,
-        dur: round2(Math.max(2.2, Math.min(8.5, baseDur))),
-        subtitle: b.line || b.subtitle || "",
-        atmosphere: b.atmosphere || atmosphere,
-        actors,
-        propSvg,
-        speaker,
-        audioSrc: b.audio_src,
-        audioDur,
-      });
+      // TRUE L-CUT MONTAGE: split long 2-actor dialogue beats (>= 5.2s) into Speaker shot + Listener CU reaction cutaway!
+      const listener = type === "dialogue" && actors.length === 2 ? actors.find((a) => a.cast_id !== speaker) : null;
+      if (listener && clampedDur >= 5.2) {
+        const durA = round2(clampedDur * 0.58);
+        const durB = round2(clampedDur - durA);
+        const camA = pickCamera(camPool, prevSize, prevCam, size, shotSeq + bIdx);
+        pushShot({
+          sceneId,
+          stageId,
+          size,
+          type,
+          cam: camA,
+          dur: durA,
+          subtitle: b.line || b.subtitle || "",
+          atmosphere: b.atmosphere || atmosphere,
+          actors,
+          propSvg,
+          speaker,
+          audioSrc: b.audio_src,
+          audioDur,
+          dissolveIn: 0,
+        });
+        const camB = pickCamera(CLOSE_CAMS, prevSize, prevCam, "CU", shotSeq + bIdx + 3);
+        const reactActors = actors.map((a) => ({
+          ...a,
+          action: a.cast_id === listener.cast_id ? "idle" : a.action,
+        }));
+        pushShot({
+          sceneId,
+          stageId,
+          size: "CU",
+          type: "reaction",
+          cam: camB,
+          dur: durB,
+          subtitle: b.line || b.subtitle || "",
+          atmosphere: b.atmosphere || atmosphere,
+          actors: reactActors,
+          speaker: listener.cast_id,
+          focusX: listener.x,
+          focusY: 315,
+          dissolveIn: 0,
+        });
+      } else {
+        const cam = pickCamera(camPool, prevSize, prevCam, size, shotSeq + bIdx);
+        pushShot({
+          sceneId,
+          stageId,
+          size,
+          type,
+          cam,
+          dur: clampedDur,
+          subtitle: b.line || b.subtitle || "",
+          atmosphere: b.atmosphere || atmosphere,
+          actors,
+          propSvg,
+          speaker,
+          audioSrc: b.audio_src,
+          audioDur,
+          dissolveIn,
+        });
+      }
     }
   }
 

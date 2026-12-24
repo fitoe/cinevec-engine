@@ -335,18 +335,39 @@ export function buildAssetReviewHtml(prodDir, outHtmlPath) {
   return targetHtml;
 }
 
-/** Generate a standard `@cinevec/engine` `<DirectorShell>` TSX entry so previews use the engine's built-in `@remotion/player` & control bar (zero rebuilt control bar!) */
+/** Generate a standard `@cinevec/engine` `<DirectorShell>` TSX entry with 2.5D parallax camera, true lens framing, atmosphere particles & auto-staged `/media/` audio! */
 export function generateDirectorEntry(prodDir, outEntryPath) {
   const abs = path.resolve(prodDir);
   const planPath = path.join(abs, "04-director-plan.json");
   if (!fs.existsSync(planPath)) throw new Error(`Missing 04-director-plan.json in ${abs}`);
   const plan = JSON.parse(fs.readFileSync(planPath, "utf8"));
   const fps = Number(plan.fps || 24);
-  const totalFrames = Math.max(24, Math.round(Number(plan.total_duration_sec || 30) * fps));
+  const totalFrames = Math.max(24, Math.round(Number(plan.total_duration_sec || plan.shots?.at(-1)?.end || 30) * fps));
   const shots = plan.shots || [];
+
+  // Stage all referenced audio into previews/media/ so cinevec-preview serves 100% HTTP 200 (zero 404s!)
+  const mediaDir = path.join(abs, "previews", "media");
+  fs.mkdirSync(mediaDir, { recursive: true });
+  const stageAudioUrl = (rawSrc) => {
+    if (!rawSrc || /^https?:\/\//i.test(rawSrc) || rawSrc.startsWith("/media/")) return rawSrc;
+    const resolved = path.resolve(path.join(abs, "previews"), rawSrc);
+    if (!fs.existsSync(resolved)) return rawSrc;
+    const fname = path.basename(resolved);
+    fs.copyFileSync(resolved, path.join(mediaDir, fname));
+    return `/media/${fname}`;
+  };
+  const stagedPlan = structuredClone(plan);
+  if (stagedPlan.audio_tracks?.bgm?.src) {
+    stagedPlan.audio_tracks.bgm.src = stageAudioUrl(stagedPlan.audio_tracks.bgm.src);
+  }
+  for (const v of stagedPlan.audio_tracks?.voices || []) {
+    if (v.src) v.src = stageAudioUrl(v.src);
+  }
+
   const stageSvgs = {};
   for (const s of shots) {
     const candidates = [
+      s.svg ? path.resolve(abs, s.svg) : "",
       path.join(abs, "shots", `${s.id}.svg`),
       s.stage_id ? path.join(abs, "stages", `${s.stage_id}.svg`) : "",
       s.scene ? path.join(abs, "stages", `${s.scene}.svg`) : "",
@@ -363,8 +384,29 @@ import { AbsoluteFill, Audio, Sequence, useCurrentFrame, useVideoConfig } from "
 import { mountDirectorShell } from "@cinevec/engine/director-shell";
 import { evaluateSnappyCamera, renderHighCraftActorSvg, clamp01, lerp, easeOutCubic } from "@cinevec/engine/flat-vector-runtime";
 
-const PLAN = ${JSON.stringify(plan)};
+const PLAN = ${JSON.stringify(stagedPlan)};
 const STAGE_SVGS: Record<string, string> = ${JSON.stringify(stageSvgs)};
+
+function renderAtmosphereSvg(kind: string, t: number): string {
+  if (!kind || kind === "none") return "";
+  let out = "";
+  if (kind === "snow") {
+    for (let i = 0; i < 28; i++) {
+      const x = ((i * 173 + t * (22 + (i % 5) * 6)) % 1320) - 20;
+      const y = ((i * 97 + t * (48 + (i % 4) * 14)) % 760) - 20;
+      const r = 1.8 + (i % 3) * 1.1;
+      out += \`<circle cx="\${x.toFixed(1)}" cy="\${y.toFixed(1)}" r="\${r.toFixed(1)}" fill="#ffffff" opacity="\${(0.35 + (i % 4) * 0.14).toFixed(2)}"/>\`;
+    }
+  } else if (kind === "fireflies") {
+    for (let i = 0; i < 18; i++) {
+      const x = ((i * 197 + Math.sin(t * 0.7 + i) * 42 + 1280) % 1280);
+      const y = 180 + ((i * 83 + Math.cos(t * 0.6 + i * 1.3) * 34 + 480) % 480);
+      const pulse = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(t * 2.6 + i * 1.7));
+      out += \`<circle cx="\${x.toFixed(1)}" cy="\${y.toFixed(1)}" r="\${(2.4 + (i % 3) * 1.2).toFixed(1)}" fill="#ffe89e" opacity="\${pulse.toFixed(2)}"/>\`;
+    }
+  }
+  return out;
+}
 
 const StudioFilm: React.FC = () => {
   const frame = useCurrentFrame();
@@ -379,12 +421,16 @@ const StudioFilm: React.FC = () => {
   const cur = shots[idx] || shots[shots.length - 1];
   const prev = idx > 0 ? shots[idx - 1] : null;
   const lt = cur ? t - cur.start : 0;
-  const d = cur?.dissolve_in || 0.28;
-  const inDissolve = Boolean(prev && lt < d);
+  const d = cur?.dissolve_in ?? 0;
+  const inDissolve = Boolean(prev && d > 0 && lt < d);
 
   const renderLayer = (shot: any, localT: number, opacity: number) => {
     const dur = Math.max(0.1, shot.end - shot.start);
-    const cam = evaluateSnappyCamera(shot.cam || "", localT, dur).svgTransform;
+    const cam = evaluateSnappyCamera(shot.cam || "", localT, dur, {
+      size: shot.size,
+      focusX: shot.focus_x,
+      focusY: shot.focus_y,
+    });
     const p = clamp01(localT / dur);
     const actorsMarkup = (shot.actors || []).map((a: any) => {
       const spec = a.spec || cast[a.cast_id];
@@ -394,9 +440,12 @@ const StudioFilm: React.FC = () => {
       const sp = activeV && activeV.speaker_cast_id === a.cast_id ? 0.65 : (a.speechLevel ?? 0);
       return renderHighCraftActorSvg({ x: ax, y: ay, scale: a.scale || 1, view: a.view || "three_quarter", facing: a.facing ?? 1, action: a.action || a.pose || "idle", t, speechLevel: sp, expr: a.expr || "neutral", spec });
     }).join("");
+    const fxMarkup = renderAtmosphereSvg(shot.atmosphere || "none", t);
     return (
       <g key={shot.id} opacity={opacity}>
-        <g transform={cam} dangerouslySetInnerHTML={{ __html: (STAGE_SVGS[shot.id] || "") + actorsMarkup }} />
+        <g transform={cam.bgTransform} dangerouslySetInnerHTML={{ __html: STAGE_SVGS[shot.id] || "" }} />
+        <g transform={cam.fgTransform} dangerouslySetInnerHTML={{ __html: actorsMarkup }} />
+        {fxMarkup && <g dangerouslySetInnerHTML={{ __html: fxMarkup }} />}
       </g>
     );
   };
@@ -404,9 +453,9 @@ const StudioFilm: React.FC = () => {
   const subText = activeV?.line || cur?.subtitle || "";
   return (
     <AbsoluteFill style={{ backgroundColor: "#060a14" }}>
-      {PLAN.audio_tracks?.bgm?.src && <Audio src={PLAN.audio_tracks.bgm.src} volume={activeV ? (PLAN.audio_tracks.bgm.duck_to ?? 0.16) : (PLAN.audio_tracks.bgm.volume ?? 0.3)} />}
-      {voices.map((v: any) => v.src ? (
-        <Sequence key={v.id} from={Math.round(v.start * fps)} durationInFrames={Math.max(1, Math.round((v.duration || 3) * fps))}>
+      {PLAN.audio_tracks?.bgm?.src && <Audio src={PLAN.audio_tracks.bgm.src} volume={activeV ? (PLAN.audio_tracks.bgm.duck_to ?? 0.12) : (PLAN.audio_tracks.bgm.volume ?? 0.24)} />}
+      {voices.map((v: any, vi: number) => v.src ? (
+        <Sequence key={v.id || v.shot_id || vi} from={Math.round(v.start * fps)} durationInFrames={Math.max(1, Math.round((v.duration || 3) * fps))}>
           <Audio src={v.src} volume={v.volume ?? 1} />
         </Sequence>
       ) : null)}
@@ -432,7 +481,7 @@ const StudioFilm: React.FC = () => {
 };
 
 mountDirectorShell({
-  projectTitle: PLAN.project || "CineVec Studio Film",
+  projectTitle: PLAN.title || PLAN.project || "CineVec Studio Film",
   episodes: [{ id: PLAN.project || "ep01", label: "第一幕", subtitle: "CineVec DirectorShell", frames: ${totalFrames}, fps: ${fps}, width: 1280, height: 720, component: StudioFilm }],
 });
 `;

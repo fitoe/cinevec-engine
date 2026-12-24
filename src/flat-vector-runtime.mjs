@@ -34,62 +34,91 @@ export function easeOutQuart(p) {
 }
 
 /**
- * Mature cinema camera curve evaluator for 1280x720.
+ * Mature 2.5D parallax & true lens-framing cinema camera evaluator for 1280x720.
+ * Supports optional `framing = { size, focusX, focusY }` so CU/MCU genuinely zoom the
+ * camera lens onto the character's face/shoulders with 2.5D background parallax!
  */
-export function evaluateSnappyCamera(cam, localT, duration) {
+export function evaluateSnappyCamera(cam, localT, duration, framing = null) {
   const pRaw = clamp01(localT / Math.max(0.1, duration));
   const isClimax = /whip|punch/i.test(cam);
-  const moveFrac = isClimax ? 0.58 : 0.88;
+  const moveFrac = isClimax ? 0.55 : 0.90;
   const e = isClimax ? easeOutCubic(clamp01(pRaw / moveFrac)) : easeInOutSine(clamp01(pRaw / moveFrac));
-  let s = 1.03;
+  let s = 1.04;
   let tx = 0;
   let ty = 0;
   let rot = 0;
 
   if (/crane_down/i.test(cam)) {
-    s = lerp(1.11, 1.0, e);
-    ty = lerp(-26, 4, e);
+    s = lerp(1.16, 1.04, e);
+    ty = lerp(-42, 8, e);
   } else if (/crane_up/i.test(cam)) {
-    s = lerp(1.09, 1.0, e);
-    ty = lerp(22, -4, e);
+    s = lerp(1.14, 1.04, e);
+    ty = lerp(36, -10, e);
   } else if (/whip_pan|whip_push/i.test(cam)) {
-    s = lerp(1.02, 1.13, e);
-    tx = lerp(-28, 10, e);
+    s = lerp(1.03, 1.20, e);
+    tx = lerp(-44, 14, e);
+    rot = Math.sin(pRaw * Math.PI) * 0.45;
   } else if (/punch|pulse_zoom/i.test(cam)) {
-    s = lerp(1.02, 1.14, e);
+    s = lerp(1.03, 1.21, e);
   } else if (/snap_push|dolly_in|push/i.test(cam)) {
-    s = lerp(1.0, 1.09, e);
-    ty = lerp(4, -5, e);
+    s = lerp(1.02, 1.16, e);
+    ty = lerp(8, -10, e);
   } else if (/pull_back/i.test(cam)) {
-    s = lerp(1.11, 1.0, e);
+    s = lerp(1.16, 1.02, e);
   } else if (/pan_right|track|drift_right/i.test(cam)) {
-    s = 1.06;
-    tx = lerp(-26, 26, e);
+    s = lerp(1.07, 1.11, e);
+    tx = lerp(-48, 48, e);
   } else if (/pan_left|drift_left/i.test(cam)) {
-    s = 1.06;
-    tx = lerp(26, -26, e);
+    s = lerp(1.07, 1.11, e);
+    tx = lerp(48, -48, e);
   } else if (/tilt_down/i.test(cam)) {
-    s = 1.08;
-    ty = lerp(-22, 22, e);
+    s = 1.12;
+    ty = lerp(-36, 36, e);
   } else if (/tilt_up/i.test(cam)) {
-    s = 1.08;
-    ty = lerp(22, -22, e);
+    s = 1.12;
+    ty = lerp(36, -36, e);
   } else if (/handheld/i.test(cam)) {
-    s = lerp(1.04, 1.11, e);
-    tx = Math.sin(localT * 24) * 2.8 + Math.cos(localT * 17) * 1.4;
-    ty = Math.cos(localT * 21) * 2.2;
-    rot = Math.sin(localT * 15) * 0.35;
+    s = lerp(1.05, 1.14, e);
+    tx = Math.sin(localT * 3.8) * 11 + Math.cos(localT * 2.1) * 5;
+    ty = Math.cos(localT * 3.1) * 7;
+    rot = Math.sin(localT * 2.4) * 0.55;
   } else if (/macro|soft_zoom/i.test(cam)) {
-    s = lerp(1.02, 1.10, e);
-    tx = lerp(-10, 8, e);
+    s = lerp(1.03, 1.15, e);
+    tx = lerp(-14, 14, e);
   }
 
+  const size = framing?.size || "";
+  const baseScale =
+    size === "CU" ? 1.56 :
+    size === "OTS" ? 1.38 :
+    size === "MCU" ? 1.28 :
+    1.0;
+
+  const fx = Number.isFinite(framing?.focusX) ? framing.focusX : 640;
+  const fy = Number.isFinite(framing?.focusY) ? framing.focusY : (size === "CU" ? 315 : size === "MCU" ? 355 : 360);
+
+  const buildTransform = (scaleVal, dx, dy, rotVal) => {
+    const sc = Math.max(1.0, scaleVal);
+    const halfW = 640 / sc;
+    const halfH = 360 / sc;
+    const cx = Math.max(halfW, Math.min(1280 - halfW, fx + dx));
+    const cy = Math.max(halfH, Math.min(720 - halfH, fy + dy));
+    return `translate(640,360) rotate(${rotVal.toFixed(2)}) scale(${sc.toFixed(3)}) translate(${(-cx).toFixed(1)},${(-cy).toFixed(1)})`;
+  };
+
+  const fgScale = baseScale * s;
+  const bgScale = Math.max(1.0, 1 + (fgScale - 1) * 0.80);
+  const fgTransform = buildTransform(fgScale, tx, ty, rot);
+  const bgTransform = buildTransform(bgScale, tx * 0.62, ty * 0.62, rot * 0.7);
+
   return {
-    scale: s,
+    scale: fgScale,
     tx,
     ty,
     rot,
-    svgTransform: `translate(640,360) rotate(${rot.toFixed(2)}) scale(${s.toFixed(3)}) translate(${(-640 - tx).toFixed(1)},${(-360 - ty).toFixed(1)})`,
+    svgTransform: fgTransform,
+    fgTransform,
+    bgTransform,
   };
 }
 

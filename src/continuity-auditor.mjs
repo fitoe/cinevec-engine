@@ -157,6 +157,7 @@ export function buildContactSheetHtml(prodDir, outHtmlPath, inlineRuntimeCode) {
   const stageMarkupByShot = {};
   for (const s of shots) {
     const candidates = [
+      s.svg ? path.resolve(abs, s.svg) : "",
       path.join(abs, "shots", `${s.id}.svg`),
       s.stage_id ? path.join(abs, "stages", `${s.stage_id}.svg`) : "",
       s.scene ? path.join(abs, "stages", `${s.scene}.svg`) : "",
