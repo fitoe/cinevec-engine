@@ -13,6 +13,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { STAGE_PRESETS, renderStagePresetSvg } from "./flat-stage-library.mjs";
+import {
+  renderPortraitBokehBackdropSvg,
+  renderOtsForegroundSilhouetteSvg,
+  renderForegroundDepthFrameSvg,
+  resolveMoodKey,
+} from "./shot-grammar-engine.mjs";
 
 const VALID_STAGE_PRESETS = new Set(STAGE_PRESETS || []);
 
@@ -155,22 +161,36 @@ export function buildContactSheetHtml(prodDir, outHtmlPath, inlineRuntimeCode) {
   const audit = auditProductionContinuity(abs);
 
   const stageMarkupByShot = {};
+  const foreMarkupByShot = {};
   for (const s of shots) {
-    const isInsert = s.size === "ECU" || s.type === "insert";
-    const candidates = [
-      s.svg ? path.resolve(abs, s.svg) : "",
-      isInsert ? path.join(abs, "shots", `${s.id}.svg`) : "",
-      s.stage_id ? path.join(abs, "stages", `${s.stage_id}.svg`) : "",
-      s.scene ? path.join(abs, "stages", `${s.scene}.svg`) : "",
-    ];
-    const fp = candidates.find((p) => p && fs.existsSync(p));
-    const presetName = s.stage_preset || (s.stage_id && stagesMeta[s.stage_id]?.preset) || "";
-    const raw = fp
-      ? fs.readFileSync(fp, "utf8")
-      : VALID_STAGE_PRESETS.has(presetName)
-        ? renderStagePresetSvg(presetName, { ...(s.stage_params || {}), uid: s.id })
-        : `<rect width="1280" height="720" fill="#101a30"/>`;
-    stageMarkupByShot[s.id] = scopeIds(raw, `cs_${s.id}`);
+    const isInsert = s.size === "ECU" || s.type === "insert" || s.grammar === "INSERT_ECU";
+    const mood = s.mood || resolveMoodKey(s.stage_preset || "", s.stage_id || "", s.atmosphere || "");
+    if (s.grammar === "PORTRAIT_CU" || (s.size === "CU" && !isInsert)) {
+      stageMarkupByShot[s.id] = renderPortraitBokehBackdropSvg(mood, `cs_${s.id}`);
+      foreMarkupByShot[s.id] = "";
+    } else {
+      const candidates = [
+        s.svg ? path.resolve(abs, s.svg) : "",
+        isInsert ? path.join(abs, "shots", `${s.id}.svg`) : "",
+        s.stage_id ? path.join(abs, "stages", `${s.stage_id}.svg`) : "",
+        s.scene ? path.join(abs, "stages", `${s.scene}.svg`) : "",
+      ];
+      const fp = candidates.find((p) => p && fs.existsSync(p));
+      const presetName = s.stage_preset || (s.stage_id && stagesMeta[s.stage_id]?.preset) || "";
+      const raw = fp
+        ? fs.readFileSync(fp, "utf8")
+        : VALID_STAGE_PRESETS.has(presetName)
+          ? renderStagePresetSvg(presetName, { ...(s.stage_params || {}), uid: s.id })
+          : `<rect width="1280" height="720" fill="#101a30"/>`;
+      const scoped = scopeIds(raw, `cs_${s.id}`);
+      if (s.grammar === "OTS_REVERSE" || s.size === "OTS") {
+        stageMarkupByShot[s.id] = `<g opacity="0.82">${scoped}</g><rect width="1280" height="720" fill="#070c18" opacity="0.22"/>`;
+        foreMarkupByShot[s.id] = renderOtsForegroundSilhouetteSvg((s.ots_actor && cast[s.ots_actor]) || {}, s.ots_side || "left", `cs_${s.id}`);
+      } else {
+        stageMarkupByShot[s.id] = scoped;
+        foreMarkupByShot[s.id] = isInsert ? "" : renderForegroundDepthFrameSvg(mood, `cs_${s.id}`);
+      }
+    }
   }
 
   const html = `<!doctype html>
@@ -209,11 +229,12 @@ export function buildContactSheetHtml(prodDir, outHtmlPath, inlineRuntimeCode) {
     const SHOTS = ${JSON.stringify(shots)};
     const CAST = ${JSON.stringify(cast)};
     const STAGES = ${JSON.stringify(stageMarkupByShot)};
+    const FORES = ${JSON.stringify(foreMarkupByShot)};
     const sheet = document.getElementById("sheet");
     for (const s of SHOTS) {
       const dur = Math.max(0.1, Number(s.end) - Number(s.start));
       const midT = dur * 0.45;
-      const cam = evaluateSnappyCamera(s.cam || "", midT, dur).svgTransform;
+      const cam = evaluateSnappyCamera(s.cam || "", midT, dur, { size: s.size, focusX: s.focus_x, focusY: s.focus_y });
       const actorsMarkup = (s.actors || []).map((a) => {
         const spec = a.spec || CAST[a.cast_id];
         if (!spec) return "";
@@ -227,8 +248,8 @@ export function buildContactSheetHtml(prodDir, outHtmlPath, inlineRuntimeCode) {
       const cell = document.createElement("div");
       cell.className = "cell";
       cell.innerHTML =
-        '<div class="cell-hd"><span><b>' + s.id + '</b> · ' + s.size + ' · ' + (s.cam || "static") + '</span><span class="dim">' + Number(s.start).toFixed(1) + '–' + Number(s.end).toFixed(1) + 's (' + dur.toFixed(1) + 's)</span></div>' +
-        '<svg viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg"><g transform="' + cam + '">' + (STAGES[s.id] || "") + actorsMarkup + '</g></svg>' +
+        '<div class="cell-hd"><span><b>' + s.id + '</b> · ' + (s.grammar || s.size) + ' · ' + (s.cam || "static") + '</span><span class="dim">' + Number(s.start).toFixed(1) + '–' + Number(s.end).toFixed(1) + 's (' + dur.toFixed(1) + 's)</span></div>' +
+        '<svg viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg"><g transform="' + cam.bgTransform + '">' + (STAGES[s.id] || "") + '</g><g transform="' + cam.fgTransform + '">' + actorsMarkup + '</g><g transform="' + cam.foreTransform + '">' + (FORES[s.id] || "") + '</g></svg>' +
         '<div class="cell-ft">' + (s.subtitle ? s.subtitle : '<span class="dim">[' + s.type + ' · ' + (s.atmosphere || "none") + ']</span>') + '</div>';
       sheet.appendChild(cell);
     }

@@ -16,6 +16,7 @@
  *   - Guaranteed compliance with `gateDirectorPlan`
  */
 import { normalizeActorSpec, normalizeAction } from "./flat-vector-runtime.mjs";
+import { resolveMoodKey } from "./shot-grammar-engine.mjs";
 
 const VALID_ATMOSPHERES = new Set(["none", "snow", "fireflies", "embers", "petals"]);
 const ATMOSPHERE_ALIASES = {
@@ -230,23 +231,33 @@ export function compileStoryIrToDirectorPlan(ir, opts = {}) {
   let prevCam = "";
   let prevWasBroll = false;
 
-  const pushShot = ({ sceneId, stageId, size, type, cam, dur, subtitle, atmosphere, actors, propSvg, speaker, audioSrc, audioDur, dissolveIn, focusX, focusY }) => {
+  const pushShot = ({ sceneId, stageId, size, type, cam, dur, subtitle, atmosphere, actors, propSvg, speaker, audioSrc, audioDur, dissolveIn, focusX, focusY, grammar, otsActor, otsSide }) => {
     const start = round2(cursor);
     const end = round2(cursor + dur);
     cursor = end;
     const id = `sh${String(shotSeq++).padStart(2, "0")}`;
     const focusActor = (actors || []).find((a) => a.cast_id === speaker) || (actors || [])[0];
-    // For 2-actor MCU, center framing between both actors so neither is edge-clipped; for 1-actor CU/MCU, lock onto the subject!
+    // For 2-actor MCU, center framing between both actors so neither is edge-clipped; for 1-actor CU/MCU/OTS, lock onto the subject!
     const twoActorMidX = (actors || []).length === 2 && size === "MCU"
       ? Math.round((actors[0].x + actors[1].x) / 2)
       : null;
     const resolvedFocusX = Number.isFinite(focusX) ? focusX : (twoActorMidX ?? (focusActor ? focusActor.x : 640));
-    const resolvedFocusY = Number.isFinite(focusY) ? focusY : (size === "CU" ? 315 : size === "MCU" ? 355 : 360);
+    const resolvedFocusY = Number.isFinite(focusY) ? focusY : (size === "CU" ? 315 : size === "OTS" ? 345 : size === "MCU" ? 355 : 360);
+    const resolvedGrammar = grammar || (
+      size === "ECU" || type === "insert" ? "INSERT_ECU" :
+      size === "OTS" ? "OTS_REVERSE" :
+      size === "CU" ? "PORTRAIT_CU" :
+      size === "EWS" || size === "WS" || size === "BROLL" || type === "broll" || type === "establishing" ? "ESTABLISHING_WIDE" :
+      "TWO_SHOT_STAGING"
+    );
+    const mood = resolveMoodKey(stageMap[stageId]?.preset || "", stageId, atmosphere);
     const shot = {
       id,
       scene: sceneId,
       stage_id: stageId,
       ...(stageMap[stageId]?.preset ? { stage_preset: stageMap[stageId].preset } : {}),
+      grammar: resolvedGrammar,
+      mood,
       size,
       type,
       cam,
@@ -255,6 +266,7 @@ export function compileStoryIrToDirectorPlan(ir, opts = {}) {
       dissolve_in: dissolveIn !== undefined ? dissolveIn : 0,
       focus_x: resolvedFocusX,
       focus_y: resolvedFocusY,
+      ...(otsActor ? { ots_actor: otsActor, ots_side: otsSide || "left" } : {}),
       atmosphere: sanitizeAtmosphere(atmosphere),
       subtitle: subtitle || "",
       actors: actors || [],
@@ -364,48 +376,81 @@ export function compileStoryIrToDirectorPlan(ir, opts = {}) {
       const clampedDur = round2(Math.max(2.2, Math.min(8.5, baseDur)));
       const dissolveIn = type === "broll" ? 0.55 : 0;
 
-      // TRUE L-CUT MONTAGE: split long beats (>= 4.6s) into dynamic 2-shot micro-montage (Speaker/Master -> Punch-in/Listener CU)
+      // TRUE 2D SHOT/REVERSE-SHOT OTS & L-CUT MONTAGE:
+      // Split long 2-actor dialogue beats (>= 4.4s) into:
+      //   Shot A (TWO_SHOT_STAGING / OTS_REVERSE on Speaker) -> Hard Cut -> Shot B (OTS_REVERSE over Speaker's shoulder onto Listener!)
       const listener = type === "dialogue" && actors.length === 2 ? actors.find((a) => a.cast_id !== speaker) : null;
-      if (listener && clampedDur >= 4.4) {
+      const speakerActor = type === "dialogue" && actors.length === 2 ? actors.find((a) => a.cast_id === speaker) : null;
+      if (listener && speakerActor && clampedDur >= 4.4) {
         const durA = round2(clampedDur * 0.56);
         const durB = round2(clampedDur - durA);
-        const camA = pickCamera(camPool, prevSize, prevCam, size, shotSeq + bIdx);
+        const useOtsOnA = size === "MCU";
+        if (useOtsOnA) {
+          // OTS over listener's shoulder onto speaker
+          const otsSideA = listener.x < speakerActor.x ? "left" : "right";
+          const heroX = otsSideA === "left" ? 790 : 490;
+          const camA = pickCamera(CLOSE_CAMS, prevSize, prevCam, "OTS", shotSeq + bIdx);
+          pushShot({
+            sceneId,
+            stageId,
+            grammar: "OTS_REVERSE",
+            otsActor: listener.cast_id,
+            otsSide: otsSideA,
+            size: "OTS",
+            type,
+            cam: camA,
+            dur: durA,
+            subtitle: b.line || b.subtitle || "",
+            atmosphere: b.atmosphere || atmosphere,
+            actors: [{ ...speakerActor, x: heroX, facing: otsSideA === "left" ? -1 : 1, view: "three_quarter" }],
+            propSvg,
+            speaker,
+            focusX: heroX,
+            focusY: 345,
+            audioSrc: b.audio_src,
+            audioDur,
+            dissolveIn: 0,
+          });
+        } else {
+          const camA = pickCamera(camPool, prevSize, prevCam, size, shotSeq + bIdx);
+          pushShot({
+            sceneId,
+            stageId,
+            grammar: "TWO_SHOT_STAGING",
+            size,
+            type,
+            cam: camA,
+            dur: durA,
+            subtitle: b.line || b.subtitle || "",
+            atmosphere: b.atmosphere || atmosphere,
+            actors,
+            propSvg,
+            speaker,
+            audioSrc: b.audio_src,
+            audioDur,
+            dissolveIn: 0,
+          });
+        }
+        // Reverse-Shot OTS over speaker's shoulder onto listener (L-Cut audio continues seamlessly!)
+        const otsSideB = speakerActor.x < listener.x ? "left" : "right";
+        const listenerHeroX = otsSideB === "left" ? 790 : 490;
+        const camB = pickCamera(CLOSE_CAMS, prevSize, prevCam, "OTS", shotSeq + bIdx + 3);
         pushShot({
           sceneId,
           stageId,
-          size,
-          type,
-          cam: camA,
-          dur: durA,
-          subtitle: b.line || b.subtitle || "",
-          atmosphere: b.atmosphere || atmosphere,
-          actors,
-          propSvg,
-          speaker,
-          audioSrc: b.audio_src,
-          audioDur,
-          dissolveIn: 0,
-        });
-        // Single-subject Listener CU cutaway (zero edge-clipping! L-Cut audio continues seamlessly!)
-        const camB = pickCamera(CLOSE_CAMS, prevSize, prevCam, "CU", shotSeq + bIdx + 3);
-        const listenerOnly = [{
-          ...listener,
-          x: listener.x < 640 ? 510 : 770,
-          action: "idle",
-        }];
-        pushShot({
-          sceneId,
-          stageId,
-          size: "CU",
+          grammar: "OTS_REVERSE",
+          otsActor: speakerActor.cast_id,
+          otsSide: otsSideB,
+          size: "OTS",
           type: "reaction",
           cam: camB,
           dur: durB,
           subtitle: b.line || b.subtitle || "",
           atmosphere: b.atmosphere || atmosphere,
-          actors: listenerOnly,
+          actors: [{ ...listener, x: listenerHeroX, facing: otsSideB === "left" ? -1 : 1, view: "three_quarter", action: "idle" }],
           speaker: listener.cast_id,
-          focusX: listenerOnly[0].x,
-          focusY: 315,
+          focusX: listenerHeroX,
+          focusY: 345,
           dissolveIn: 0,
         });
       } else if ((type === "dialogue" || type === "action") && actors.length === 1 && clampedDur >= 5.0) {

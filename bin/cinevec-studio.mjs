@@ -30,6 +30,12 @@ import {
   gateVisualCriticScore,
 } from "../src/studio-gates.ts";
 import { renderStagePresetSvg } from "../src/flat-stage-library.mjs";
+import {
+  renderPortraitBokehBackdropSvg,
+  renderOtsForegroundSilhouetteSvg,
+  renderForegroundDepthFrameSvg,
+  resolveMoodKey,
+} from "../src/shot-grammar-engine.mjs";
 import { compileStoryIrToDirectorPlan } from "../src/story-ir-compiler.mjs";
 import { resolveRoleModel, describeModelRoutingTable } from "../src/studio-model-tiers.mjs";
 import { syncStoryIrAudio } from "../src/audio-first-sync.mjs";
@@ -365,20 +371,40 @@ export function generateDirectorEntry(prodDir, outEntryPath) {
   }
 
   const stageSvgs = {};
+  const foreSvgs = {};
+  const castMap = stagedPlan.cast || {};
   for (const s of shots) {
-    const isInsert = s.size === "ECU" || s.type === "insert";
-    const candidates = [
-      s.svg ? path.resolve(abs, s.svg) : "",
-      isInsert ? path.join(abs, "shots", `${s.id}.svg`) : "",
-      s.stage_id ? path.join(abs, "stages", `${s.stage_id}.svg`) : "",
-      s.scene ? path.join(abs, "stages", `${s.scene}.svg`) : "",
-    ];
-    const fp = candidates.find((p) => p && fs.existsSync(p));
-    stageSvgs[s.id] = fp
-      ? scopeShotSvgIds(fs.readFileSync(fp, "utf8"), s.id)
-      : s.stage_preset
-      ? renderStagePresetSvg(s.stage_preset, { ...(s.stage_params || {}), uid: s.id })
-      : `<rect width="1280" height="720" fill="#101a30"/>`;
+    const isInsert = s.size === "ECU" || s.type === "insert" || s.grammar === "INSERT_ECU";
+    const mood = s.mood || resolveMoodKey(s.stage_preset || "", s.stage_id || "", s.atmosphere || "");
+
+    if (s.grammar === "PORTRAIT_CU" || (s.size === "CU" && !isInsert)) {
+      // Authentic 2D Anime Portrait Close-Up: dedicated painterly bokeh backdrop (NEVER zoomed wide room!)
+      stageSvgs[s.id] = renderPortraitBokehBackdropSvg(mood, s.id);
+      foreSvgs[s.id] = "";
+    } else {
+      const candidates = [
+        s.svg ? path.resolve(abs, s.svg) : "",
+        isInsert ? path.join(abs, "shots", `${s.id}.svg`) : "",
+        s.stage_id ? path.join(abs, "stages", `${s.stage_id}.svg`) : "",
+        s.scene ? path.join(abs, "stages", `${s.scene}.svg`) : "",
+      ];
+      const fp = candidates.find((p) => p && fs.existsSync(p));
+      const baseStage = fp
+        ? scopeShotSvgIds(fs.readFileSync(fp, "utf8"), s.id)
+        : s.stage_preset
+        ? renderStagePresetSvg(s.stage_preset, { ...(s.stage_params || {}), uid: s.id })
+        : `<rect width="1280" height="720" fill="#101a30"/>`;
+
+      if (s.grammar === "OTS_REVERSE" || s.size === "OTS") {
+        // Depth-softened directional stage + darkened rim-lit foreground OTS shoulder silhouette!
+        stageSvgs[s.id] = `<g opacity="0.82">${baseStage}</g><rect width="1280" height="720" fill="#070c18" opacity="0.22"/>`;
+        const otsSpec = (s.ots_actor && castMap[s.ots_actor]) || {};
+        foreSvgs[s.id] = renderOtsForegroundSilhouetteSvg(otsSpec, s.ots_side || "left", s.id);
+      } else {
+        stageSvgs[s.id] = baseStage;
+        foreSvgs[s.id] = isInsert ? "" : renderForegroundDepthFrameSvg(mood, s.id);
+      }
+    }
   }
   const tsx = `import React from "react";
 import { AbsoluteFill, Audio, Sequence, useCurrentFrame, useVideoConfig } from "remotion";
@@ -387,6 +413,7 @@ import { evaluateSnappyCamera, renderHighCraftActorSvg, clamp01, lerp, easeOutCu
 
 const PLAN = ${JSON.stringify(stagedPlan)};
 const STAGE_SVGS: Record<string, string> = ${JSON.stringify(stageSvgs)};
+const FORE_SVGS: Record<string, string> = ${JSON.stringify(foreSvgs)};
 
 function renderAtmosphereSvg(kind: string, t: number): string {
   let out = "";
@@ -453,7 +480,7 @@ const StudioFilm: React.FC = () => {
       <g key={shot.id} opacity={opacity}>
         <g transform={cam.bgTransform} dangerouslySetInnerHTML={{ __html: STAGE_SVGS[shot.id] || "" }} />
         <g transform={cam.fgTransform} dangerouslySetInnerHTML={{ __html: actorsMarkup }} />
-        {fxMarkup && <g transform={cam.foreTransform} dangerouslySetInnerHTML={{ __html: fxMarkup }} />}
+        <g transform={cam.foreTransform} dangerouslySetInnerHTML={{ __html: (FORE_SVGS[shot.id] || "") + fxMarkup }} />
       </g>
     );
   };
