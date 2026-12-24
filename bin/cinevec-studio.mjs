@@ -180,20 +180,38 @@ async function renderSvgStillPng(svgMarkup, outPngPath) {
   }
 }
 
-/** Phase 6: 100% Deterministic Non-AI HTML5 Cinema Assembly */
+/** Prefix all SVG gradient/filter IDs inside a shot so simultaneous cross-dissolve shots NEVER collide */
+function scopeShotSvgIds(svgMarkup, prefix) {
+  const ids = new Set();
+  svgMarkup.replace(/\bid=["']([^"']+)["']/g, (_, id) => { ids.add(id); return _; });
+  let out = svgMarkup;
+  for (const id of ids) {
+    const scoped = `${prefix}_${id}`;
+    out = out
+      .replace(new RegExp(`\\bid=["']${id}["']`, "g"), `id="${scoped}"`)
+      .replace(new RegExp(`url\\(#${id}\\)`, "g"), `url(#${scoped})`)
+      .replace(new RegExp(`href=["']#${id}["']`, "g"), `href="#${scoped}"`);
+  }
+  return out;
+}
+
+/** Phase 6: 100% Deterministic Non-AI HTML5 Cinema Assembly (Zero-Jank Pre-Mounted DOM, ZERO innerHTML per frame!) */
 export function assembleCinemaHtml(prodDir, outHtmlPath) {
   const abs = path.resolve(prodDir);
   const planPath = path.join(abs, "04-director-plan.json");
   if (!fs.existsSync(planPath)) throw new Error(`Missing 04-director-plan.json in ${abs}`);
   const plan = JSON.parse(fs.readFileSync(planPath, "utf8"));
   const shotsDir = path.join(abs, "shots");
-  const shotSvgs = {};
-  for (const s of plan.shots || []) {
+  const shots = plan.shots || [];
+
+  const preMountedLayers = shots.map((s) => {
     const svgPath = path.join(shotsDir, `${s.id}.svg`);
-    shotSvgs[s.id] = fs.existsSync(svgPath)
+    const raw = fs.existsSync(svgPath)
       ? fs.readFileSync(svgPath, "utf8")
       : `<rect width="1280" height="720" fill="#101a30"/><text x="640" y="360" text-anchor="middle" fill="#8fb3e8" font-size="24">${s.id} · ${s.size} · ${s.cam}</text>`;
-  }
+    const scoped = scopeShotSvgIds(raw, s.id);
+    return `<g id="layer-${s.id}" style="display:none;opacity:0"><g id="cam-${s.id}">${scoped}</g></g>`;
+  }).join("\n");
 
   const totalDur = Number(plan.total_duration_sec || 30);
   const html = `<!doctype html>
@@ -214,44 +232,80 @@ export function assembleCinemaHtml(prodDir, outHtmlPath) {
   </style>
 </head>
 <body>
-  <div id="wrap"><svg id="stage" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg"></svg></div>
+  <div id="wrap">
+    <svg id="stage" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <radialGradient id="studio_vig" cx="50%" cy="50%" r="68%">
+          <stop offset="58%" stop-color="#000" stop-opacity="0"/>
+          <stop offset="100%" stop-color="#02050d" stop-opacity="0.42"/>
+        </radialGradient>
+      </defs>
+      ${preMountedLayers}
+      <rect width="1280" height="720" fill="url(#studio_vig)" pointer-events="none"/>
+    </svg>
+  </div>
   <div id="bar">
     <button id="play">▶ 播放</button>
     <input id="scrub" type="range" min="0" max="${totalDur}" step="0.04" value="0"/>
     <span id="tlabel" style="font-size:12px;color:#9bc0eb">00.0 / ${totalDur.toFixed(1)}s</span>
   </div>
   <script>
-    const SHOTS = ${JSON.stringify(plan.shots || [])};
-    const SVGS = ${JSON.stringify(shotSvgs)};
+    const SHOTS = ${JSON.stringify(shots)};
     const TOTAL = ${totalDur};
     if (new URLSearchParams(location.search).get("hud") === "0") document.body.classList.add("capture");
     let t = 0, playing = false;
     const clamp01 = (v) => Math.max(0, Math.min(1, v));
-    function camMatrix(cam, p) {
-      const e = p < 0.5 ? 2*p*p : 1 - Math.pow(-2*p+2, 2)/2;
+    const lerp = (a, b, p) => a + (b - a) * clamp01(p);
+    function snappyEase(p) {
+      p = clamp01(p);
+      const s = p * p * (3 - 2 * p);
+      const q = 1 - Math.pow(1 - p, 4);
+      return p < 0.15 ? lerp(s, q, p / 0.15) : q;
+    }
+    function camMatrix(cam, localT, dur) {
+      const pRaw = clamp01(localT / Math.max(0.05, dur));
+      const moveFrac = /whip|punch/i.test(cam) ? 0.28 : /snap/i.test(cam) ? 0.42 : 0.55;
+      const e = snappyEase(clamp01(pRaw / moveFrac));
       let s = 1.04, tx = 0, ty = 0;
-      if (/push|dolly_in|zoom/i.test(cam)) s = 1.02 + e * 0.10;
-      else if (/crane_down/i.test(cam)) { s = 1.10 - e * 0.08; ty = -24 + e * 36; }
-      else if (/crane_up/i.test(cam)) { s = 1.08 - e * 0.06; ty = 24 - e * 32; }
-      else if (/pan_right|track/i.test(cam)) { s = 1.08; tx = -28 + e * 56; }
-      else if (/handheld/i.test(cam)) { s = 1.08; tx = Math.sin(p*38)*4; ty = Math.cos(p*31)*3; }
+      if (/crane_down/i.test(cam)) { s = lerp(1.22, 1.0, e); ty = lerp(-56, 4, e); }
+      else if (/crane_up/i.test(cam)) { s = lerp(1.18, 1.0, e); ty = lerp(48, -6, e); }
+      else if (/whip_pan|whip_push/i.test(cam)) { s = lerp(1.04, 1.18, e); tx = lerp(-54, 14, e); }
+      else if (/punch|pulse_zoom/i.test(cam)) { s = lerp(1.02, 1.24, e); }
+      else if (/push|dolly_in|zoom/i.test(cam)) { s = lerp(1.0, 1.16, e); ty = lerp(6, -8, e); }
+      else if (/pan_right|track/i.test(cam)) { s = 1.10; tx = lerp(-58, 52, e); }
+      else if (/handheld/i.test(cam)) { s = lerp(1.06, 1.18, e); tx = Math.sin(localT*42)*5; ty = Math.cos(localT*37)*3.8; }
       return \`translate(640,360) scale(\${s.toFixed(3)}) translate(\${(-640-tx).toFixed(1)},\${(-360-ty).toFixed(1)})\`;
     }
-    function renderShot(s) {
-      const p = clamp01((t - s.start) / Math.max(0.01, s.end - s.start));
-      return \`<g transform="\${camMatrix(s.cam || "", p)}">\${SVGS[s.id] || ""}</g>\`;
-    }
+
+    // Cache DOM references ONCE (zero innerHTML churn -> buttery 60fps transitions!)
+    const layers = SHOTS.map(s => ({
+      shot: s,
+      layer: document.getElementById("layer-" + s.id),
+      cam: document.getElementById("cam-" + s.id),
+    }));
+
     function render() {
       const idx = Math.max(0, SHOTS.findIndex(s => t >= s.start && t < s.end));
       const cur = SHOTS[idx] || SHOTS[SHOTS.length - 1];
-      const prev = idx > 0 ? SHOTS[idx - 1] : null;
-      const d = cur.dissolve_in || 0.25;
+      const d = cur.dissolve_in || 0.28;
       const lt = t - cur.start;
-      let body = (prev && lt < d)
-        ? \`<g>\${renderShot(prev)}</g><g opacity="\${clamp01(lt/d).toFixed(3)}">\${renderShot(cur)}</g>\`
-        : renderShot(cur);
-      const vig = '<defs><radialGradient id="cvig" cx="50%" cy="50%" r="68%"><stop offset="58%" stop-color="#000" stop-opacity="0"/><stop offset="100%" stop-color="#02050d" stop-opacity="0.42"/></radialGradient></defs><rect width="1280" height="720" fill="url(#cvig)"/>';
-      document.getElementById("stage").innerHTML = body + vig;
+      const inDissolve = idx > 0 && lt < d;
+
+      for (let i = 0; i < layers.length; i++) {
+        const item = layers[i];
+        if (i === idx) {
+          item.layer.style.display = "inline";
+          item.layer.style.opacity = inDissolve ? clamp01(lt / d).toFixed(3) : "1";
+          item.cam.setAttribute("transform", camMatrix(item.shot.cam || "", lt, item.shot.end - item.shot.start));
+        } else if (inDissolve && i === idx - 1) {
+          item.layer.style.display = "inline";
+          item.layer.style.opacity = "1";
+          item.cam.setAttribute("transform", camMatrix(item.shot.cam || "", item.shot.end - item.shot.start, item.shot.end - item.shot.start));
+        } else if (item.layer.style.display !== "none") {
+          item.layer.style.display = "none";
+          item.layer.style.opacity = "0";
+        }
+      }
       document.getElementById("scrub").value = t.toFixed(2);
       document.getElementById("tlabel").textContent = \`\${t.toFixed(1).padStart(4,"0")} / \${TOTAL.toFixed(1)}s\`;
     }

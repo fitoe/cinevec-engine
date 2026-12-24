@@ -19,10 +19,13 @@ export function lerp(a, b, p) {
   return a + (b - a) * clamp01(p);
 }
 
-/** Snappy cinema ease: arrives decisively and settles cleanly without sluggish drift */
+/** Snappy cinema ease with zero-jerk start: smooth launch, brisk arrival, clean settle */
 export function easeOutQuart(p) {
   p = clamp01(p);
-  return 1 - Math.pow(1 - p, 4);
+  // Subtle S-entry over first 8% avoids jump right at dissolve start, then snaps briskly into settle
+  const s = p * p * (3 - 2 * p);
+  const q = 1 - Math.pow(1 - p, 4);
+  return p < 0.15 ? lerp(s, q, p / 0.15) : q;
 }
 
 /**
