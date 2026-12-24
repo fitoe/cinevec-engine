@@ -203,6 +203,28 @@ export function gateVectorAssetSvg(
   };
 }
 
+export function gateRigAndCameraCompliance(sourceCode: string, fileLabel = "scene"): GateResult {
+  const violations: string[] = [];
+  const usesLockedPose = /evaluateFlatVectorPose|FlatVectorActor|flat-vector-runtime/.test(sourceCode);
+  const usesSnappyCam = /evaluateSnappyCamera|easeOutQuart|easeOut/.test(sourceCode);
+  if (!usesLockedPose) {
+    violations.push(
+      `${fileLabel} does not use locked @cinevec/engine rig (evaluateFlatVectorPose / FlatVectorActor). Hand-coding ad-hoc character limbs is forbidden.`
+    );
+  }
+  if (!usesSnappyCam) {
+    violations.push(
+      `${fileLabel} does not use snappy cinema camera curves (evaluateSnappyCamera / easeOutQuart). Avoid sluggish linear/easeInOut drift.`
+    );
+  }
+  return {
+    passed: violations.length === 0,
+    gate: `L5-RIG-CAM:${fileLabel}`,
+    violations,
+    metrics: { usesLockedPose, usesSnappyCam },
+  };
+}
+
 export function gateVisualCriticScore(rubric: CriticRubric, minScore = 8): GateResult {
   const violations: string[] = [];
   const axes: Array<keyof Omit<CriticRubric, "issues">> = [

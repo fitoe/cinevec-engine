@@ -15,8 +15,10 @@ import {
   gateSceneScript,
   gateDirectorPlan,
   gateVectorAssetSvg,
+  gateRigAndCameraCompliance,
   gateVisualCriticScore,
 } from "../src/studio-gates.ts";
+import { evaluateSnappyCamera, evaluateFlatVectorPose } from "../src/flat-vector-runtime.mjs";
 import { assembleCinemaHtml } from "../bin/cinevec-studio.mjs";
 
 // 1. Scene Script Gate
@@ -98,6 +100,17 @@ assert.equal(
   gateVisualCriticScore({ composition: 9, art_detail: 8, motion: 9, camera: 9, style_cohesion: 9 }).passed,
   true
 );
+
+// 4b. Rig & Snappy Camera Compliance Gate + Runtime Safety Clamp
+assert.equal(gateRigAndCameraCompliance("<svg><rect/></svg>", "adhoc").passed, false);
+assert.equal(
+  gateRigAndCameraCompliance("evaluateFlatVectorPose('side','walk',t); evaluateSnappyCamera('snap_push',t,3);", "locked").passed,
+  true
+);
+const camMid = evaluateSnappyCamera("snap_push", 0.5, 2.0);
+assert.ok(camMid.scale > 1.10, "Snappy camera must move decisively early in the shot");
+const poseSide = evaluateFlatVectorPose("side", "command", 0.5);
+assert.ok(poseSide.lForearmDeg <= 0 && poseSide.rForearmDeg <= 0, "Runtime must clamp elbows forward-only");
 
 // 5. Phase 6 Deterministic Non-AI HTML5 Assembly Smoke Test
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cinevec-studio-test-"));

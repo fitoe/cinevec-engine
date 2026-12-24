@@ -42,6 +42,7 @@
     "./stage-25d": "./src/stage-25d.tsx",
     "./full-body-rig": "./src/full-body-rig.tsx",
     "./flat-vector-actor": "./src/flat-vector-actor.tsx",
+    "./flat-vector-runtime": "./src/flat-vector-runtime.mjs",
     "./studio-gates": "./src/studio-gates.ts",
     "./broll-library": "./src/broll-library.tsx",
     "./exposition-montage": "./src/exposition-montage.tsx",

@@ -344,6 +344,7 @@ export {
   gateSceneScript,
   gateDirectorPlan,
   gateVectorAssetSvg,
+  gateRigAndCameraCompliance,
   gateVisualCriticScore,
   type GateResult,
   type SceneBeat,
