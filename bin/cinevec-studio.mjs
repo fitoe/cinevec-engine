@@ -51,6 +51,7 @@ import {
   promoteEpisodeAssetsToShared,
   buildSeriesDashboardHtml,
 } from "../src/series-flywheel.mjs";
+import { retargetBvhTo2DClip } from "../src/bvh-motion-retarget.mjs";
 
 const [, , cmd, target, ...rest] = process.argv;
 
@@ -475,7 +476,7 @@ const StudioFilm: React.FC = () => {
       const ax = a.toX !== undefined ? lerp(a.x, a.toX, easeOutCubic(p)) : a.x;
       const ay = a.toY !== undefined ? lerp(a.y, a.toY, easeOutCubic(p)) : a.y;
       const sp = activeV && activeV.speaker_cast_id === a.cast_id ? 0.65 : (a.speechLevel ?? 0);
-      return renderHighCraftActorSvg({ x: ax, y: ay, scale: a.scale || 1, view: a.view || "three_quarter", facing: a.facing ?? 1, action: a.action || a.pose || "idle", t, speechLevel: sp, expr: a.expr || "neutral", gaze: a.gaze || "center", spec });
+      return renderHighCraftActorSvg({ x: ax, y: ay, scale: a.scale || 1, view: a.view || "three_quarter", facing: a.facing ?? 1, action: a.action || a.pose || "idle", t: localT, speechLevel: sp, expr: a.expr || "neutral", gaze: a.gaze || "center", spec });
     }).join("");
     const fxMarkup = renderAtmosphereSvg(shot.atmosphere || "none", t);
     const isOts = shot.grammar === "OTS_REVERSE" || shot.size === "OTS";
@@ -1021,6 +1022,15 @@ if (isMain) {
       http.createServer((_, res) => { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }); res.end(html); })
         .listen(port, "127.0.0.1", () => console.log(`[CINEVEC-STUDIO SERIES-DASHBOARD] Serving at http://127.0.0.1:${port}/`));
     }
+  } else if (cmd === "import-bvh" && target) {
+    const bvhPath = path.resolve(target);
+    const clip = retargetBvhTo2DClip(fs.readFileSync(bvhPath, "utf8"), {
+      name: flags.name || path.basename(bvhPath, path.extname(bvhPath)),
+      loop: flags.once ? false : true,
+    });
+    const outPath = flags.out ? path.resolve(flags.out) : bvhPath.replace(/\.bvh$/i, ".clip.json");
+    fs.writeFileSync(outPath, JSON.stringify(clip, null, 2), "utf8");
+    console.log(`[CINEVEC-STUDIO IMPORT-BVH] Retargeted ${clip.keyframes.length} frames (${clip.duration}s, footLocked=${clip.footLocked}) -> ${outPath}`);
   } else if (cmd === "approve" && target) {
     const { path: fp, record } = writeAssetApproval(target, {
       status: flags.reject ? "REJECTED" : "APPROVED",

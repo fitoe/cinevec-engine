@@ -170,7 +170,123 @@ export function evaluateSnappyCamera(cam, localT, duration, framing = null) {
 }
 
 /**
- * Locked biomechanical pose solver (mirrors `src/flat-vector-pose.ts` 1:1).
+ * Built-in Foot-Locked Keyframed Motion Clip Library (v24.0 · Replaces Math.sin bounces!)
+ * Every standing/acting clip keeps `bobY = 0` so feet are 100% planted on the ground.
+ * Custom `.bvh` mocap clips imported via `retargetBvhTo2DClip()` can be registered at runtime.
+ */
+export const MOTION_CLIPS = {
+  idle: {
+    loop: true,
+    duration: 3.6,
+    footLocked: true,
+    keyframes: [
+      { t: 0.0, bobY: 0, torsoLean: 0.0, lArmDeg: 11, lForearmDeg: -10, rArmDeg: -11, rForearmDeg: -12 },
+      { t: 1.8, bobY: 0, torsoLean: 0.6, lArmDeg: 12.5, lForearmDeg: -11, rArmDeg: -12.5, rForearmDeg: -13 },
+      { t: 3.6, bobY: 0, torsoLean: 0.0, lArmDeg: 11, lForearmDeg: -10, rArmDeg: -11, rForearmDeg: -12 },
+    ],
+  },
+  talk: {
+    loop: true,
+    duration: 2.8,
+    footLocked: true,
+    keyframes: [
+      { t: 0.0, bobY: 0, torsoLean: 0.4, lArmDeg: 15, lForearmDeg: -14, rArmDeg: -16, rForearmDeg: -48 },
+      { t: 0.7, bobY: 0, torsoLean: 1.2, lArmDeg: 17, lForearmDeg: -16, rArmDeg: -26, rForearmDeg: -62 },
+      { t: 1.5, bobY: 0, torsoLean: 0.6, lArmDeg: 15, lForearmDeg: -13, rArmDeg: -19, rForearmDeg: -50 },
+      { t: 2.2, bobY: 0, torsoLean: 1.4, lArmDeg: 18, lForearmDeg: -18, rArmDeg: -24, rForearmDeg: -58 },
+      { t: 2.8, bobY: 0, torsoLean: 0.4, lArmDeg: 15, lForearmDeg: -14, rArmDeg: -16, rForearmDeg: -48 },
+    ],
+  },
+  command: {
+    loop: false,
+    duration: 1.4,
+    footLocked: true,
+    keyframes: [
+      { t: 0.0, bobY: 0, torsoLean: 0.0, lArmDeg: 14, lForearmDeg: -12, rArmDeg: -18, rForearmDeg: -24 },
+      { t: 0.45, bobY: 0, torsoLean: 2.4, lArmDeg: 17, lForearmDeg: -15, rArmDeg: -72, rForearmDeg: -16 },
+      { t: 0.95, bobY: 0, torsoLean: 2.0, lArmDeg: 16, lForearmDeg: -14, rArmDeg: -66, rForearmDeg: -18 },
+      { t: 1.4, bobY: 0, torsoLean: 2.0, lArmDeg: 16, lForearmDeg: -14, rArmDeg: -68, rForearmDeg: -18 },
+    ],
+  },
+  bow: {
+    loop: false,
+    duration: 1.4,
+    footLocked: true,
+    keyframes: [
+      { t: 0.0, bobY: 0, torsoLean: 0.0, lArmDeg: 12, lForearmDeg: -10, rArmDeg: -12, rForearmDeg: -12 },
+      { t: 0.75, bobY: 0, torsoLean: 13.5, lArmDeg: 16, lForearmDeg: -16, rArmDeg: -8, rForearmDeg: -16 },
+      { t: 1.4, bobY: 0, torsoLean: 12.5, lArmDeg: 15, lForearmDeg: -15, rArmDeg: -8, rForearmDeg: -15 },
+    ],
+  },
+  shock: {
+    loop: false,
+    duration: 1.0,
+    footLocked: true,
+    keyframes: [
+      { t: 0.0, bobY: 0, torsoLean: 0.0, lArmDeg: 14, lForearmDeg: -16, rArmDeg: -14, rForearmDeg: -16 },
+      { t: 0.22, bobY: 0, torsoLean: -4.2, lArmDeg: 32, lForearmDeg: -52, rArmDeg: -36, rForearmDeg: -56 },
+      { t: 0.6, bobY: 0, torsoLean: -2.8, lArmDeg: 28, lForearmDeg: -46, rArmDeg: -32, rForearmDeg: -52 },
+      { t: 1.0, bobY: 0, torsoLean: -2.6, lArmDeg: 28, lForearmDeg: -46, rArmDeg: -32, rForearmDeg: -52 },
+    ],
+  },
+  wave: {
+    loop: true,
+    duration: 1.6,
+    footLocked: true,
+    keyframes: [
+      { t: 0.0, bobY: 0, torsoLean: 0.0, lArmDeg: 12, lForearmDeg: -10, rArmDeg: -136, rForearmDeg: -14 },
+      { t: 0.4, bobY: 0, torsoLean: 0.6, lArmDeg: 12, lForearmDeg: -10, rArmDeg: -148, rForearmDeg: -26 },
+      { t: 0.8, bobY: 0, torsoLean: 0.0, lArmDeg: 12, lForearmDeg: -10, rArmDeg: -136, rForearmDeg: -12 },
+      { t: 1.2, bobY: 0, torsoLean: 0.6, lArmDeg: 12, lForearmDeg: -10, rArmDeg: -148, rForearmDeg: -26 },
+      { t: 1.6, bobY: 0, torsoLean: 0.0, lArmDeg: 12, lForearmDeg: -10, rArmDeg: -136, rForearmDeg: -14 },
+    ],
+  },
+};
+
+export function registerMotionClip(name, clip) {
+  if (!name || !clip || !Array.isArray(clip.keyframes) || clip.keyframes.length === 0) {
+    throw new Error("Invalid motion clip: requires name and non-empty keyframes[].");
+  }
+  MOTION_CLIPS[name] = clip;
+}
+
+export function sampleMotionClip(clipName, t = 0) {
+  const clip = MOTION_CLIPS[clipName] || MOTION_CLIPS.idle;
+  const kfs = clip.keyframes;
+  const dur = Math.max(0.05, Number(clip.duration || kfs[kfs.length - 1].t || 1));
+  const safeT = Number.isFinite(t) ? Math.max(0, t) : 0;
+  const localT = clip.loop ? (safeT % dur) : Math.min(safeT, dur);
+
+  let k0 = kfs[0];
+  let k1 = kfs[kfs.length - 1];
+  for (let i = 0; i < kfs.length - 1; i++) {
+    if (localT >= kfs[i].t && localT <= kfs[i + 1].t) {
+      k0 = kfs[i];
+      k1 = kfs[i + 1];
+      break;
+    }
+  }
+  const span = Math.max(0.0001, k1.t - k0.t);
+  const p = easeInOutSine(clamp01((localT - k0.t) / span));
+  const mix = (field, fallback = 0) => lerp(k0[field] ?? fallback, k1[field] ?? fallback, p);
+
+  return {
+    bobY: mix("bobY", 0),
+    torsoLean: mix("torsoLean", 0),
+    headDeg: mix("headDeg", 0),
+    lLegDeg: mix("lThighDeg", -3),
+    rLegDeg: mix("rThighDeg", 3),
+    lKneeDeg: mix("lKneeDeg", 4),
+    rKneeDeg: mix("rKneeDeg", 4),
+    lArmDeg: mix("lArmDeg", 12),
+    lForearmDeg: mix("lForearmDeg", -10),
+    rArmDeg: mix("rArmDeg", -12),
+    rForearmDeg: mix("rForearmDeg", -12),
+  };
+}
+
+/**
+ * Locked biomechanical pose solver driven by Foot-Locked Keyframed Motion Clips (`MOTION_CLIPS`).
  */
 export function evaluateFlatVectorPose(view, action, t, speechLevel) {
   const isSide = view === "side";
@@ -183,23 +299,22 @@ export function evaluateFlatVectorPose(view, action, t, speechLevel) {
   const pR = pL + Math.PI;
   const sw = Math.sin(pL);
   const cw = Math.cos(pL);
-  const bowP = action === "bow" ? 0.5 - 0.5 * Math.cos(t * 2.8) : 0;
+
+  const clipSample = !isMoving ? sampleMotionClip(action, t) : null;
 
   const bobY = isRun
     ? -Math.abs(cw) * 14 - 4
     : action === "walk"
     ? -Math.abs(cw) * 8
-    : action === "bow"
-    ? bowP * 18
-    : Math.sin(t * 2.4) * 2.5;
+    : (clipSample ? clipSample.bobY : 0);
 
   const torsoLean = isRun
     ? isSide ? 13 : isThreeQ ? 7 : sw * 3.2
     : action === "walk"
     ? isSide ? 5.5 : isThreeQ ? 3 : sw * 2.0
-    : action === "bow"
-    ? (isSide ? 18 : isThreeQ ? 10 : 0) * bowP
-    : isSide ? Math.sin(t * 1.8) * 1.2 : 0;
+    : clipSample
+    ? (isFrontOrBack ? clipSample.torsoLean * 0.25 : isThreeQ ? clipSample.torsoLean * 0.72 : clipSample.torsoLean)
+    : 0;
 
   let lLegDeg = -3, rLegDeg = 3, lKneeDeg = 0, rKneeDeg = 0, lAnkleDeg = 0, rAnkleDeg = 0;
   if (!isFrontOrBack) {
@@ -216,27 +331,19 @@ export function evaluateFlatVectorPose(view, action, t, speechLevel) {
       rAnkleDeg = -(rLegDeg + rKneeDeg) * (isRun ? 0.45 : 0.55);
     } else {
       lLegDeg = isSide ? -4 : -3; rLegDeg = isSide ? 4 : 3;
-      lKneeDeg = action === "bow" ? 4 + 10 * bowP : 4;
-      rKneeDeg = action === "bow" ? 4 + 10 * bowP : 4;
+      lKneeDeg = 4;
+      rKneeDeg = 4;
       lAnkleDeg = -(lLegDeg + lKneeDeg);
       rAnkleDeg = -(rLegDeg + rKneeDeg);
     }
   }
 
-  let lArmDeg = 12, lForearmDeg = isFrontOrBack ? 5 : -10;
-  let rArmDeg = -12, rForearmDeg = isFrontOrBack ? -5 : -12;
-  if (action === "wave") {
-    lArmDeg = 12; lForearmDeg = isFrontOrBack ? 6 : -10;
-    rArmDeg = -142 + Math.sin(t * 7.2) * 10; rForearmDeg = -18 + Math.sin(t * 7.2) * 14;
-  } else if (action === "command") {
-    lArmDeg = 16; lForearmDeg = isFrontOrBack ? 4 : -14;
-    rArmDeg = -68 + Math.sin(t * 4) * 5; rForearmDeg = -18;
-  } else if (action === "shock") {
-    lArmDeg = 28; lForearmDeg = -46; rArmDeg = -32; rForearmDeg = -52;
-  } else if (action === "talk") {
-    lArmDeg = isThreeQ ? 18 : 13; lForearmDeg = isFrontOrBack ? 6 : -12;
-    rArmDeg = -18 + Math.sin(t * 4.2) * 6; rForearmDeg = -56 + Math.sin(t * 4.2) * 10;
-  } else if (isRun) {
+  let lArmDeg = clipSample ? clipSample.lArmDeg : 12;
+  let lForearmDeg = clipSample ? (isFrontOrBack ? Math.abs(clipSample.lForearmDeg) * 0.45 : clipSample.lForearmDeg) : (isFrontOrBack ? 5 : -10);
+  let rArmDeg = clipSample ? clipSample.rArmDeg : -12;
+  let rForearmDeg = clipSample ? (isFrontOrBack ? -Math.abs(clipSample.rForearmDeg) * 0.45 : clipSample.rForearmDeg) : (isFrontOrBack ? -5 : -12);
+
+  if (isRun) {
     if (isFrontOrBack) { lArmDeg = 15 + sw * 5; lForearmDeg = 6; rArmDeg = -15 + sw * 5; rForearmDeg = -6; }
     else { lArmDeg = sw * 36 + 4; lForearmDeg = -74; rArmDeg = -sw * 36 + 4; rForearmDeg = -74; }
   } else if (action === "walk") {

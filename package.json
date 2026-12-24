@@ -51,6 +51,8 @@
     "./continuity-auditor": "./src/continuity-auditor.mjs",
     "./series-flywheel": "./src/series-flywheel.mjs",
     "./shot-grammar-engine": "./src/shot-grammar-engine.mjs",
+    "./bvh-motion-retarget": "./src/bvh-motion-retarget.mjs",
+    "./motion-clip-library": "./src/motion-clip-library.mjs",
     "./broll-library": "./src/broll-library.tsx",
     "./exposition-montage": "./src/exposition-montage.tsx",
     "./crowd-layer": "./src/crowd-layer.tsx",
@@ -68,7 +70,7 @@
     "cinevec-studio": "./bin/cinevec-studio.mjs"
   },
   "scripts": {
-    "test": "node tests/rig-invariants.mjs && node tests/composer-invariants.mjs && node tests/v3-physics-invariants.mjs && node tests/v4-cinema-invariants.mjs && node tests/v5-director-invariants.mjs && node tests/v6-craft-invariants.mjs && node tests/v7-viseme-invariants.mjs && node tests/v8-delivery-invariants.mjs && node tests/v9-studio-invariants.mjs && node tests/v10-pipeline-invariants.mjs && node tests/v11-beauty-invariants.mjs && node tests/v12-motion-invariants.mjs && node tests/v13-audio-invariants.mjs && node tests/v14-produce-invariants.mjs && node tests/v15-flat-vector-invariants.mjs && node tests/v16-studio-gates-invariants.mjs && node tests/v17-story-ir-compiler-invariants.mjs && node tests/v18-audio-continuity-approval-invariants.mjs && node tests/v19-series-flywheel-invariants.mjs && node tests/v22-shot-grammar-invariants.mjs"
+    "test": "node tests/rig-invariants.mjs && node tests/composer-invariants.mjs && node tests/v3-physics-invariants.mjs && node tests/v4-cinema-invariants.mjs && node tests/v5-director-invariants.mjs && node tests/v6-craft-invariants.mjs && node tests/v7-viseme-invariants.mjs && node tests/v8-delivery-invariants.mjs && node tests/v9-studio-invariants.mjs && node tests/v10-pipeline-invariants.mjs && node tests/v11-beauty-invariants.mjs && node tests/v12-motion-invariants.mjs && node tests/v13-audio-invariants.mjs && node tests/v14-produce-invariants.mjs && node tests/v15-flat-vector-invariants.mjs && node tests/v16-studio-gates-invariants.mjs && node tests/v17-story-ir-compiler-invariants.mjs && node tests/v18-audio-continuity-approval-invariants.mjs && node tests/v19-series-flywheel-invariants.mjs && node tests/v22-shot-grammar-invariants.mjs && node tests/v24-mocap-bvh-invariants.mjs"
   },
   "peerDependencies": {
     "@remotion/noise": "^4.0.0",
