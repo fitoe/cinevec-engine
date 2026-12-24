@@ -30,6 +30,8 @@ import {
   gateVisualCriticScore,
 } from "../src/studio-gates.ts";
 import { renderStagePresetSvg } from "../src/flat-stage-library.mjs";
+import { compileStoryIrToDirectorPlan } from "../src/story-ir-compiler.mjs";
+import { resolveRoleModel, describeModelRoutingTable } from "../src/studio-model-tiers.mjs";
 
 const [, , cmd, target, ...rest] = process.argv;
 
@@ -784,7 +786,7 @@ async function cmdProduce(storyFile) {
 
   // Phase 5: Micro-Tasked Per-Shot Authoring (1 call = 1 shot) + Independent VLM Critic!
   console.log("\n=== Phase 5: Per-Shot Authoring + Independent VLM Critic ===");
-  const criticModel = process.env.CINEVEC_CRITIC_MODEL || process.env.CINEVEC_MODEL;
+  const criticModel = resolveRoleModel("visual_critic", { platform: "openai" }).model;
   for (const s of plan.shots || []) {
     const svgFp = path.join(outDir, "shots", `${s.id}.svg`);
     const pngFp = path.join(outDir, "stills", `${s.id}.png`);
@@ -835,7 +837,22 @@ async function cmdProduce(storyFile) {
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
 if (isMain) {
-  if (cmd === "check" && target) cmdCheck(target);
+  if (cmd === "models") {
+    console.log(JSON.stringify(describeModelRoutingTable(), null, 2));
+  } else if (cmd === "compile" && target) {
+    const irPath = path.resolve(target);
+    const ir = JSON.parse(fs.readFileSync(irPath, "utf8"));
+    const plan = compileStoryIrToDirectorPlan(ir);
+    const check = gateDirectorPlan(plan);
+    const outPath = flags.out ? path.resolve(flags.out) : path.join(path.dirname(irPath), "04-director-plan.json");
+    fs.writeFileSync(outPath, JSON.stringify(plan, null, 2), "utf8");
+    console.log(`[CINEVEC-STUDIO COMPILE] Compiled ${plan.shots.length} shots -> ${outPath}`);
+    console.log(`[CINEVEC-STUDIO COMPILE] Gate check: ${check.passed ? "PASS" : "FAIL"}`, JSON.stringify(check.metrics));
+    if (!check.passed) {
+      console.error(check.violations.join("\n"));
+      process.exit(1);
+    }
+  } else if (cmd === "check" && target) cmdCheck(target);
   else if (cmd === "status" && target) cmdStatus(target);
   else if (cmd === "asset-review" && target) {
     const out = buildAssetReviewHtml(target, flags.out);
@@ -855,6 +872,6 @@ if (isMain) {
   } else if (cmd === "produce" && target) {
     cmdProduce(target).catch((e) => { console.error(e.message || e); process.exit(1); });
   } else {
-    console.log("Usage:\n  cinevec-studio check    <productionDir>\n  cinevec-studio status   <productionDir>\n  cinevec-studio assemble <productionDir> [--out <file.html>]\n  cinevec-studio produce  <storyFile> --out <productionDir> [--episodes 1] [--dry-run]");
+    console.log("Usage:\n  cinevec-studio models\n  cinevec-studio compile        <story-ir.json> [--out <04-director-plan.json>]\n  cinevec-studio check          <productionDir>\n  cinevec-studio status         <productionDir>\n  cinevec-studio asset-review   <productionDir> [--serve --port 7880]\n  cinevec-studio director-entry <productionDir>\n  cinevec-studio assemble       <productionDir> [--out <file.html>]\n  cinevec-studio produce        <storyFile> --out <productionDir> [--episodes 1] [--dry-run]");
   }
 }
