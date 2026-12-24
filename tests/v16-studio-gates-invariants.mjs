@@ -62,18 +62,33 @@ assert.equal(pptPlan.passed, false, "PPT slideshow plan must be rejected");
 
 const montagePlan = gateDirectorPlan({
   project: "cinema-montage",
-  total_duration_sec: 16,
+  total_duration_sec: 24,
   canvas: { full_bleed: true, corner_badges: false, subtitle_style: "borderless_shadow" },
   shots: [
-    { id: "S01", start: 0, end: 2.2, size: "EWS", type: "broll", cam: "crane_down", scene: "castle" },
-    { id: "S02", start: 2.2, end: 4.5, size: "WS", type: "master", cam: "slow_push_in", scene: "window" },
-    { id: "S03", start: 4.5, end: 6.2, size: "ECU", type: "insert", cam: "macro_drift", scene: "rose" },
-    { id: "S04", start: 6.2, end: 9.0, size: "MCU", type: "dialogue", cam: "slow_push_in", scene: "mother" },
-    { id: "S05", start: 9.0, end: 11.0, size: "BROLL", type: "montage", cam: "pan_right", scene: "petals" },
-    { id: "S06", start: 11.0, end: 14.0, size: "OTS", type: "dialogue", cam: "dolly_in", scene: "mirror" },
+    { id: "S01", start: 0, end: 3.8, size: "EWS", type: "broll", cam: "crane_down", scene: "castle" },
+    { id: "S02", start: 3.8, end: 8.0, size: "WS", type: "master", cam: "slow_push_in", scene: "window" },
+    { id: "S03", start: 8.0, end: 11.2, size: "ECU", type: "insert", cam: "macro_drift", scene: "rose" },
+    { id: "S04", start: 11.2, end: 15.8, size: "MCU", type: "dialogue", cam: "slow_push_in", scene: "mother" },
+    { id: "S05", start: 15.8, end: 19.2, size: "BROLL", type: "montage", cam: "pan_right", scene: "petals" },
+    { id: "S06", start: 19.2, end: 24.0, size: "OTS", type: "dialogue", cam: "dolly_in", scene: "mirror" },
   ],
 });
 assert.equal(montagePlan.passed, true, `Valid montage rejected: ${montagePlan.violations.join("; ")}`);
+
+const rushedTrailerPlan = gateDirectorPlan({
+  project: "rushed-trailer",
+  total_duration_sec: 12,
+  canvas: { full_bleed: true, corner_badges: false, subtitle_style: "borderless_shadow" },
+  shots: [
+    { id: "S01", start: 0, end: 2.0, size: "EWS", type: "broll", cam: "crane_down", scene: "a" },
+    { id: "S02", start: 2.0, end: 4.0, size: "WS", type: "master", cam: "slow_push_in", scene: "a" },
+    { id: "S03", start: 4.0, end: 6.0, size: "ECU", type: "insert", cam: "macro_drift", scene: "a" },
+    { id: "S04", start: 6.0, end: 8.0, size: "MCU", type: "dialogue", cam: "slow_push_in", scene: "a" },
+    { id: "S05", start: 8.0, end: 10.0, size: "BROLL", type: "montage", cam: "pan_right", scene: "b" },
+    { id: "S06", start: 10.0, end: 12.0, size: "OTS", type: "dialogue", cam: "dolly_in", scene: "b" },
+  ],
+});
+assert.equal(rushedTrailerPlan.passed, false, "Rushed 2.0s avg trailer pacing must be rejected");
 
 // 3. Vector Asset Complexity & Soft Halo Gate
 const crudeProp = gateVectorAssetSvg(
