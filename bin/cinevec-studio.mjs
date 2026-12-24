@@ -476,11 +476,13 @@ const StudioFilm: React.FC = () => {
       return renderHighCraftActorSvg({ x: ax, y: ay, scale: a.scale || 1, view: a.view || "three_quarter", facing: a.facing ?? 1, action: a.action || a.pose || "idle", t, speechLevel: sp, expr: a.expr || "neutral", spec });
     }).join("");
     const fxMarkup = renderAtmosphereSvg(shot.atmosphere || "none", t);
+    const isOts = shot.grammar === "OTS_REVERSE" || shot.size === "OTS";
+    const otsForeTransform = \`translate(\${(-cam.tx * 0.45).toFixed(1)},\${(-cam.ty * 0.35).toFixed(1)})\`;
     return (
       <g key={shot.id} opacity={opacity}>
         <g transform={cam.bgTransform} dangerouslySetInnerHTML={{ __html: STAGE_SVGS[shot.id] || "" }} />
         <g transform={cam.fgTransform} dangerouslySetInnerHTML={{ __html: actorsMarkup }} />
-        <g transform={cam.foreTransform} dangerouslySetInnerHTML={{ __html: (FORE_SVGS[shot.id] || "") + fxMarkup }} />
+        <g transform={isOts ? otsForeTransform : cam.foreTransform} dangerouslySetInnerHTML={{ __html: (FORE_SVGS[shot.id] || "") + fxMarkup }} />
       </g>
     );
   };

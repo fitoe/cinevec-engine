@@ -247,9 +247,11 @@ export function buildContactSheetHtml(prodDir, outHtmlPath, inlineRuntimeCode) {
       }).join("");
       const cell = document.createElement("div");
       cell.className = "cell";
+      const isOts = s.grammar === "OTS_REVERSE" || s.size === "OTS";
+      const foreTx = isOts ? 'translate(' + (-cam.tx * 0.45).toFixed(1) + ',' + (-cam.ty * 0.35).toFixed(1) + ')' : cam.foreTransform;
       cell.innerHTML =
         '<div class="cell-hd"><span><b>' + s.id + '</b> · ' + (s.grammar || s.size) + ' · ' + (s.cam || "static") + '</span><span class="dim">' + Number(s.start).toFixed(1) + '–' + Number(s.end).toFixed(1) + 's (' + dur.toFixed(1) + 's)</span></div>' +
-        '<svg viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg"><g transform="' + cam.bgTransform + '">' + (STAGES[s.id] || "") + '</g><g transform="' + cam.fgTransform + '">' + actorsMarkup + '</g><g transform="' + cam.foreTransform + '">' + (FORES[s.id] || "") + '</g></svg>' +
+        '<svg viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg"><g transform="' + cam.bgTransform + '">' + (STAGES[s.id] || "") + '</g><g transform="' + cam.fgTransform + '">' + actorsMarkup + '</g><g transform="' + foreTx + '">' + (FORES[s.id] || "") + '</g></svg>' +
         '<div class="cell-ft">' + (s.subtitle ? s.subtitle : '<span class="dim">[' + s.type + ' · ' + (s.atmosphere || "none") + ']</span>') + '</div>';
       sheet.appendChild(cell);
     }
