@@ -19,7 +19,8 @@ import {
   gateVisualCriticScore,
 } from "../src/studio-gates.ts";
 import { evaluateSnappyCamera, evaluateFlatVectorPose, renderHighCraftActorSvg } from "../src/flat-vector-runtime.mjs";
-import { assembleCinemaHtml } from "../bin/cinevec-studio.mjs";
+import { STAGE_PRESETS, renderStagePresetSvg } from "../src/flat-stage-library.mjs";
+import { assembleCinemaHtml, buildAssetReviewHtml } from "../bin/cinevec-studio.mjs";
 
 // 1. Scene Script Gate
 const lazyScene = gateSceneScript({
@@ -155,4 +156,19 @@ const builtCode = fs.readFileSync(builtHtml, "utf8");
 assert.ok(builtCode.includes("smoke-montage") && builtCode.includes("renderHighCraftActorSvg") && builtCode.includes("测试无框字幕") && builtCode.includes("renderAtmosphere"));
 fs.rmSync(tmpDir, { recursive: true, force: true });
 
-console.log("[V16-STUDIO-GATES] PASSED ✅ (4 fail-closed anti-laziness gates + Phase 6 deterministic assembly verified)");
+// 6. All 8 High-Craft Parametric Stage Presets + Asset Review Gallery Smoke Test
+for (const preset of STAGE_PRESETS) {
+  const s = renderStagePresetSvg(preset, { uid: preset, mirrorSpeaking: true });
+  assert.ok(s.includes("linearGradient") && s.includes("<path"), `Stage preset '${preset}' failed craft check`);
+}
+const revDir = fs.mkdtempSync(path.join(os.tmpdir(), "cinevec-rev-"));
+fs.writeFileSync(path.join(revDir, "04-director-plan.json"), JSON.stringify({
+  project: "rev-test", total_duration_sec: 4,
+  cast: { hero: { headKind: "short_hero", outfit: "suit", colors: baseColors } },
+  shots: [{ id: "S01", start: 0, end: 4, size: "WS", type: "master", cam: "slow_push_in", stage_preset: "grand_hall", actors: [{ cast_id: "hero", x: 500, y: 600 }] }],
+}));
+const revHtml = buildAssetReviewHtml(revDir);
+assert.ok(fs.existsSync(revHtml) && fs.readFileSync(revHtml, "utf8").includes("导演素材审核台"));
+fs.rmSync(revDir, { recursive: true, force: true });
+
+console.log("[V16-STUDIO-GATES] PASSED ✅ (4 fail-closed anti-laziness gates + 8 stage presets + asset-review + deterministic assembly verified)");

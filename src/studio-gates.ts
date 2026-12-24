@@ -41,7 +41,7 @@ export interface DirectorShotSpec {
   scene: string;
   stage_id?: string;
   dissolve_in?: number;
-  actors?: Array<{ cast_id?: string; spec?: unknown }>;
+  actors?: Array<{ cast_id?: string; spec?: unknown; x?: number; y?: number; scale?: number }>;
 }
 
 export interface DirectorPlanSpec {
@@ -143,9 +143,24 @@ export function gateDirectorPlan(plan: DirectorPlanSpec): GateResult {
         missingActorShots++;
         violations.push(`Narrative shot ${s.id} (${s.type}) has NO actors[] — prevents empty-room dialogue bug.`);
       } else {
+        const xs: number[] = [];
         for (const a of acts) {
           if (a.cast_id && !(a.cast_id in (plan.cast || {}))) {
             violations.push(`Shot ${s.id} references unknown cast_id '${a.cast_id}' not found in plan.cast.`);
+          }
+          if (typeof a.x === "number") {
+            if (a.x < 70 || a.x > 1210) {
+              violations.push(`Shot ${s.id} places actor '${a.cast_id || "?"}' off-screen (x=${a.x}).`);
+            }
+            for (const ox of xs) {
+              if (Math.abs(ox - a.x) < 110) {
+                violations.push(`Shot ${s.id} overlaps two actors horizontally (x=${ox} & ${a.x}).`);
+              }
+            }
+            xs.push(a.x);
+          }
+          if (typeof a.y === "number" && (s.size === "WS" || s.size === "MS") && (a.y < 430 || a.y > 635)) {
+            violations.push(`Shot ${s.id} (${s.size}) places full-body actor at unnatural ground y=${a.y} (expected 430..635).`);
           }
         }
       }

@@ -29,6 +29,7 @@ import {
   gateVectorAssetSvg,
   gateVisualCriticScore,
 } from "../src/studio-gates.ts";
+import { renderStagePresetSvg } from "../src/flat-stage-library.mjs";
 
 const [, , cmd, target, ...rest] = process.argv;
 
@@ -298,7 +299,11 @@ export function generateDirectorEntry(prodDir, outEntryPath) {
       s.scene ? path.join(abs, "stages", `${s.scene}.svg`) : "",
     ];
     const fp = candidates.find((p) => p && fs.existsSync(p));
-    stageSvgs[s.id] = fp ? scopeShotSvgIds(fs.readFileSync(fp, "utf8"), s.id) : `<rect width="1280" height="720" fill="#101a30"/>`;
+    stageSvgs[s.id] = fp
+      ? scopeShotSvgIds(fs.readFileSync(fp, "utf8"), s.id)
+      : s.stage_preset
+      ? renderStagePresetSvg(s.stage_preset, { ...(s.stage_params || {}), uid: s.id })
+      : `<rect width="1280" height="720" fill="#101a30"/>`;
   }
   const tsx = `import React from "react";
 import { AbsoluteFill, Audio, Sequence, useCurrentFrame, useVideoConfig } from "remotion";
@@ -404,6 +409,8 @@ export function assembleCinemaHtml(prodDir, outHtmlPath) {
     const resolvedPath = [shotSvg, stageSvg, sceneSvg].find((p) => p && fs.existsSync(p));
     const raw = resolvedPath
       ? fs.readFileSync(resolvedPath, "utf8")
+      : s.stage_preset
+      ? renderStagePresetSvg(s.stage_preset, { ...(s.stage_params || {}), uid: s.id })
       : `<rect width="1280" height="720" fill="#101a30"/>`;
     const scoped = scopeShotSvgIds(raw, s.id);
     return `<g id="layer-${s.id}" style="display:none;opacity:0"><g id="cam-${s.id}">${scoped}<g id="actors-${s.id}"></g></g><g id="fx-${s.id}"></g></g>`;
