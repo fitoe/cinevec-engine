@@ -195,7 +195,13 @@ function scopeShotSvgIds(svgMarkup, prefix) {
   return out;
 }
 
-/** Phase 6: 100% Deterministic Non-AI HTML5 Cinema Assembly (Zero-Jank Pre-Mounted DOM, ZERO innerHTML per frame!) */
+/** Load flat-vector-runtime.mjs stripped of ES `export` keywords so it embeds verbatim in standalone HTML5 players */
+function loadInlineHighCraftRuntime() {
+  const rtPath = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "../src/flat-vector-runtime.mjs");
+  return fs.readFileSync(rtPath, "utf8").replace(/\bexport\s+(?=(function|const|let|var)\b)/g, "");
+}
+
+/** Phase 6: 100% Deterministic Non-AI HTML5 Cinema Assembly (Auto-Inlines Locked High-Craft Actor Runtime + Zero-Jank Pre-Mounted DOM!) */
 export function assembleCinemaHtml(prodDir, outHtmlPath) {
   const abs = path.resolve(prodDir);
   const planPath = path.join(abs, "04-director-plan.json");
@@ -203,14 +209,16 @@ export function assembleCinemaHtml(prodDir, outHtmlPath) {
   const plan = JSON.parse(fs.readFileSync(planPath, "utf8"));
   const shotsDir = path.join(abs, "shots");
   const shots = plan.shots || [];
+  const castSpecs = plan.cast || {};
+  const inlineRuntime = loadInlineHighCraftRuntime();
 
   const preMountedLayers = shots.map((s) => {
     const svgPath = path.join(shotsDir, `${s.id}.svg`);
     const raw = fs.existsSync(svgPath)
       ? fs.readFileSync(svgPath, "utf8")
-      : `<rect width="1280" height="720" fill="#101a30"/><text x="640" y="360" text-anchor="middle" fill="#8fb3e8" font-size="24">${s.id} · ${s.size} · ${s.cam}</text>`;
+      : `<rect width="1280" height="720" fill="#101a30"/>`;
     const scoped = scopeShotSvgIds(raw, s.id);
-    return `<g id="layer-${s.id}" style="display:none;opacity:0"><g id="cam-${s.id}">${scoped}</g></g>`;
+    return `<g id="layer-${s.id}" style="display:none;opacity:0"><g id="cam-${s.id}">${scoped}<g id="actors-${s.id}"></g></g></g>`;
   }).join("\n");
 
   const totalDur = Number(plan.total_duration_sec || 30);
@@ -250,39 +258,35 @@ export function assembleCinemaHtml(prodDir, outHtmlPath) {
     <span id="tlabel" style="font-size:12px;color:#9bc0eb">00.0 / ${totalDur.toFixed(1)}s</span>
   </div>
   <script>
+    ${inlineRuntime}
     const SHOTS = ${JSON.stringify(shots)};
+    const CAST = ${JSON.stringify(castSpecs)};
     const TOTAL = ${totalDur};
     if (new URLSearchParams(location.search).get("hud") === "0") document.body.classList.add("capture");
     let t = 0, playing = false;
-    const clamp01 = (v) => Math.max(0, Math.min(1, v));
-    const lerp = (a, b, p) => a + (b - a) * clamp01(p);
-    function snappyEase(p) {
-      p = clamp01(p);
-      const s = p * p * (3 - 2 * p);
-      const q = 1 - Math.pow(1 - p, 4);
-      return p < 0.15 ? lerp(s, q, p / 0.15) : q;
-    }
-    function camMatrix(cam, localT, dur) {
-      const pRaw = clamp01(localT / Math.max(0.05, dur));
-      const moveFrac = /whip|punch/i.test(cam) ? 0.28 : /snap/i.test(cam) ? 0.42 : 0.55;
-      const e = snappyEase(clamp01(pRaw / moveFrac));
-      let s = 1.04, tx = 0, ty = 0;
-      if (/crane_down/i.test(cam)) { s = lerp(1.22, 1.0, e); ty = lerp(-56, 4, e); }
-      else if (/crane_up/i.test(cam)) { s = lerp(1.18, 1.0, e); ty = lerp(48, -6, e); }
-      else if (/whip_pan|whip_push/i.test(cam)) { s = lerp(1.04, 1.18, e); tx = lerp(-54, 14, e); }
-      else if (/punch|pulse_zoom/i.test(cam)) { s = lerp(1.02, 1.24, e); }
-      else if (/push|dolly_in|zoom/i.test(cam)) { s = lerp(1.0, 1.16, e); ty = lerp(6, -8, e); }
-      else if (/pan_right|track/i.test(cam)) { s = 1.10; tx = lerp(-58, 52, e); }
-      else if (/handheld/i.test(cam)) { s = lerp(1.06, 1.18, e); tx = Math.sin(localT*42)*5; ty = Math.cos(localT*37)*3.8; }
-      return \`translate(640,360) scale(\${s.toFixed(3)}) translate(\${(-640-tx).toFixed(1)},\${(-360-ty).toFixed(1)})\`;
-    }
 
-    // Cache DOM references ONCE (zero innerHTML churn -> buttery 60fps transitions!)
+    // Cache DOM references ONCE (zero stage innerHTML churn -> buttery 60fps transitions!)
     const layers = SHOTS.map(s => ({
       shot: s,
       layer: document.getElementById("layer-" + s.id),
       cam: document.getElementById("cam-" + s.id),
+      actors: document.getElementById("actors-" + s.id),
     }));
+
+    function renderDeclarativeActors(shot, localT, dur) {
+      if (!Array.isArray(shot.actors) || shot.actors.length === 0) return "";
+      const p = clamp01(localT / Math.max(0.05, dur));
+      return shot.actors.map(a => {
+        const spec = a.spec || CAST[a.cast_id];
+        if (!spec) return "";
+        const ax = a.toX !== undefined ? lerp(a.x, a.toX, easeOutQuart(p)) : a.x;
+        const ay = a.toY !== undefined ? lerp(a.y, a.toY, easeOutQuart(p)) : a.y;
+        return renderHighCraftActorSvg({
+          x: ax, y: ay, scale: a.scale || 1, view: a.view || "three_quarter",
+          facing: a.facing ?? 1, action: a.action || "idle", t, expr: a.expr || "neutral", spec,
+        });
+      }).join("");
+    }
 
     function render() {
       const idx = Math.max(0, SHOTS.findIndex(s => t >= s.start && t < s.end));
@@ -293,14 +297,16 @@ export function assembleCinemaHtml(prodDir, outHtmlPath) {
 
       for (let i = 0; i < layers.length; i++) {
         const item = layers[i];
+        const dur = item.shot.end - item.shot.start;
         if (i === idx) {
           item.layer.style.display = "inline";
           item.layer.style.opacity = inDissolve ? clamp01(lt / d).toFixed(3) : "1";
-          item.cam.setAttribute("transform", camMatrix(item.shot.cam || "", lt, item.shot.end - item.shot.start));
+          item.cam.setAttribute("transform", evaluateSnappyCamera(item.shot.cam || "", lt, dur).svgTransform);
+          if (item.shot.actors?.length) item.actors.innerHTML = renderDeclarativeActors(item.shot, lt, dur);
         } else if (inDissolve && i === idx - 1) {
           item.layer.style.display = "inline";
           item.layer.style.opacity = "1";
-          item.cam.setAttribute("transform", camMatrix(item.shot.cam || "", item.shot.end - item.shot.start, item.shot.end - item.shot.start));
+          item.cam.setAttribute("transform", evaluateSnappyCamera(item.shot.cam || "", dur, dur).svgTransform);
         } else if (item.layer.style.display !== "none") {
           item.layer.style.display = "none";
           item.layer.style.opacity = "0";

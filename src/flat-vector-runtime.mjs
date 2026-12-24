@@ -252,18 +252,22 @@ function renderHighCraftHead(spec, view, t, mouthOpen, expr = "neutral") {
     ? `<ellipse cx="-8" cy="2" rx="6.5" ry="9" fill="${c.skin}"/><path d="M -9,-2 Q -5,2 -9,6" fill="none" stroke="${c.skinShadow}" stroke-width="1.8" stroke-linecap="round"/>`
     : `<ellipse cx="${(-35 + fx * 0.2).toFixed(1)}" cy="2" rx="6.2" ry="9.2" fill="${c.skinShadow}"/><ellipse cx="${(35 + fx * 0.2).toFixed(1)}" cy="2" rx="${isThreeQ ? 4.2 : 6.2}" ry="9.2" fill="${c.skin}"/>`;
 
-  // Layered Back Hair with sheen
+  // Layered Back Hair with sheen (supports both generic multi-genre styles & classic fairytale aliases)
+  const hk = spec.headKind || "short_hero";
   let backHair = "";
-  if (spec.headKind === "snow_white") {
+  if (hk === "snow_white" || hk === "classic_bob") {
     backHair = isSide
       ? `<path d="M -44,-4 C -50,-48 -12,-66 28,-54 C 46,-46 48,-18 38,10 C 30,28 -18,40 -38,26 C -48,18 -48,8 -44,-4 Z" fill="${hair}"/>
          <path d="M -34,-26 C -22,-54 12,-56 30,-42 C 14,-46 -12,-42 -26,-20 Z" fill="${hairHi}" opacity="0.55"/>`
       : `<path d="M -54,-4 C -56,-52 -24,-68 0,-68 C 24,-68 56,-52 54,-4 C 56,24 42,38 22,36 L -22,36 C -42,38 -56,24 -54,-4 Z" fill="${hair}"/>
          <path d="M -40,-24 C -32,-54 -10,-62 12,-58 C -6,-52 -24,-42 -32,-20 Z" fill="${hairHi}" opacity="0.50"/>`;
-  } else if (spec.headKind === "queen") {
+  } else if (hk === "long_flowing") {
+    backHair = `<path d="M -52,-8 C -56,-54 -24,-70 0,-70 C 24,-70 56,-54 52,-8 L 58,64 C 36,78 -36,78 -58,64 Z" fill="${hair}"/>
+                <path d="M -42,-24 C -32,-54 -8,-62 14,-58 C -8,-50 -24,-34 -34,42 L -46,44 Z" fill="${hairHi}" opacity="0.45"/>`;
+  } else if (hk === "queen" || hk === "royal_hood") {
     backHair = `<path d="M -48,-12 C -52,-58 -22,-74 0,-74 C 22,-74 52,-58 48,-12 L 44,38 C 26,48 -26,48 -44,38 Z" fill="#281245"/>
                 <path d="M -44,-12 C -46,-48 -22,-66 -6,-68 C -24,-54 -34,-28 -34,36 L -44,38 Z" fill="#3c1e66" opacity="0.55"/>`;
-  } else if (spec.headKind === "prince" || spec.headKind === "huntsman") {
+  } else if (hk === "prince" || hk === "huntsman" || hk === "short_hero" || hk === "bearded_ranger") {
     backHair = isSide
       ? `<path d="M -40,-8 C -44,-50 -10,-64 26,-52 C 42,-44 42,-20 34,2 C 24,18 -20,24 -38,12 Z" fill="${hair}"/>
          <path d="M -28,-32 C -14,-54 14,-52 28,-40 C 12,-44 -10,-40 -22,-24 Z" fill="${hairHi}" opacity="0.45"/>`
