@@ -132,8 +132,8 @@ assert.equal(noActorsPlan.passed, false, "Narrative shot with missing actors[] m
 // 5. Multi-Genre High-Craft Actor & Phase 6 Deterministic Assembly Smoke Test (shared stages + audio + subtitles + atmosphere)
 const baseColors = { skin: "#ffe4d4", skinShadow: "#e8bea8", top: "#2858a1", topShadow: "#1b3e75", bottom: "#24385c", bottomShadow: "#16233b", accent: "#d93244", accentShadow: "#9e1b2c", shoe: "#3d281a", shoeShadow: "#26180f" };
 for (const [hk, outfit, acc] of [["ponytail", "suit", "glasses"], ["bun", "hanfu", "none"], ["short_hero", "spacesuit", "visor"]]) {
-  const svg = renderHighCraftActorSvg({ x: 640, y: 600, view: "three_quarter", action: "talk", t: 0.4, speechLevel: 0.6, spec: { headKind: hk, outfit, accessory: acc, colors: baseColors } });
-  assert.ok(svg.includes("<path") && svg.includes("#fffaf7"), `High-craft actor failed for ${hk}/${outfit}/${acc}`);
+  const svg = renderHighCraftActorSvg({ x: 640, y: 600, view: "three_quarter", facing: "left", action: "proud_question", t: 0.4, speechLevel: 0.6, spec: { headKind: hk, outfit, accessory: acc, colors: baseColors } });
+  assert.ok(svg.includes("<path") && svg.includes("#fffaf7") && !svg.includes("NaN"), `High-craft actor failed for ${hk}/${outfit}/${acc}`);
 }
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cinevec-studio-test-"));
 fs.mkdirSync(path.join(tmpDir, "stages"), { recursive: true });

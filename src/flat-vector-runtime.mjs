@@ -502,6 +502,28 @@ function renderHighCraftHead(spec, view, t, mouthOpen, expr, uid) {
 /**
  * Commercial Storybook Illustration Pure-Vector Full-Body Actor Renderer (v17.1)
  */
+export function normalizeFacing(facing) {
+  if (typeof facing === "number" && Number.isFinite(facing)) return facing < 0 ? -1 : 1;
+  if (typeof facing === "string") {
+    const s = facing.trim().toLowerCase();
+    if (s === "left" || s === "-1") return -1;
+  }
+  return 1;
+}
+
+export function normalizeAction(action) {
+  const s = String(action || "idle").toLowerCase();
+  if (["idle", "walk", "run", "wave", "talk", "bow", "command", "shock"].includes(s)) return s;
+  if (/run|flee|escape|chase/.test(s)) return "run";
+  if (/walk|stride|step|patrol/.test(s)) return "walk";
+  if (/wave|greet|cheer/.test(s)) return "wave";
+  if (/command|order|point|anger|fury/.test(s)) return "command";
+  if (/shock|gasp|fear|startle|prick/.test(s)) return "shock";
+  if (/talk|speak|wish|question|mercy|plead/.test(s)) return "talk";
+  if (/bow|kneel/.test(s)) return "bow";
+  return "idle";
+}
+
 export function renderHighCraftActorSvg({
   x = 640,
   y = 600,
@@ -509,21 +531,27 @@ export function renderHighCraftActorSvg({
   view = "front",
   facing = 1,
   action = "idle",
+  pose: poseAlias,
   t = 0,
   speechLevel,
   expr = "neutral",
   spec: rawSpec,
 }) {
   const spec = normalizeActorSpec(rawSpec);
+  const safeX = Number.isFinite(Number(x)) ? Number(x) : 640;
+  const safeY = Number.isFinite(Number(y)) ? Number(y) : 600;
+  const safeScale = Number.isFinite(Number(scale)) && Number(scale) > 0 ? Number(scale) : 1;
+  const safeFacing = normalizeFacing(facing);
+  const safeAction = normalizeAction(action !== "idle" ? action : (poseAlias || action));
   const uid = `hc${++__actorUidCounter}`;
-  const pose = evaluateFlatVectorPose(view, action, t, speechLevel);
+  const pose = evaluateFlatVectorPose(view, safeAction, t, speechLevel);
   const isSide = view === "side";
   const isThreeQ = view === "three_quarter";
   const wMul = spec.build === "stocky" ? 1.22 : spec.build === "slim" ? 0.94 : 1.0;
   const c = spec.colors;
   const isGown = spec.outfit === "bell_gown" || spec.outfit === "robe" || spec.outfit === "hanfu";
   const isLongSleeve = spec.outfit === "tunic" || spec.outfit === "jumpsuit" || spec.outfit === "suit" || spec.outfit === "casual" || spec.outfit === "hanfu" || spec.outfit === "spacesuit";
-  const isRun = action === "run";
+  const isRun = safeAction === "run";
 
   const bodiceL = (isSide ? -20 : isThreeQ ? -28 : -30) * wMul;
   const bodiceR = (isSide ? 22 : isThreeQ ? 23 : 30) * wMul;
@@ -648,7 +676,7 @@ export function renderHighCraftActorSvg({
 
   const headNod = pose.mouthOpen > 0.1 ? Math.sin(t * 7.0) * 2.2 : isRun ? -4 : 0;
 
-  return `<g transform="translate(${x.toFixed(1)}, ${y.toFixed(1)}) scale(${(facing * scale).toFixed(3)}, ${scale.toFixed(3)})">
+  return `<g transform="translate(${safeX.toFixed(1)}, ${safeY.toFixed(1)}) scale(${(safeFacing * safeScale).toFixed(3)}, ${safeScale.toFixed(3)})">
     ${bodyDefs}
     <ellipse cx="0" cy="0" rx="${isSide ? 52 : 58 * wMul}" ry="10" fill="#091224" opacity="0.48"/>
     <g transform="translate(0, ${pose.bobY.toFixed(2)})">
