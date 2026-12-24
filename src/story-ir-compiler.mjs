@@ -236,7 +236,11 @@ export function compileStoryIrToDirectorPlan(ir, opts = {}) {
     cursor = end;
     const id = `sh${String(shotSeq++).padStart(2, "0")}`;
     const focusActor = (actors || []).find((a) => a.cast_id === speaker) || (actors || [])[0];
-    const resolvedFocusX = Number.isFinite(focusX) ? focusX : (focusActor ? focusActor.x : 640);
+    // For 2-actor MCU, center framing between both actors so neither is edge-clipped; for 1-actor CU/MCU, lock onto the subject!
+    const twoActorMidX = (actors || []).length === 2 && size === "MCU"
+      ? Math.round((actors[0].x + actors[1].x) / 2)
+      : null;
+    const resolvedFocusX = Number.isFinite(focusX) ? focusX : (twoActorMidX ?? (focusActor ? focusActor.x : 640));
     const resolvedFocusY = Number.isFinite(focusY) ? focusY : (size === "CU" ? 315 : size === "MCU" ? 355 : 360);
     const shot = {
       id,

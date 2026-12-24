@@ -260,7 +260,29 @@ const server = http.createServer((req, res) => {
     : path.join(PUBLIC_DIR, pathname.replace(/^\/+/, ""));
   if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
     const ext = path.extname(filePath).toLowerCase();
-    res.writeHead(200, { "Content-Type": MIME[ext] || "application/octet-stream", "Content-Length": fs.statSync(filePath).size });
+    const stat = fs.statSync(filePath);
+    const contentType = MIME[ext] || "application/octet-stream";
+    const range = req.headers.range;
+    if (range) {
+      const m = /bytes=(\d*)-(\d*)/.exec(range);
+      const start = m && m[1] ? Number(m[1]) : 0;
+      const end = m && m[2] ? Math.min(stat.size - 1, Number(m[2])) : stat.size - 1;
+      if (start <= end && start < stat.size) {
+        res.writeHead(206, {
+          "Content-Type": contentType,
+          "Accept-Ranges": "bytes",
+          "Content-Range": `bytes ${start}-${end}/${stat.size}`,
+          "Content-Length": end - start + 1,
+        });
+        fs.createReadStream(filePath, { start, end }).pipe(res);
+        return;
+      }
+    }
+    res.writeHead(200, {
+      "Content-Type": contentType,
+      "Accept-Ranges": "bytes",
+      "Content-Length": stat.size,
+    });
     fs.createReadStream(filePath).pipe(res);
     return;
   }
