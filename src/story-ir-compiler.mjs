@@ -192,6 +192,7 @@ export function compileStoryIrToDirectorPlan(ir) {
       id,
       scene: sceneId,
       stage_id: stageId,
+      ...(stageMap[stageId]?.preset ? { stage_preset: stageMap[stageId].preset } : {}),
       size,
       type,
       cam,
@@ -362,7 +363,10 @@ export function compileStoryIrToDirectorPlan(ir) {
   return {
     schema: "cinevec.director-plan/v2",
     compiled_from: ir.schema || "cinevec.story-ir/v1",
+    project: ir.project || title,
     title,
+    fps: Number(ir.fps || 24),
+    total_duration_sec: round2(cursor),
     canvas: {
       width: 1280,
       height: 720,

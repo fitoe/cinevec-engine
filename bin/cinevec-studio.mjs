@@ -32,6 +32,13 @@ import {
 import { renderStagePresetSvg } from "../src/flat-stage-library.mjs";
 import { compileStoryIrToDirectorPlan } from "../src/story-ir-compiler.mjs";
 import { resolveRoleModel, describeModelRoutingTable } from "../src/studio-model-tiers.mjs";
+import { syncStoryIrAudio } from "../src/audio-first-sync.mjs";
+import {
+  auditProductionContinuity,
+  buildContactSheetHtml,
+  readAssetApproval,
+  writeAssetApproval,
+} from "../src/continuity-auditor.mjs";
 
 const [, , cmd, target, ...rest] = process.argv;
 
@@ -245,16 +252,31 @@ export function buildAssetReviewHtml(prodDir, outHtmlPath) {
     .card-hd{padding:10px 14px;display:flex;justify-content:space-between;align-items:center;background:#16223e;font-size:13px;font-weight:600}
     .tag{font-size:11px;padding:2px 8px;border-radius:99px;background:#244880;color:#d6e8ff}
     .card svg{display:block;width:100%;height:auto;background:#0d1528}
+    .review-bar{position:sticky;top:0;z-index:20;display:flex;gap:12px;align-items:center;justify-content:space-between;background:rgba(13,22,44,.96);border:1px solid rgba(154,198,255,.28);border-radius:10px;padding:12px 16px;margin-bottom:20px}
+    .btn{border:none;border-radius:8px;padding:8px 16px;font-size:13px;font-weight:600;cursor:pointer}
+    .btn-ok{background:#1f7a44;color:#fff}.btn-rej{background:#9b3232;color:#fff}
+    .note-row{display:flex;gap:8px;padding:8px 12px;background:#0e162a;border-top:1px solid rgba(154,198,255,.12)}
+    .note-row input{flex:1;background:#091020;border:1px solid rgba(154,198,255,.22);border-radius:6px;padding:5px 8px;color:#eef3ff;font-size:12px}
+    #approval-status{font-size:13px;color:#ffd580;font-weight:600}
   </style>
 </head>
 <body>
-  <h1>${plan.project || "CineVec"} · 导演素材审核台</h1>
-  <p class="sub">请审核以下全部角色（正面 / 3/4 说话 / 侧面迈步）与场景/特写素材；确认满意后在对话中回复「通过/继续」即可进入成片组装。</p>
+  <div class="review-bar">
+    <div>
+      <h1>${plan.project || plan.title || "CineVec"} · 导演素材审核台</h1>
+      <p class="sub" style="margin-bottom:0">审核全部角色（正面 / 3/4 说话 / 侧面迈步）与场景/特写素材；可直接点击「批准全部素材」或在任意卡片下填写修改意见后提交驳回。</p>
+    </div>
+    <div style="display:flex;gap:10px;align-items:center">
+      <span id="approval-status">状态：待审核</span>
+      <button class="btn btn-ok" id="btn-approve">✓ 批准全部素材</button>
+      <button class="btn btn-rej" id="btn-reject">✗ 提交驳回意见</button>
+    </div>
+  </div>
   <h2>一、角色定稿审核（${Object.keys(cast).length} 位 · @cinevec/engine 高清锁定渲染）</h2>
   <div class="grid" id="cast-grid"></div>
   <h2>二、场景与特写道具审核（${stageCards.length} 项）</h2>
   <div class="grid">
-    ${stageCards.map((c) => `<div class="card"><div class="card-hd"><span>${c.id}</span><span class="tag">${c.kind}</span></div><svg viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">${c.svg}</svg></div>`).join("\n")}
+    ${stageCards.map((c) => `<div class="card"><div class="card-hd"><span>${c.id}</span><span class="tag">${c.kind}</span></div><svg viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">${c.svg}</svg><div class="note-row"><input data-item-id="${c.id}" placeholder="若需修改 ${c.id}，在此填写导演意见（留空=通过）"/></div></div>`).join("\n")}
   </div>
   <script>
     ${inlineRuntime}
@@ -272,9 +294,32 @@ export function buildAssetReviewHtml(prodDir, outHtmlPath) {
         '<text x="115" y="305" text-anchor="middle" fill="#9ab8e0" font-size="13">正面 · 挥手</text>' +
         '<text x="300" y="305" text-anchor="middle" fill="#9ab8e0" font-size="13">3/4 · 说话</text>' +
         '<text x="485" y="305" text-anchor="middle" fill="#9ab8e0" font-size="13">侧面 · 迈步</text>';
-      card.innerHTML = \`<div class="card-hd"><span>\${id}</span><span class="tag">\${spec.headKind || ""} · \${spec.outfit || ""}</span></div><svg viewBox="0 0 600 320" xmlns="http://www.w3.org/2000/svg">\${svgInner}</svg>\`;
+      card.innerHTML = \`<div class="card-hd"><span>\${id}</span><span class="tag">\${spec.headKind || ""} · \${spec.outfit || ""}</span></div><svg viewBox="0 0 600 320" xmlns="http://www.w3.org/2000/svg">\${svgInner}</svg><div class="note-row"><input data-item-id="cast:\${id}" placeholder="若需调整角色 \${id} 造型/配色，在此填写意见（留空=通过）"/></div>\`;
       grid.appendChild(card);
     }
+    async function submitApproval(status) {
+      const rejected_items = {};
+      document.querySelectorAll("input[data-item-id]").forEach((el) => {
+        const v = el.value.trim();
+        if (v) rejected_items[el.dataset.itemId] = v;
+      });
+      const stEl = document.getElementById("approval-status");
+      try {
+        const res = await fetch("/api/approval", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status, rejected_items }),
+        });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        stEl.textContent = data.status === "APPROVED" ? "已批准 ✓（ASSET_APPROVAL.json 已写入）" : "已提交驳回意见 ✗（ASSET_APPROVAL.json 已写入）";
+        stEl.style.color = data.status === "APPROVED" ? "#9bf2bc" : "#ff9b9b";
+      } catch {
+        stEl.textContent = "离线静态模式：请在对话中直接回复「通过」或具体修改意见";
+      }
+    }
+    document.getElementById("btn-approve").addEventListener("click", () => submitApproval("APPROVED"));
+    document.getElementById("btn-reject").addEventListener("click", () => submitApproval("REJECTED"));
   </script>
 </body>
 </html>`;
@@ -852,6 +897,22 @@ if (isMain) {
       console.error(check.violations.join("\n"));
       process.exit(1);
     }
+  } else if (cmd === "audio" && target) {
+    const res = syncStoryIrAudio(target, { dryRun: Boolean(flags["dry-run"]) });
+    console.log(JSON.stringify(res, null, 2));
+  } else if (cmd === "audit" && target) {
+    const res = auditProductionContinuity(target);
+    console.log(JSON.stringify(res, null, 2));
+    if (!res.passed) process.exit(1);
+  } else if (cmd === "contact-sheet" && target) {
+    const out = buildContactSheetHtml(target, flags.out, loadInlineHighCraftRuntime());
+    console.log(`[CINEVEC-STUDIO CONTACT-SHEET] Built -> ${out}`);
+  } else if (cmd === "approve" && target) {
+    const { path: fp, record } = writeAssetApproval(target, {
+      status: flags.reject ? "REJECTED" : "APPROVED",
+      global_note: flags.note || "",
+    });
+    console.log(`[CINEVEC-STUDIO APPROVE] ${record.status} -> ${fp}`);
   } else if (cmd === "check" && target) cmdCheck(target);
   else if (cmd === "status" && target) cmdStatus(target);
   else if (cmd === "asset-review" && target) {
@@ -860,8 +921,31 @@ if (isMain) {
     if (flags.serve) {
       const port = Number(flags.port || 7880);
       const html = fs.readFileSync(out, "utf8");
-      http.createServer((_, res) => { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }); res.end(html); })
-        .listen(port, "127.0.0.1", () => console.log(`[CINEVEC-STUDIO ASSET-REVIEW] Serving at http://127.0.0.1:${port}/`));
+      http.createServer((req, res) => {
+        if (req.method === "GET" && req.url === "/api/approval") {
+          res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+          res.end(JSON.stringify(readAssetApproval(target)));
+          return;
+        }
+        if (req.method === "POST" && req.url === "/api/approval") {
+          let body = "";
+          req.on("data", (chunk) => { body += chunk; });
+          req.on("end", () => {
+            try {
+              const parsed = JSON.parse(body || "{}");
+              const { record } = writeAssetApproval(target, parsed);
+              res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+              res.end(JSON.stringify(record));
+            } catch (e) {
+              res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
+              res.end(JSON.stringify({ error: e.message }));
+            }
+          });
+          return;
+        }
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+        res.end(html);
+      }).listen(port, "127.0.0.1", () => console.log(`[CINEVEC-STUDIO ASSET-REVIEW] Interactive Review Server at http://127.0.0.1:${port}/`));
     }
   } else if (cmd === "director-entry" && target) {
     const out = generateDirectorEntry(target, flags.out);
@@ -872,6 +956,6 @@ if (isMain) {
   } else if (cmd === "produce" && target) {
     cmdProduce(target).catch((e) => { console.error(e.message || e); process.exit(1); });
   } else {
-    console.log("Usage:\n  cinevec-studio models\n  cinevec-studio compile        <story-ir.json> [--out <04-director-plan.json>]\n  cinevec-studio check          <productionDir>\n  cinevec-studio status         <productionDir>\n  cinevec-studio asset-review   <productionDir> [--serve --port 7880]\n  cinevec-studio director-entry <productionDir>\n  cinevec-studio assemble       <productionDir> [--out <file.html>]\n  cinevec-studio produce        <storyFile> --out <productionDir> [--episodes 1] [--dry-run]");
+    console.log("Usage:\n  cinevec-studio models\n  cinevec-studio compile        <story-ir.json> [--out <04-director-plan.json>]\n  cinevec-studio audio          <productionDir> [--dry-run]\n  cinevec-studio audit          <productionDir>\n  cinevec-studio contact-sheet  <productionDir> [--out <contact_sheet.html>]\n  cinevec-studio approve        <productionDir> [--reject --note '...']\n  cinevec-studio check          <productionDir>\n  cinevec-studio status         <productionDir>\n  cinevec-studio asset-review   <productionDir> [--serve --port 7880]\n  cinevec-studio director-entry <productionDir>\n  cinevec-studio assemble       <productionDir> [--out <file.html>]\n  cinevec-studio produce        <storyFile> --out <productionDir> [--episodes 1] [--dry-run]");
   }
 }
