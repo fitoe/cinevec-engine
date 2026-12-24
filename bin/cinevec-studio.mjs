@@ -201,6 +201,109 @@ function loadInlineHighCraftRuntime() {
   return fs.readFileSync(rtPath, "utf8").replace(/\bexport\s+(?=(function|const|let|var)\b)/g, "");
 }
 
+/** Generate a standard `@cinevec/engine` `<DirectorShell>` TSX entry so previews use the engine's built-in `@remotion/player` & control bar (zero rebuilt control bar!) */
+export function generateDirectorEntry(prodDir, outEntryPath) {
+  const abs = path.resolve(prodDir);
+  const planPath = path.join(abs, "04-director-plan.json");
+  if (!fs.existsSync(planPath)) throw new Error(`Missing 04-director-plan.json in ${abs}`);
+  const plan = JSON.parse(fs.readFileSync(planPath, "utf8"));
+  const fps = Number(plan.fps || 24);
+  const totalFrames = Math.max(24, Math.round(Number(plan.total_duration_sec || 30) * fps));
+  const shots = plan.shots || [];
+  const stageSvgs = {};
+  for (const s of shots) {
+    const candidates = [
+      path.join(abs, "shots", `${s.id}.svg`),
+      s.stage_id ? path.join(abs, "stages", `${s.stage_id}.svg`) : "",
+      s.scene ? path.join(abs, "stages", `${s.scene}.svg`) : "",
+    ];
+    const fp = candidates.find((p) => p && fs.existsSync(p));
+    stageSvgs[s.id] = fp ? scopeShotSvgIds(fs.readFileSync(fp, "utf8"), s.id) : `<rect width="1280" height="720" fill="#101a30"/>`;
+  }
+  const tsx = `import React from "react";
+import { AbsoluteFill, Audio, Sequence, useCurrentFrame, useVideoConfig } from "remotion";
+import { mountDirectorShell } from "@cinevec/engine/director-shell";
+import { evaluateSnappyCamera, renderHighCraftActorSvg, clamp01, lerp, easeOutCubic } from "@cinevec/engine/flat-vector-runtime";
+
+const PLAN = ${JSON.stringify(plan)};
+const STAGE_SVGS: Record<string, string> = ${JSON.stringify(stageSvgs)};
+
+const StudioFilm: React.FC = () => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const t = frame / Math.max(1, fps);
+  const shots = PLAN.shots || [];
+  const cast = PLAN.cast || {};
+  const voices = PLAN.audio_tracks?.voices || [];
+  const activeV = voices.find((v: any) => t >= v.start && t < v.start + (v.duration || 3) + 0.12);
+
+  const idx = Math.max(0, shots.findIndex((s: any) => t >= s.start && t < s.end));
+  const cur = shots[idx] || shots[shots.length - 1];
+  const prev = idx > 0 ? shots[idx - 1] : null;
+  const lt = cur ? t - cur.start : 0;
+  const d = cur?.dissolve_in || 0.28;
+  const inDissolve = Boolean(prev && lt < d);
+
+  const renderLayer = (shot: any, localT: number, opacity: number) => {
+    const dur = Math.max(0.1, shot.end - shot.start);
+    const cam = evaluateSnappyCamera(shot.cam || "", localT, dur).svgTransform;
+    const p = clamp01(localT / dur);
+    const actorsMarkup = (shot.actors || []).map((a: any) => {
+      const spec = a.spec || cast[a.cast_id];
+      if (!spec) return "";
+      const ax = a.toX !== undefined ? lerp(a.x, a.toX, easeOutCubic(p)) : a.x;
+      const ay = a.toY !== undefined ? lerp(a.y, a.toY, easeOutCubic(p)) : a.y;
+      const sp = activeV && activeV.speaker_cast_id === a.cast_id ? 0.65 : (a.speechLevel ?? 0);
+      return renderHighCraftActorSvg({ x: ax, y: ay, scale: a.scale || 1, view: a.view || "three_quarter", facing: a.facing ?? 1, action: a.action || "idle", t, speechLevel: sp, expr: a.expr || "neutral", spec });
+    }).join("");
+    return (
+      <g key={shot.id} opacity={opacity}>
+        <g transform={cam} dangerouslySetInnerHTML={{ __html: (STAGE_SVGS[shot.id] || "") + actorsMarkup }} />
+      </g>
+    );
+  };
+
+  const subText = activeV?.line || cur?.subtitle || "";
+  return (
+    <AbsoluteFill style={{ backgroundColor: "#060a14" }}>
+      {PLAN.audio_tracks?.bgm?.src && <Audio src={PLAN.audio_tracks.bgm.src} volume={activeV ? (PLAN.audio_tracks.bgm.duck_to ?? 0.16) : (PLAN.audio_tracks.bgm.volume ?? 0.3)} />}
+      {voices.map((v: any) => v.src ? (
+        <Sequence key={v.id} from={Math.round(v.start * fps)} durationInFrames={Math.max(1, Math.round((v.duration || 3) * fps))}>
+          <Audio src={v.src} volume={v.volume ?? 1} />
+        </Sequence>
+      ) : null)}
+      <svg viewBox="0 0 1280 720" width="1280" height="720" style={{ width: "100%", height: "100%" }}>
+        <defs>
+          <radialGradient id="ds_vig" cx="50%" cy="50%" r="68%">
+            <stop offset="58%" stopColor="#000" stopOpacity="0" />
+            <stop offset="100%" stopColor="#02050d" stopOpacity="0.42" />
+          </radialGradient>
+        </defs>
+        {inDissolve && prev && renderLayer(prev, prev.end - prev.start, 1)}
+        {cur && renderLayer(cur, lt, inDissolve ? clamp01(lt / d) : 1)}
+        <rect width="1280" height="720" fill="url(#ds_vig)" />
+        {subText && (
+          <g>
+            <text x="642" y="668" textAnchor="middle" fill="#000" opacity="0.72" fontSize="25" fontWeight="600">{subText}</text>
+            <text x="640" y="666" textAnchor="middle" fill="#fff" fontSize="25" fontWeight="600">{subText}</text>
+          </g>
+        )}
+      </svg>
+    </AbsoluteFill>
+  );
+};
+
+mountDirectorShell({
+  projectTitle: PLAN.project || "CineVec Studio Film",
+  episodes: [{ id: PLAN.project || "ep01", label: "第一幕", subtitle: "CineVec DirectorShell", frames: ${totalFrames}, fps: ${fps}, width: 1280, height: 720, component: StudioFilm }],
+});
+`;
+  const targetTsx = path.resolve(outEntryPath || path.join(abs, "src", "director-entry.tsx"));
+  fs.mkdirSync(path.dirname(targetTsx), { recursive: true });
+  fs.writeFileSync(targetTsx, tsx, "utf8");
+  return targetTsx;
+}
+
 /** Phase 6: 100% Deterministic Non-AI HTML5 Cinema Assembly (Auto-Inlines Locked High-Craft Actor Runtime + Audio/Lip-Sync/Subtitles/Atmosphere + Zero-Jank 60fps DOM!) */
 export function assembleCinemaHtml(prodDir, outHtmlPath) {
   const abs = path.resolve(prodDir);
@@ -622,7 +725,10 @@ const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve
 if (isMain) {
   if (cmd === "check" && target) cmdCheck(target);
   else if (cmd === "status" && target) cmdStatus(target);
-  else if (cmd === "assemble" && target) {
+  else if (cmd === "director-entry" && target) {
+    const out = generateDirectorEntry(target, flags.out);
+    console.log(`[CINEVEC-STUDIO DIRECTOR-ENTRY] Built -> ${out}\nPreview via: npx cinevec-preview --entry "${out}"`);
+  } else if (cmd === "assemble" && target) {
     const out = assembleCinemaHtml(target, flags.out);
     console.log(`[CINEVEC-STUDIO ASSEMBLE] Built -> ${out}`);
   } else if (cmd === "produce" && target) {
