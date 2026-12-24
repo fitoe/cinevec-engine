@@ -634,7 +634,32 @@ function cmdCheck(prodDir) {
     }
   }
   const planFile = path.join(abs, "04-director-plan.json");
-  if (fs.existsSync(planFile)) results.push(gateDirectorPlan(JSON.parse(fs.readFileSync(planFile, "utf8"))));
+  if (fs.existsSync(planFile)) {
+    const plan = JSON.parse(fs.readFileSync(planFile, "utf8"));
+    results.push(gateDirectorPlan(plan));
+
+    // Audio file existence gate (resolved relative to `<prodDir>/previews/` where HTML5 player lives)
+    const audioViolations = [];
+    const previewBase = path.join(abs, "previews");
+    const checkAudioSrc = (label, src) => {
+      if (!src || /^https?:|^data:/i.test(src)) return;
+      const resolved = path.resolve(previewBase, src);
+      if (!fs.existsSync(resolved)) {
+        audioViolations.push(`Missing audio file for ${label}: '${src}' (resolved: ${resolved}).`);
+      }
+    };
+    if (plan.audio_tracks?.bgm?.src) checkAudioSrc("bgm", plan.audio_tracks.bgm.src);
+    for (const s of plan.audio_tracks?.sfx || []) checkAudioSrc(`sfx:${s.id}`, s.src);
+    for (const v of plan.audio_tracks?.voices || []) checkAudioSrc(`voice:${v.id}`, v.src);
+    if (plan.audio_tracks) {
+      results.push({
+        passed: audioViolations.length === 0,
+        gate: `L4-AUDIO-PATHS:${plan.project || "unknown"}`,
+        violations: audioViolations,
+        metrics: { checked: (plan.audio_tracks.bgm ? 1 : 0) + (plan.audio_tracks.sfx?.length || 0) + (plan.audio_tracks.voices?.length || 0) },
+      });
+    }
+  }
 
   const assetsDir = path.join(abs, "assets");
   if (fs.existsSync(assetsDir)) {

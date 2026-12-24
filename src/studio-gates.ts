@@ -71,6 +71,8 @@ const BROLL_SIZES = new Set(["EWS", "BROLL"]);
 const BROLL_TYPES = new Set(["broll", "montage", "establishing_broll"]);
 const CLOSEUP_SIZES = new Set(["ECU", "CU", "MCU", "OTS"]);
 const STATIC_CAMS = new Set(["static", "none", "fixed", ""]);
+const VALID_CAM_REGEX = /crane_down|crane_up|whip_pan|whip_push|punch|pulse_zoom|snap_push|dolly_in|push|pull_back|pan_right|pan_left|track|tilt_down|tilt_up|handheld|macro|soft_zoom|drift_right|drift_left/i;
+const VALID_ATMOSPHERES = new Set(["none", "snow", "petals", "fireflies", "embers"]);
 const VALID_HEAD_KINDS = new Set([
   "snow_white", "queen", "mother", "prince", "huntsman",
   "classic_bob", "long_flowing", "ponytail", "bun", "royal_hood", "short_hero", "bearded_ranger",
@@ -132,11 +134,14 @@ export function gateDirectorPlan(plan: DirectorPlanSpec): GateResult {
   const hasCastMap = Boolean(plan.cast && Object.keys(plan.cast).length > 0);
   const NARRATIVE_TYPES = new Set(["master", "dialogue", "action", "entrance", "reaction"]);
 
-  // Cast schema enum gate: prevents LLM from inventing unrecognized headKind/outfit/color keys!
+  // Cast schema enum gate: prevents LLM from inventing unrecognized headKind/outfit/color keys or putting props into human cast!
   if (hasCastMap && plan.cast) {
     for (const [cid, raw] of Object.entries(plan.cast)) {
       const sp = raw as Record<string, any>;
       if (!sp || typeof sp !== "object") continue;
+      if (/artifact|prop|mirror|weapon|object/i.test(`${cid} ${sp.genre || ""}`)) {
+        violations.push(`Cast '${cid}' looks like a non-human prop/artifact — keep props in stage/shot SVGs, not in human cast.`);
+      }
       if (sp.headKind && !VALID_HEAD_KINDS.has(sp.headKind)) {
         violations.push(`Cast '${cid}' uses unknown headKind '${sp.headKind}'. Allowed: ${[...VALID_HEAD_KINDS].join(", ")}.`);
       }
@@ -160,7 +165,15 @@ export function gateDirectorPlan(plan: DirectorPlanSpec): GateResult {
     const isBroll = BROLL_SIZES.has(s.size) || BROLL_TYPES.has(s.type);
     if (isBroll) brollCount++;
     if (CLOSEUP_SIZES.has(s.size)) cuCount++;
-    if (STATIC_CAMS.has((s.cam || "").trim().toLowerCase())) staticCamCount++;
+    const camStr = (s.cam || "").trim();
+    if (STATIC_CAMS.has(camStr.toLowerCase())) staticCamCount++;
+    else if (!VALID_CAM_REGEX.test(camStr)) {
+      violations.push(`Shot ${s.id} uses unrecognized cam '${camStr}' (will silently fall back to static).`);
+    }
+    const atm = (s as any).atmosphere;
+    if (atm !== undefined && !VALID_ATMOSPHERES.has(String(atm))) {
+      violations.push(`Shot ${s.id} uses unsupported atmosphere '${atm}'. Allowed: ${[...VALID_ATMOSPHERES].join(", ")}.`);
+    }
 
     // Actor-presence guard: when declarative `cast` is used, narrative shots MUST have valid actors (prevents empty-stage bug!)
     if (hasCastMap && NARRATIVE_TYPES.has(s.type)) {

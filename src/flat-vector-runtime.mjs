@@ -62,15 +62,18 @@ export function evaluateSnappyCamera(cam, localT, duration) {
     ty = lerp(4, -5, e);
   } else if (/pull_back/i.test(cam)) {
     s = lerp(1.11, 1.0, e);
-  } else if (/pan_right|track/i.test(cam)) {
+  } else if (/pan_right|track|drift_right/i.test(cam)) {
     s = 1.06;
     tx = lerp(-26, 26, e);
-  } else if (/pan_left/i.test(cam)) {
+  } else if (/pan_left|drift_left/i.test(cam)) {
     s = 1.06;
     tx = lerp(26, -26, e);
   } else if (/tilt_down/i.test(cam)) {
     s = 1.08;
     ty = lerp(-22, 22, e);
+  } else if (/tilt_up/i.test(cam)) {
+    s = 1.08;
+    ty = lerp(22, -22, e);
   } else if (/handheld/i.test(cam)) {
     s = lerp(1.04, 1.11, e);
     tx = Math.sin(localT * 24) * 2.8 + Math.cos(localT * 17) * 1.4;
