@@ -219,7 +219,15 @@ function renderHighCraftHead(spec, view, t, mouthOpen, expr = "neutral") {
   const hairHi = spec.hairHi || "#384c78";
   const iris = spec.irisColor || spec.eyeColor || "#3a4c78";
   const lash = "#181926";
-  const isFemale = spec.headKind === "snow_white" || spec.headKind === "queen" || spec.headKind === "mother";
+  const isFemale =
+    spec.gender === "female" ||
+    spec.headKind === "snow_white" ||
+    spec.headKind === "queen" ||
+    spec.headKind === "mother" ||
+    spec.headKind === "classic_bob" ||
+    spec.headKind === "long_flowing" ||
+    spec.headKind === "ponytail" ||
+    spec.headKind === "bun";
   const isShock = expr === "shock";
 
   // Subtle sculpted nose
@@ -264,6 +272,17 @@ function renderHighCraftHead(spec, view, t, mouthOpen, expr = "neutral") {
   } else if (hk === "long_flowing") {
     backHair = `<path d="M -52,-8 C -56,-54 -24,-70 0,-70 C 24,-70 56,-54 52,-8 L 58,64 C 36,78 -36,78 -58,64 Z" fill="${hair}"/>
                 <path d="M -42,-24 C -32,-54 -8,-62 14,-58 C -8,-50 -24,-34 -34,42 L -46,44 Z" fill="${hairHi}" opacity="0.45"/>`;
+  } else if (hk === "ponytail") {
+    backHair = isSide
+      ? `<path d="M -38,-8 C -42,-48 -10,-62 24,-50 C 40,-42 40,-18 32,2 L -30,12 Z" fill="${hair}"/>
+         <path d="M -34,-26 C -64,-24 -72,14 -58,46 C -42,36 -38,6 -26,-12 Z" fill="${hair}"/>
+         <circle cx="-34" cy="-22" r="7" fill="${c.accent}"/>`
+      : `<path d="M -42,-10 C -44,-52 -20,-64 0,-64 C 20,-64 44,-52 42,-10 C 42,10 34,20 22,20 L -22,20 C -34,20 -42,10 -42,-10 Z" fill="${hair}"/>
+         <path d="M 28,-28 C 56,-20 62,18 46,48 C 34,36 32,6 22,-12 Z" fill="${hair}"/>`;
+  } else if (hk === "bun") {
+    backHair = `<circle cx="${isSide ? -36 : 0}" cy="${isSide ? -36 : -68}" r="18" fill="${hair}"/>
+                <circle cx="${isSide ? -38 : -4}" cy="${isSide ? -40 : -72}" r="7" fill="${hairHi}" opacity="0.5"/>
+                <path d="M -44,-10 C -46,-52 -20,-64 0,-64 C 20,-64 46,-52 44,-10 C 44,12 34,24 22,24 L -22,24 C -34,24 -44,12 -44,-10 Z" fill="${hair}"/>`;
   } else if (hk === "queen" || hk === "royal_hood") {
     backHair = `<path d="M -48,-12 C -52,-58 -22,-74 0,-74 C 22,-74 52,-58 48,-12 L 44,38 C 26,48 -26,48 -44,38 Z" fill="#281245"/>
                 <path d="M -44,-12 C -46,-48 -22,-66 -6,-68 C -24,-54 -34,-28 -34,36 L -44,38 Z" fill="#3c1e66" opacity="0.55"/>`;
@@ -313,9 +332,10 @@ function renderHighCraftHead(spec, view, t, mouthOpen, expr = "neutral") {
           : `<path d="M ${(-21 + fx).toFixed(1)},-13 Q ${(-13 + fx).toFixed(1)},-17.5 ${(-5 + fx).toFixed(1)},-13" fill="none" stroke="${hair}" stroke-width="2.2" stroke-linecap="round"/>
              <path d="M ${(6 + fx * 0.7).toFixed(1)},-13 Q ${(14 + fx * 0.7).toFixed(1)},-17.5 ${(22 + fx * 0.7).toFixed(1)},-13" fill="none" stroke="${hair}" stroke-width="2.2" stroke-linecap="round"/>`);
 
-  // Iconic Headgear & Facial Hair
+  // Iconic Headgear, Facial Hair & Multi-Genre Accessories
   let extras = "";
-  if (spec.headKind === "snow_white") {
+  const acc = spec.accessory || "";
+  if (spec.headKind === "snow_white" || acc === "bow") {
     extras = `<path d="M -36,-35 Q 0,-56 36,-35 Q 34,-44 0,-60 Q -34,-44 -36,-35 Z" fill="#e03648"/>
       <g transform="translate(${(fx * 0.5).toFixed(1)}, -55)">
         <path d="M 0,0 L -24,-12 C -28,-2 -24,8 -14,10 L 0,2 Z" fill="#e03648"/>
@@ -336,18 +356,31 @@ function renderHighCraftHead(spec, view, t, mouthOpen, expr = "neutral") {
     extras = `<path d="M -22,-46 L -18,-66 L -8,-54 L 0,-70 L 8,-54 L 18,-66 L 22,-46 Z" fill="#f2b82e"/>
               <path d="M 0,-70 L 8,-54 L 18,-66 L 22,-46 L 0,-46 Z" fill="#cf8d13"/>
               <circle cx="0" cy="-53" r="3.2" fill="#d93244"/>`;
-  } else if (spec.headKind === "huntsman") {
+  } else if (spec.headKind === "huntsman" || spec.headKind === "bearded_ranger") {
     const beardSvg = isSide
       ? `<path d="M -8,4 C -10,27 8,38 26,32 C 35,28 36,16 33,10 C 26,14 14,15 4,10 C -2,7 -5,4 -8,4 Z" fill="#5c3a22"/>
          <path d="M 2,16 C 12,26 24,28 32,22 C 26,32 8,36 -4,26 Z" fill="#422816" opacity="0.55"/>`
       : isThreeQ
       ? `<path d="M -22,12 C -20,38 26,39 30,11 C 20,18 -10,18 -22,12 Z" fill="#5c3a22"/>`
       : `<path d="M -26,12 C -24,38 24,38 26,12 C 16,18 -16,18 -26,12 Z" fill="#5c3a22"/>`;
-    extras = `<path d="M -42,-16 C -42,-58 -8,-72 28,-56 C 40,-50 44,-36 42,-18 L -42,-18 Z" fill="#234730"/>
-              <path d="M -42,-22 L 42,-22 L 42,-16 L -42,-16 Z" fill="#183322"/>
-              <path d="M -24,-44 L -50,-70 L -32,-72 L -12,-48 Z" fill="#c94a38"/>
-              <path d="M -24,-44 L -40,-66" stroke="#f0806e" stroke-width="2" stroke-linecap="round"/>
-              ${beardSvg}`;
+    const hatSvg = acc === "none"
+      ? ""
+      : `<path d="M -42,-16 C -42,-58 -8,-72 28,-56 C 40,-50 44,-36 42,-18 L -42,-18 Z" fill="#234730"/>
+         <path d="M -42,-22 L 42,-22 L 42,-16 L -42,-16 Z" fill="#183322"/>
+         <path d="M -24,-44 L -50,-70 L -32,-72 L -12,-48 Z" fill="#c94a38"/>
+         <path d="M -24,-44 L -40,-66" stroke="#f0806e" stroke-width="2" stroke-linecap="round"/>`;
+    extras = `${hatSvg}${beardSvg}`;
+  }
+  if (acc === "glasses") {
+    extras += isSide
+      ? `<circle cx="20" cy="-2" r="9.5" fill="none" stroke="#242938" stroke-width="2.3"/>`
+      : `<circle cx="${(-13 + fx).toFixed(1)}" cy="-2" r="9.5" fill="none" stroke="#242938" stroke-width="2.3"/>
+         <circle cx="${(14 + fx * 0.7).toFixed(1)}" cy="-2" r="9.5" fill="none" stroke="#242938" stroke-width="2.3"/>
+         <line x1="${(-3.5 + fx).toFixed(1)}" y1="-2" x2="${(4.5 + fx * 0.7).toFixed(1)}" y2="-2" stroke="#242938" stroke-width="2.3"/>`;
+  } else if (acc === "visor") {
+    extras += isSide
+      ? `<path d="M 8,-14 L 38,-10 L 34,8 L 10,6 Z" fill="#42e8ff" opacity="0.42" stroke="#9cf5ff" stroke-width="2"/>`
+      : `<rect x="${(-26 + fx * 0.6).toFixed(1)}" y="-13" width="54" height="20" rx="8" fill="#42e8ff" opacity="0.40" stroke="#9cf5ff" stroke-width="2"/>`;
   }
 
   const blush = spec.headKind === "huntsman"
@@ -386,7 +419,8 @@ export function renderHighCraftActorSvg({
   const isFront = view === "front";
   const wMul = spec.build === "stocky" ? 1.22 : spec.build === "slim" ? 0.94 : 1.0;
   const c = spec.colors;
-  const isGown = spec.outfit === "bell_gown" || spec.outfit === "robe";
+  const isGown = spec.outfit === "bell_gown" || spec.outfit === "robe" || spec.outfit === "hanfu";
+  const isLongSleeve = spec.outfit === "tunic" || spec.outfit === "jumpsuit" || spec.outfit === "suit" || spec.outfit === "casual" || spec.outfit === "hanfu" || spec.outfit === "spacesuit";
   const isRun = action === "run";
 
   const bodiceL = (isSide ? -20 : isThreeQ ? -28 : -30) * wMul;
@@ -437,7 +471,7 @@ export function renderHighCraftActorSvg({
 
   const renderArm = (sideSign, sx, armDeg, forearmDeg, scaleY, isDark) => {
     const skinFill = isDark ? c.skinShadow : c.skin;
-    const armTopFill = spec.outfit === "tunic" || spec.outfit === "jumpsuit" ? (isDark ? c.topShadow : c.top) : skinFill;
+    const armTopFill = isLongSleeve ? (isDark ? c.topShadow : c.top) : skinFill;
     const cuffCol = isDark ? c.accentShadow : c.accent;
     const sleeveCap = spec.hasPuffSleeves
       ? `<ellipse cx="0" cy="8" rx="16.8" ry="18.8" fill="${isDark ? c.topShadow : c.top}"/>
@@ -477,10 +511,18 @@ export function renderHighCraftActorSvg({
     : `<rect x="${waistL - 2}" y="-4" width="${waistR - waistL + 4}" height="34" rx="13" fill="${c.bottom}"/>
        <g transform="rotate(${(-pose.torsoLean).toFixed(1)}) translate(0, 135)">${pose.leftLegLayer === "front" ? leftLegEl : ""}${pose.rightLegLayer === "front" ? rightLegEl : ""}</g>`;
 
-  // Curved anatomical bodice + gold buckle/clasp/trim
+  // Curved anatomical bodice + multi-genre costume trim (suit lapel/tie, hanfu cross-collar, spacesuit chest panel, cape clasp, belt buckle)
+  const genreTrim = spec.outfit === "suit"
+    ? `<polygon points="-10,-54 10,-54 0,-22" fill="#f7f9fc"/><polygon points="-3,-48 3,-48 5,-24 0,-18 -5,-24" fill="${c.accent}"/>`
+    : spec.outfit === "hanfu"
+    ? `<path d="M -16,-54 L 8,-10 L 14,-14 L -8,-54 Z" fill="${c.accent}"/><path d="M 16,-54 L -8,-10 L -14,-14 L 8,-54 Z" fill="#fff7eb" opacity="0.88"/>`
+    : spec.outfit === "spacesuit"
+    ? `<rect x="-14" y="-42" width="28" height="18" rx="4" fill="#1b263b"/><rect x="-9" y="-37" width="8" height="8" rx="2" fill="#42e8ff"/><circle cx="7" cy="-33" r="3" fill="${c.accent}"/>`
+    : "";
   const bodiceSvg = `
     <path d="M ${bodiceL},-54 C ${bodiceL - 3},-32 ${waistL - 2},-14 ${waistL},0 L ${waistR},0 C ${waistR + 2},-14 ${bodiceR + 3},-32 ${bodiceR},-54 Z" fill="${c.top}"/>
     <path d="M ${bodiceL},-54 C ${bodiceL - 3},-32 ${waistL - 2},-14 ${waistL},0 L ${waistL * 0.55},0 C ${bodiceL * 0.55},-18 ${bodiceL * 0.55},-36 ${bodiceL * 0.58},-54 Z" fill="${c.topShadow}"/>
+    ${genreTrim}
     ${spec.hasCape && spec.hasCollar ? `<circle cx="${isSide ? 6 : 0}" cy="-47" r="4.5" fill="#f2b82e"/><circle cx="${isSide ? 6 : 0}" cy="-47" r="2.2" fill="${c.accent}"/>` : ""}
     ${!isGown ? `<rect x="${isSide ? 6 : -6}" y="-6.5" width="12" height="12" rx="3" fill="#f0b429"/><rect x="${isSide ? 9 : -3}" y="-3.5" width="6" height="6" rx="1.5" fill="${c.accent}"/>` : ""}`;
 

@@ -201,24 +201,29 @@ function loadInlineHighCraftRuntime() {
   return fs.readFileSync(rtPath, "utf8").replace(/\bexport\s+(?=(function|const|let|var)\b)/g, "");
 }
 
-/** Phase 6: 100% Deterministic Non-AI HTML5 Cinema Assembly (Auto-Inlines Locked High-Craft Actor Runtime + Zero-Jank Pre-Mounted DOM!) */
+/** Phase 6: 100% Deterministic Non-AI HTML5 Cinema Assembly (Auto-Inlines Locked High-Craft Actor Runtime + Audio/Lip-Sync/Subtitles/Atmosphere + Zero-Jank 60fps DOM!) */
 export function assembleCinemaHtml(prodDir, outHtmlPath) {
   const abs = path.resolve(prodDir);
   const planPath = path.join(abs, "04-director-plan.json");
   if (!fs.existsSync(planPath)) throw new Error(`Missing 04-director-plan.json in ${abs}`);
   const plan = JSON.parse(fs.readFileSync(planPath, "utf8"));
   const shotsDir = path.join(abs, "shots");
+  const stagesDir = path.join(abs, "stages");
   const shots = plan.shots || [];
   const castSpecs = plan.cast || {};
+  const audioTracks = plan.audio_tracks || {};
   const inlineRuntime = loadInlineHighCraftRuntime();
 
   const preMountedLayers = shots.map((s) => {
-    const svgPath = path.join(shotsDir, `${s.id}.svg`);
-    const raw = fs.existsSync(svgPath)
-      ? fs.readFileSync(svgPath, "utf8")
+    const shotSvg = path.join(shotsDir, `${s.id}.svg`);
+    const stageSvg = s.stage_id ? path.join(stagesDir, `${s.stage_id}.svg`) : "";
+    const sceneSvg = s.scene ? path.join(stagesDir, `${s.scene}.svg`) : "";
+    const resolvedPath = [shotSvg, stageSvg, sceneSvg].find((p) => p && fs.existsSync(p));
+    const raw = resolvedPath
+      ? fs.readFileSync(resolvedPath, "utf8")
       : `<rect width="1280" height="720" fill="#101a30"/>`;
     const scoped = scopeShotSvgIds(raw, s.id);
-    return `<g id="layer-${s.id}" style="display:none;opacity:0"><g id="cam-${s.id}">${scoped}<g id="actors-${s.id}"></g></g></g>`;
+    return `<g id="layer-${s.id}" style="display:none;opacity:0"><g id="cam-${s.id}">${scoped}<g id="actors-${s.id}"></g></g><g id="fx-${s.id}"></g></g>`;
   }).join("\n");
 
   const totalDur = Number(plan.total_duration_sec || 30);
@@ -229,7 +234,7 @@ export function assembleCinemaHtml(prodDir, outHtmlPath) {
   <title>${plan.project || "CineVec Studio Film"}</title>
   <style>
     *{box-sizing:border-box;margin:0;padding:0}
-    body{background:#060a14;color:#eef3ff;font-family:system-ui,-apple-system,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;gap:12px;padding:12px}
+    body{background:#060a14;color:#eef3ff;font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;gap:12px;padding:12px}
     #wrap{width:1280px;height:720px;max-width:100%;border-radius:10px;overflow:hidden;box-shadow:0 24px 64px rgba(0,0,0,.78);background:#080d1a}
     #stage{display:block;width:100%;height:100%}
     #bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:rgba(12,19,38,.95);border:1px solid rgba(154,198,255,.2);border-radius:10px;padding:10px 14px;width:1280px;max-width:100%}
@@ -250,10 +255,12 @@ export function assembleCinemaHtml(prodDir, outHtmlPath) {
       </defs>
       ${preMountedLayers}
       <rect width="1280" height="720" fill="url(#studio_vig)" pointer-events="none"/>
+      <g id="subtitle-layer" pointer-events="none"></g>
     </svg>
   </div>
   <div id="bar">
     <button id="play">▶ 播放</button>
+    <button id="mute">🔊 声音开</button>
     <input id="scrub" type="range" min="0" max="${totalDur}" step="0.04" value="0"/>
     <span id="tlabel" style="font-size:12px;color:#9bc0eb">00.0 / ${totalDur.toFixed(1)}s</span>
   </div>
@@ -261,9 +268,88 @@ export function assembleCinemaHtml(prodDir, outHtmlPath) {
     ${inlineRuntime}
     const SHOTS = ${JSON.stringify(shots)};
     const CAST = ${JSON.stringify(castSpecs)};
+    const AUDIO = ${JSON.stringify(audioTracks)};
     const TOTAL = ${totalDur};
     if (new URLSearchParams(location.search).get("hud") === "0") document.body.classList.add("capture");
-    let t = 0, playing = false;
+    let t = 0, playing = false, muted = false;
+
+    // Declarative Audio-First Engine (BGM auto-ducking + SFX + Voices with envelope lip-sync)
+    const bgmEl = AUDIO.bgm?.src ? new Audio(AUDIO.bgm.src) : null;
+    if (bgmEl) bgmEl.volume = AUDIO.bgm.volume ?? 0.30;
+    const voList = Array.isArray(AUDIO.voices) ? AUDIO.voices : [];
+    const voEls = {};
+    for (const v of voList) { if (v.src) { const a = new Audio(v.src); a.volume = v.volume ?? 1.0; voEls[v.id] = a; } }
+    const sfxList = Array.isArray(AUDIO.sfx) ? AUDIO.sfx : [];
+    const sfxEls = {};
+    const sfxFired = new Set();
+    for (const s of sfxList) { if (s.src) { const a = new Audio(s.src); a.volume = s.volume ?? 0.6; sfxEls[s.id] = a; } }
+
+    function stopAllAudio() {
+      if (bgmEl) bgmEl.pause();
+      for (const a of Object.values(voEls)) a.pause();
+      for (const a of Object.values(sfxEls)) a.pause();
+    }
+    function getActiveVoice(nowT) {
+      return voList.find(v => nowT >= v.start && nowT < v.start + (v.duration || 3.0) + 0.12) || null;
+    }
+    function getVoiceLevel(v, nowT) {
+      if (!v || nowT < v.start || nowT > v.start + (v.duration || 3.0)) return 0;
+      if (Array.isArray(v.envelope) && v.envelope.length > 0) {
+        const idx = Math.floor((nowT - v.start) * (v.envelope_fps || 15));
+        if (idx >= 0 && idx < v.envelope.length) return Math.min(1, v.envelope[idx] / 9);
+      }
+      return 0.45 + 0.45 * Math.abs(Math.sin((nowT - v.start) * 10.5));
+    }
+    function syncAudio(nowT, force = false) {
+      if (muted || !playing) return;
+      const activeV = getActiveVoice(nowT);
+      if (bgmEl) {
+        bgmEl.volume = activeV ? (AUDIO.bgm.duck_to ?? 0.16) : (AUDIO.bgm.volume ?? 0.30);
+        if (bgmEl.paused) { bgmEl.currentTime = Math.min(nowT, Math.max(0, (bgmEl.duration || 60) - 0.4)); bgmEl.play().catch(()=>{}); }
+        else if (force || Math.abs(bgmEl.currentTime - nowT) > 0.45) bgmEl.currentTime = nowT;
+      }
+      for (const s of sfxList) {
+        const el = sfxEls[s.id];
+        if (el && nowT >= s.start && nowT < s.start + 0.35 && !sfxFired.has(s.id)) {
+          sfxFired.add(s.id); el.currentTime = 0; el.play().catch(()=>{});
+        }
+      }
+      for (const v of voList) {
+        const el = voEls[v.id];
+        if (!el) continue;
+        if (nowT >= v.start && nowT < v.start + (v.duration || 3.0)) {
+          const target = nowT - v.start;
+          if (el.paused) { el.currentTime = target; el.play().catch(()=>{}); }
+          else if (force || Math.abs(el.currentTime - target) > 0.35) el.currentTime = target;
+        } else if (!el.paused) el.pause();
+      }
+    }
+
+    function renderAtmosphere(kind, nowT) {
+      if (!kind || kind === "none") return "";
+      let out = "";
+      if (kind === "snow") {
+        for (let i = 0; i < 28; i++) {
+          const x = ((i * 173 + nowT * (18 + (i % 4) * 8) + Math.sin(nowT * 1.4 + i) * 20) % 1320) - 20;
+          const y = ((i * 97 + nowT * (38 + (i % 5) * 9)) % 740) - 10;
+          out += \`<circle cx="\${x.toFixed(1)}" cy="\${y.toFixed(1)}" r="\${(1.8 + (i % 3) * 1.3).toFixed(1)}" fill="#fff" opacity="\${(0.32 + (i % 4) * 0.14).toFixed(2)}"/>\`;
+        }
+      } else if (kind === "petals") {
+        for (let i = 0; i < 14; i++) {
+          const x = ((i * 191 + nowT * 24 + Math.sin(nowT * 1.8 + i) * 32) % 1320) - 20;
+          const y = ((i * 113 + nowT * (34 + (i % 3) * 12)) % 740) - 10;
+          out += \`<ellipse cx="\${x.toFixed(1)}" cy="\${y.toFixed(1)}" rx="7.5" ry="3.8" fill="#ffd1dc" opacity="0.72" transform="rotate(\${((nowT*85+i*42)%360).toFixed(0)} \${x.toFixed(1)} \${y.toFixed(1)})"/>\`;
+        }
+      } else if (kind === "fireflies") {
+        for (let i = 0; i < 10; i++) {
+          const x = 140 + ((i * 127) % 1020) + Math.sin(nowT * 1.4 + i) * 22;
+          const y = 210 + ((i * 83) % 300) + Math.cos(nowT * 1.2 + i) * 14;
+          const op = (0.35 + 0.55 * Math.abs(Math.sin(nowT * 2.2 + i))).toFixed(2);
+          out += \`<circle cx="\${x.toFixed(1)}" cy="\${y.toFixed(1)}" r="3.6" fill="#fff3b0" opacity="\${op}"/>\`;
+        }
+      }
+      return out;
+    }
 
     // Cache DOM references ONCE (zero stage innerHTML churn -> buttery 60fps transitions!)
     const layers = SHOTS.map(s => ({
@@ -271,9 +357,11 @@ export function assembleCinemaHtml(prodDir, outHtmlPath) {
       layer: document.getElementById("layer-" + s.id),
       cam: document.getElementById("cam-" + s.id),
       actors: document.getElementById("actors-" + s.id),
+      fx: document.getElementById("fx-" + s.id),
     }));
+    const subEl = document.getElementById("subtitle-layer");
 
-    function renderDeclarativeActors(shot, localT, dur) {
+    function renderDeclarativeActors(shot, localT, dur, activeV) {
       if (!Array.isArray(shot.actors) || shot.actors.length === 0) return "";
       const p = clamp01(localT / Math.max(0.05, dur));
       return shot.actors.map(a => {
@@ -281,9 +369,10 @@ export function assembleCinemaHtml(prodDir, outHtmlPath) {
         if (!spec) return "";
         const ax = a.toX !== undefined ? lerp(a.x, a.toX, easeOutQuart(p)) : a.x;
         const ay = a.toY !== undefined ? lerp(a.y, a.toY, easeOutQuart(p)) : a.y;
+        const sp = activeV && activeV.speaker_cast_id === a.cast_id ? getVoiceLevel(activeV, t) : (a.speechLevel ?? 0);
         return renderHighCraftActorSvg({
           x: ax, y: ay, scale: a.scale || 1, view: a.view || "three_quarter",
-          facing: a.facing ?? 1, action: a.action || "idle", t, expr: a.expr || "neutral", spec,
+          facing: a.facing ?? 1, action: a.action || "idle", t, speechLevel: sp, expr: a.expr || "neutral", spec,
         });
       }).join("");
     }
@@ -294,6 +383,7 @@ export function assembleCinemaHtml(prodDir, outHtmlPath) {
       const d = cur.dissolve_in || 0.28;
       const lt = t - cur.start;
       const inDissolve = idx > 0 && lt < d;
+      const activeV = getActiveVoice(t);
 
       for (let i = 0; i < layers.length; i++) {
         const item = layers[i];
@@ -302,7 +392,8 @@ export function assembleCinemaHtml(prodDir, outHtmlPath) {
           item.layer.style.display = "inline";
           item.layer.style.opacity = inDissolve ? clamp01(lt / d).toFixed(3) : "1";
           item.cam.setAttribute("transform", evaluateSnappyCamera(item.shot.cam || "", lt, dur).svgTransform);
-          if (item.shot.actors?.length) item.actors.innerHTML = renderDeclarativeActors(item.shot, lt, dur);
+          if (item.shot.actors?.length) item.actors.innerHTML = renderDeclarativeActors(item.shot, lt, dur, activeV);
+          if (item.shot.atmosphere) item.fx.innerHTML = renderAtmosphere(item.shot.atmosphere, t);
         } else if (inDissolve && i === idx - 1) {
           item.layer.style.display = "inline";
           item.layer.style.opacity = "1";
@@ -312,15 +403,28 @@ export function assembleCinemaHtml(prodDir, outHtmlPath) {
           item.layer.style.opacity = "0";
         }
       }
+      const subText = activeV?.line || cur.subtitle || "";
+      subEl.innerHTML = subText
+        ? \`<text x="642" y="668" text-anchor="middle" fill="#000" opacity="0.72" font-size="25" font-weight="600">\${subText}</text><text x="640" y="666" text-anchor="middle" fill="#fff" font-size="25" font-weight="600">\${subText}</text>\`
+        : "";
       document.getElementById("scrub").value = t.toFixed(2);
       document.getElementById("tlabel").textContent = \`\${t.toFixed(1).padStart(4,"0")} / \${TOTAL.toFixed(1)}s\`;
     }
-    document.getElementById("play").onclick = (e) => { playing = !playing; e.target.textContent = playing ? "⏸ 暂停" : "▶ 播放"; };
-    document.getElementById("scrub").oninput = (e) => { t = Number(e.target.value); render(); };
-    window.__setStudioTime = (v) => { playing = false; t = Number(v); render(); };
+    document.getElementById("play").onclick = (e) => {
+      playing = !playing;
+      e.target.textContent = playing ? "⏸ 暂停" : "▶ 播放";
+      if (playing) syncAudio(t, true); else stopAllAudio();
+    };
+    document.getElementById("mute").onclick = (e) => {
+      muted = !muted;
+      e.target.textContent = muted ? "🔇 静音" : "🔊 声音开";
+      if (muted) stopAllAudio(); else if (playing) syncAudio(t, true);
+    };
+    document.getElementById("scrub").oninput = (e) => { t = Number(e.target.value); sfxFired.clear(); render(); if (playing) syncAudio(t, true); };
+    window.__setStudioTime = (v) => { playing = false; stopAllAudio(); t = Number(v); render(); };
     render();
     let last = performance.now();
-    (function loop(now){ requestAnimationFrame(loop); const dt = Math.min(0.05,(now-last)/1000); last = now; if(playing){ t += dt; if(t >= TOTAL){ t = TOTAL; playing = false; } render(); } })(last);
+    (function loop(now){ requestAnimationFrame(loop); const dt = Math.min(0.05,(now-last)/1000); last = now; if(playing){ t += dt; if(t >= TOTAL){ t = TOTAL; playing = false; stopAllAudio(); } else syncAudio(t, false); render(); } })(last);
   </script>
 </body>
 </html>`;

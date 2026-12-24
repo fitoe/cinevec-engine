@@ -18,7 +18,7 @@ import {
   gateRigAndCameraCompliance,
   gateVisualCriticScore,
 } from "../src/studio-gates.ts";
-import { evaluateSnappyCamera, evaluateFlatVectorPose } from "../src/flat-vector-runtime.mjs";
+import { evaluateSnappyCamera, evaluateFlatVectorPose, renderHighCraftActorSvg } from "../src/flat-vector-runtime.mjs";
 import { assembleCinemaHtml } from "../bin/cinevec-studio.mjs";
 
 // 1. Scene Script Gate
@@ -112,24 +112,31 @@ assert.ok(camMid.scale > 1.10, "Snappy camera must move decisively early in the 
 const poseSide = evaluateFlatVectorPose("side", "command", 0.5);
 assert.ok(poseSide.lForearmDeg <= 0 && poseSide.rForearmDeg <= 0, "Runtime must clamp elbows forward-only");
 
-// 5. Phase 6 Deterministic Non-AI HTML5 Assembly Smoke Test
+// 5. Multi-Genre High-Craft Actor & Phase 6 Deterministic Assembly Smoke Test (shared stages + audio + subtitles + atmosphere)
+const baseColors = { skin: "#ffe4d4", skinShadow: "#e8bea8", top: "#2858a1", topShadow: "#1b3e75", bottom: "#24385c", bottomShadow: "#16233b", accent: "#d93244", accentShadow: "#9e1b2c", shoe: "#3d281a", shoeShadow: "#26180f" };
+for (const [hk, outfit, acc] of [["ponytail", "suit", "glasses"], ["bun", "hanfu", "none"], ["short_hero", "spacesuit", "visor"]]) {
+  const svg = renderHighCraftActorSvg({ x: 640, y: 600, view: "three_quarter", action: "talk", t: 0.4, speechLevel: 0.6, spec: { headKind: hk, outfit, accessory: acc, colors: baseColors } });
+  assert.ok(svg.includes("<path") && svg.includes("#fffaf7"), `High-craft actor failed for ${hk}/${outfit}/${acc}`);
+}
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cinevec-studio-test-"));
-fs.mkdirSync(path.join(tmpDir, "shots"), { recursive: true });
+fs.mkdirSync(path.join(tmpDir, "stages"), { recursive: true });
+fs.writeFileSync(path.join(tmpDir, "stages", "hall.svg"), `<rect width="1280" height="720" fill="#18122b"/>`);
 fs.writeFileSync(
   path.join(tmpDir, "04-director-plan.json"),
   JSON.stringify({
     project: "smoke-montage",
     total_duration_sec: 4,
+    cast: { hero: { headKind: "short_hero", outfit: "suit", accessory: "glasses", colors: baseColors } },
+    audio_tracks: { bgm: { src: "bgm.mp3", volume: 0.3, duck_to: 0.15 }, voices: [{ id: "v1", src: "v1.mp3", start: 0.5, duration: 2.5, speaker_cast_id: "hero", line: "测试无框字幕" }] },
     shots: [
-      { id: "S01", start: 0, end: 2, size: "EWS", type: "broll", cam: "crane_down", scene: "a" },
-      { id: "S02", start: 2, end: 4, size: "ECU", type: "insert", cam: "slow_push_in", scene: "b" },
+      { id: "S01", start: 0, end: 2, size: "EWS", type: "broll", cam: "crane_down", stage_id: "hall", atmosphere: "snow" },
+      { id: "S02", start: 2, end: 4, size: "MCU", type: "dialogue", cam: "snap_push", stage_id: "hall", atmosphere: "fireflies", actors: [{ cast_id: "hero", x: 640, y: 600, view: "three_quarter", action: "talk" }] },
     ],
   })
 );
-fs.writeFileSync(path.join(tmpDir, "shots", "S01.svg"), `<rect width="1280" height="720" fill="#123"/>`);
-fs.writeFileSync(path.join(tmpDir, "shots", "S02.svg"), `<rect width="1280" height="720" fill="#321"/>`);
 const builtHtml = assembleCinemaHtml(tmpDir);
-assert.ok(fs.existsSync(builtHtml) && fs.readFileSync(builtHtml, "utf8").includes("smoke-montage"));
+const builtCode = fs.readFileSync(builtHtml, "utf8");
+assert.ok(builtCode.includes("smoke-montage") && builtCode.includes("renderHighCraftActorSvg") && builtCode.includes("测试无框字幕") && builtCode.includes("renderAtmosphere"));
 fs.rmSync(tmpDir, { recursive: true, force: true });
 
 console.log("[V16-STUDIO-GATES] PASSED ✅ (4 fail-closed anti-laziness gates + Phase 6 deterministic assembly verified)");
