@@ -36,8 +36,8 @@ const VALID_OUTFITS = new Set([
 ]);
 
 const BROLL_CAMS = ["crane_down", "pan_right", "drift_left", "pull_back", "tilt_up"];
-const WIDE_CAMS = ["dolly_in", "pan_left", "drift_right", "push_in", "crane_up"];
-const CLOSE_CAMS = ["soft_zoom", "push_in", "dolly_in", "drift_left", "drift_right"];
+const WIDE_CAMS = ["locked", "pan_left", "locked", "drift_right", "dolly_in"];
+const CLOSE_CAMS = ["locked", "drift_left", "locked", "soft_zoom", "drift_right"];
 const CLIMAX_CAMS = ["whip_push", "pulse_zoom", "handheld", "push_in"];
 
 function round2(n) {

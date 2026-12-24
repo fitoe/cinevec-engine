@@ -70,7 +70,7 @@ export interface CriticRubric {
 const BROLL_SIZES = new Set(["EWS", "BROLL"]);
 const BROLL_TYPES = new Set(["broll", "montage", "establishing_broll"]);
 const CLOSEUP_SIZES = new Set(["ECU", "CU", "MCU", "OTS"]);
-const STATIC_CAMS = new Set(["static", "none", "fixed", ""]);
+const STATIC_CAMS = new Set(["static", "locked", "none", "fixed", ""]);
 const VALID_CAM_REGEX = /crane_down|crane_up|whip_pan|whip_push|punch|pulse_zoom|snap_push|dolly_in|push|pull_back|pan_right|pan_left|track|tilt_down|tilt_up|handheld|macro|soft_zoom|drift_right|drift_left/i;
 const VALID_ATMOSPHERES = new Set(["none", "snow", "petals", "fireflies", "embers"]);
 const VALID_HEAD_KINDS = new Set([
@@ -235,8 +235,8 @@ export function gateDirectorPlan(plan: DirectorPlanSpec): GateResult {
   if (cuRatio < 0.3) {
     violations.push(`Close-up / OTS / ECU ratio too low (${(cuRatio * 100).toFixed(1)}% < 30%).`);
   }
-  if (staticRatio > 0.15) {
-    violations.push(`Too many static cameras (${(staticRatio * 100).toFixed(1)}% > 15%).`);
+  if (staticRatio > 0.55) {
+    violations.push(`Too many static cameras (${(staticRatio * 100).toFixed(1)}% > 55%).`);
   }
 
   return {

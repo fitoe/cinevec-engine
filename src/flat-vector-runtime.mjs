@@ -80,17 +80,22 @@ export function evaluateSnappyCamera(cam, localT, duration, framing = null) {
   const isClimax = /whip|punch/i.test(cam);
   const moveFrac = isClimax ? 0.55 : 0.90;
   const e = isClimax ? easeOutCubic(clamp01(pRaw / moveFrac)) : easeInOutSine(clamp01(pRaw / moveFrac));
-  let s = 1.04;
+  const isLocked = !cam || /^(static|locked|fixed|none)$/i.test(String(cam).trim());
+  let s = 1.0;
   let tx = 0;
   let ty = 0;
   let rot = 0;
 
-  if (/crane_down/i.test(cam)) {
-    s = lerp(1.16, 1.04, e);
-    ty = lerp(-42, 8, e);
+  if (isLocked) {
+    // True locked-off tripod cinema shot: ZERO zoom, ZERO drift!
+    s = 1.0;
+  } else if (/crane_down/i.test(cam)) {
+    // Pure vertical crane sweep (constant scale — no sneaky zoom!)
+    s = 1.10;
+    ty = lerp(-36, 30, e);
   } else if (/crane_up/i.test(cam)) {
-    s = lerp(1.14, 1.04, e);
-    ty = lerp(36, -10, e);
+    s = 1.10;
+    ty = lerp(34, -30, e);
   } else if (/whip_pan|whip_push/i.test(cam)) {
     s = lerp(1.03, 1.20, e);
     tx = lerp(-44, 14, e);
@@ -103,11 +108,12 @@ export function evaluateSnappyCamera(cam, localT, duration, framing = null) {
   } else if (/pull_back/i.test(cam)) {
     s = lerp(1.16, 1.02, e);
   } else if (/pan_right|track|drift_right/i.test(cam)) {
-    s = lerp(1.07, 1.11, e);
-    tx = lerp(-48, 48, e);
+    // Pure horizontal pan (constant scale — no sneaky zoom!)
+    s = 1.08;
+    tx = lerp(-46, 46, e);
   } else if (/pan_left|drift_left/i.test(cam)) {
-    s = lerp(1.07, 1.11, e);
-    tx = lerp(48, -48, e);
+    s = 1.08;
+    tx = lerp(46, -46, e);
   } else if (/tilt_down/i.test(cam)) {
     s = 1.12;
     ty = lerp(-36, 36, e);
@@ -115,13 +121,14 @@ export function evaluateSnappyCamera(cam, localT, duration, framing = null) {
     s = 1.12;
     ty = lerp(36, -36, e);
   } else if (/handheld/i.test(cam)) {
-    s = lerp(1.05, 1.14, e);
-    tx = Math.sin(localT * 3.8) * 11 + Math.cos(localT * 2.1) * 5;
-    ty = Math.cos(localT * 3.1) * 7;
-    rot = Math.sin(localT * 2.4) * 0.55;
+    // Organic handheld breathing (constant scale — no sneaky zoom!)
+    s = 1.06;
+    tx = Math.sin(localT * 3.8) * 10 + Math.cos(localT * 2.1) * 4;
+    ty = Math.cos(localT * 3.1) * 6;
+    rot = Math.sin(localT * 2.4) * 0.45;
   } else if (/macro|soft_zoom/i.test(cam)) {
-    s = lerp(1.03, 1.15, e);
-    tx = lerp(-14, 14, e);
+    s = lerp(1.02, 1.14, e);
+    tx = lerp(-10, 10, e);
   }
 
   const size = framing?.size || "";
