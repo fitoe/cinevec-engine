@@ -101,16 +101,32 @@ assert.equal(
   true
 );
 
-// 4b. Rig & Snappy Camera Compliance Gate + Runtime Safety Clamp
+// 4b. Rig & Mature Cinema Camera Compliance Gate + Runtime Safety Clamp + Empty-Actor Gate
 assert.equal(gateRigAndCameraCompliance("<svg><rect/></svg>", "adhoc").passed, false);
 assert.equal(
   gateRigAndCameraCompliance("evaluateFlatVectorPose('side','walk',t); evaluateSnappyCamera('snap_push',t,3);", "locked").passed,
   true
 );
-const camMid = evaluateSnappyCamera("snap_push", 0.5, 2.0);
-assert.ok(camMid.scale > 1.10, "Snappy camera must move decisively early in the shot");
+const camMid = evaluateSnappyCamera("snap_push", 1.0, 2.0);
+assert.ok(camMid.scale > 1.03 && camMid.scale < 1.12, `Camera pace should be mature & restrained, got ${camMid.scale}`);
 const poseSide = evaluateFlatVectorPose("side", "command", 0.5);
 assert.ok(poseSide.lForearmDeg <= 0 && poseSide.rForearmDeg <= 0, "Runtime must clamp elbows forward-only");
+
+const noActorsPlan = gateDirectorPlan({
+  project: "ghost-town",
+  total_duration_sec: 12,
+  cast: { hero: { headKind: "short_hero" } },
+  canvas: { full_bleed: true, corner_badges: false, subtitle_style: "borderless_shadow" },
+  shots: [
+    { id: "S1", start: 0, end: 2, size: "EWS", type: "broll", cam: "crane_down", scene: "a" },
+    { id: "S2", start: 2, end: 4, size: "MCU", type: "dialogue", cam: "slow_push_in", scene: "a", actors: [] },
+    { id: "S3", start: 4, end: 6, size: "CU", type: "reaction", cam: "soft_zoom", scene: "a", actors: [{ cast_id: "hero" }] },
+    { id: "S4", start: 6, end: 8, size: "MS", type: "action", cam: "dolly_track", scene: "a", actors: [{ cast_id: "hero" }] },
+    { id: "S5", start: 8, end: 10, size: "BROLL", type: "montage", cam: "pan_right", scene: "b" },
+    { id: "S6", start: 10, end: 12, size: "OTS", type: "dialogue", cam: "dolly_in", scene: "b", actors: [{ cast_id: "hero" }] },
+  ],
+});
+assert.equal(noActorsPlan.passed, false, "Narrative shot with missing actors[] must be rejected");
 
 // 5. Multi-Genre High-Craft Actor & Phase 6 Deterministic Assembly Smoke Test (shared stages + audio + subtitles + atmosphere)
 const baseColors = { skin: "#ffe4d4", skinShadow: "#e8bea8", top: "#2858a1", topShadow: "#1b3e75", bottom: "#24385c", bottomShadow: "#16233b", accent: "#d93244", accentShadow: "#9e1b2c", shoe: "#3d281a", shoeShadow: "#26180f" };

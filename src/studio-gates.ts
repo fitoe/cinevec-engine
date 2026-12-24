@@ -39,12 +39,15 @@ export interface DirectorShotSpec {
   type: string;
   cam: string;
   scene: string;
+  stage_id?: string;
   dissolve_in?: number;
+  actors?: Array<{ cast_id?: string; spec?: unknown }>;
 }
 
 export interface DirectorPlanSpec {
   project: string;
   total_duration_sec: number;
+  cast?: Record<string, unknown>;
   canvas?: {
     width?: number;
     height?: number;
@@ -118,6 +121,9 @@ export function gateDirectorPlan(plan: DirectorPlanSpec): GateResult {
   let cuCount = 0;
   let staticCamCount = 0;
   let consecutiveDupes = 0;
+  let missingActorShots = 0;
+  const hasCastMap = Boolean(plan.cast && Object.keys(plan.cast).length > 0);
+  const NARRATIVE_TYPES = new Set(["master", "dialogue", "action", "entrance", "reaction"]);
 
   for (let i = 0; i < shots.length; i++) {
     const s = shots[i];
@@ -125,12 +131,32 @@ export function gateDirectorPlan(plan: DirectorPlanSpec): GateResult {
     if (!(dur > 0.4 && dur <= 8.0)) {
       violations.push(`Shot ${s.id} has invalid duration ${dur.toFixed(2)}s (expected 0.4s..8.0s).`);
     }
-    if (BROLL_SIZES.has(s.size) || BROLL_TYPES.has(s.type)) brollCount++;
+    const isBroll = BROLL_SIZES.has(s.size) || BROLL_TYPES.has(s.type);
+    if (isBroll) brollCount++;
     if (CLOSEUP_SIZES.has(s.size)) cuCount++;
     if (STATIC_CAMS.has((s.cam || "").trim().toLowerCase())) staticCamCount++;
 
+    // Actor-presence guard: when declarative `cast` is used, narrative shots MUST have valid actors (prevents empty-stage bug!)
+    if (hasCastMap && NARRATIVE_TYPES.has(s.type)) {
+      const acts = Array.isArray(s.actors) ? s.actors : [];
+      if (acts.length === 0) {
+        missingActorShots++;
+        violations.push(`Narrative shot ${s.id} (${s.type}) has NO actors[] — prevents empty-room dialogue bug.`);
+      } else {
+        for (const a of acts) {
+          if (a.cast_id && !(a.cast_id in (plan.cast || {}))) {
+            violations.push(`Shot ${s.id} references unknown cast_id '${a.cast_id}' not found in plan.cast.`);
+          }
+        }
+      }
+    }
+
     if (i > 0) {
       const prev = shots[i - 1];
+      const prevIsBroll = BROLL_SIZES.has(prev.size) || BROLL_TYPES.has(prev.type);
+      if (prevIsBroll && isBroll) {
+        violations.push(`Consecutive empty/B-Roll shots ${prev.id}->${s.id} disrupt narrative continuity.`);
+      }
       if (prev.size === s.size && prev.cam === s.cam) {
         consecutiveDupes++;
         violations.push(`Consecutive shots ${prev.id}->${s.id} repeat identical size+cam (${s.size}/${s.cam}).`);
@@ -144,6 +170,9 @@ export function gateDirectorPlan(plan: DirectorPlanSpec): GateResult {
 
   if (brollRatio < 0.2) {
     violations.push(`B-Roll / establishing ratio too low (${(brollRatio * 100).toFixed(1)}% < 20%).`);
+  }
+  if (brollRatio > 0.38) {
+    violations.push(`Too many empty/B-Roll shots (${(brollRatio * 100).toFixed(1)}% > 38%) — story lacks character presence.`);
   }
   if (cuRatio < 0.3) {
     violations.push(`Close-up / OTS / ECU ratio too low (${(cuRatio * 100).toFixed(1)}% < 30%).`);

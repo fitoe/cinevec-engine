@@ -19,59 +19,69 @@ export function lerp(a, b, p) {
   return a + (b - a) * clamp01(p);
 }
 
-/** Snappy cinema ease with zero-jerk start: smooth launch, brisk arrival, clean settle */
-export function easeOutQuart(p) {
+/** Mature cinema ease: smooth organic acceleration & dignified settle (no jerky snap, no sluggish dead drift) */
+export function easeOutCubic(p) {
   p = clamp01(p);
-  const s = p * p * (3 - 2 * p);
-  const q = 1 - Math.pow(1 - p, 4);
-  return p < 0.15 ? lerp(s, q, p / 0.15) : q;
+  return 1 - Math.pow(1 - p, 3);
+}
+
+export function easeInOutSine(p) {
+  p = clamp01(p);
+  return 0.5 - 0.5 * Math.cos(Math.PI * p);
+}
+
+export function easeOutQuart(p) {
+  return easeOutCubic(p);
 }
 
 /**
- * Evaluates a decisive, snappy cinema camera transform for a 1280x720 stage.
+ * Mature cinema camera curve evaluator for 1280x720:
+ *  - Narrative/establishing moves (crane/push/pan/track): calm, dignified 85% ease with restrained amplitude (no whiplash!).
+ *  - Climax emphasis (whip/punch/handheld): purposeful 55% brisk move + composed hold.
  */
 export function evaluateSnappyCamera(cam, localT, duration) {
-  const pRaw = clamp01(localT / Math.max(0.05, duration));
-  const moveFrac = /whip|punch/i.test(cam) ? 0.28 : /snap/i.test(cam) ? 0.42 : 0.55;
-  const e = easeOutQuart(clamp01(pRaw / moveFrac));
-  let s = 1.04;
+  const pRaw = clamp01(localT / Math.max(0.1, duration));
+  const isClimax = /whip|punch/i.test(cam);
+  const moveFrac = isClimax ? 0.58 : 0.88;
+  const e = isClimax ? easeOutCubic(clamp01(pRaw / moveFrac)) : easeInOutSine(clamp01(pRaw / moveFrac));
+  let s = 1.03;
   let tx = 0;
   let ty = 0;
   let rot = 0;
 
   if (/crane_down/i.test(cam)) {
-    s = lerp(1.22, 1.0, e);
-    ty = lerp(-56, 4, e);
+    s = lerp(1.11, 1.0, e);
+    ty = lerp(-26, 4, e);
   } else if (/crane_up/i.test(cam)) {
-    s = lerp(1.18, 1.0, e);
-    ty = lerp(48, -6, e);
+    s = lerp(1.09, 1.0, e);
+    ty = lerp(22, -4, e);
   } else if (/whip_pan|whip_push/i.test(cam)) {
-    s = lerp(1.04, 1.18, e);
-    tx = lerp(-54, 14, e);
+    s = lerp(1.02, 1.13, e);
+    tx = lerp(-28, 10, e);
   } else if (/punch|pulse_zoom/i.test(cam)) {
-    s = lerp(1.02, 1.24, e);
+    s = lerp(1.02, 1.14, e);
   } else if (/snap_push|dolly_in|push/i.test(cam)) {
-    s = lerp(1.0, 1.16, e);
-    ty = lerp(6, -8, e);
+    s = lerp(1.0, 1.09, e);
+    ty = lerp(4, -5, e);
   } else if (/pull_back/i.test(cam)) {
-    s = lerp(1.20, 1.0, e);
+    s = lerp(1.11, 1.0, e);
   } else if (/pan_right|track/i.test(cam)) {
-    s = 1.10;
-    tx = lerp(-58, 52, e);
+    s = 1.06;
+    tx = lerp(-26, 26, e);
   } else if (/pan_left/i.test(cam)) {
-    s = 1.10;
-    tx = lerp(58, -52, e);
+    s = 1.06;
+    tx = lerp(26, -26, e);
   } else if (/tilt_down/i.test(cam)) {
-    s = 1.14;
-    ty = lerp(-46, 44, e);
+    s = 1.08;
+    ty = lerp(-22, 22, e);
   } else if (/handheld/i.test(cam)) {
-    s = lerp(1.06, 1.18, e);
-    tx = Math.sin(localT * 42) * 5.0 + Math.cos(localT * 29) * 2.5;
-    ty = Math.cos(localT * 37) * 3.8;
-    rot = Math.sin(localT * 23) * 0.65;
+    s = lerp(1.04, 1.11, e);
+    tx = Math.sin(localT * 24) * 2.8 + Math.cos(localT * 17) * 1.4;
+    ty = Math.cos(localT * 21) * 2.2;
+    rot = Math.sin(localT * 15) * 0.35;
   } else if (/macro|soft_zoom/i.test(cam)) {
-    s = lerp(1.04, 1.18, e);
-    tx = lerp(-18, 12, e);
+    s = lerp(1.02, 1.10, e);
+    tx = lerp(-10, 8, e);
   }
 
   return {
