@@ -133,6 +133,7 @@ export function syncStoryIrAudio(prodDir, opts = {}) {
   }
   const ir = JSON.parse(fs.readFileSync(irPath, "utf8"));
   const dryRun = Boolean(opts.dryRun);
+  const sceneFilter = opts.sceneId ? String(opts.sceneId).trim() : "";
   const audioDir = path.join(abs, "audio");
   fs.mkdirSync(audioDir, { recursive: true });
 
@@ -178,7 +179,11 @@ export function syncStoryIrAudio(prodDir, opts = {}) {
     }
   };
 
-  for (const sc of ir.scenes || []) {
+  const targetScenes = sceneFilter
+    ? (ir.scenes || []).filter((sc, idx) => (sc.id || `sc${String(idx + 1).padStart(2, "0")}`) === sceneFilter)
+    : (ir.scenes || []);
+
+  for (const sc of targetScenes) {
     processCue(sc, "establishing_line", "establishing_audio_src", "establishing_audio_duration", "narrator");
     for (const b of sc.beats || []) {
       processCue(b, "line", "audio_src", "audio_duration", b.speaker || b.speaker_cast_id || "narrator");
@@ -188,11 +193,11 @@ export function syncStoryIrAudio(prodDir, opts = {}) {
   if (!dryRun) {
     fs.writeFileSync(irPath, JSON.stringify(ir, null, 2), "utf8");
   }
-  const plan = compileStoryIrToDirectorPlan(ir);
+  const plan = compileStoryIrToDirectorPlan(ir, sceneFilter ? { sceneId: sceneFilter } : {});
   const planPath = path.join(abs, "04-director-plan.json");
   if (!dryRun) {
     fs.writeFileSync(planPath, JSON.stringify(plan, null, 2), "utf8");
   }
 
-  return { irPath, planPath, totalDurationSec: plan.total_duration_sec, shotCount: plan.shots.length, report };
+  return { irPath, planPath, sceneFilter: sceneFilter || "all", totalDurationSec: plan.total_duration_sec, shotCount: plan.shots.length, report };
 }

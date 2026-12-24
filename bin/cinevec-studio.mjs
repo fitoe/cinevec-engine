@@ -893,18 +893,18 @@ if (isMain) {
   } else if (cmd === "compile" && target) {
     const irPath = path.resolve(target);
     const ir = JSON.parse(fs.readFileSync(irPath, "utf8"));
-    const plan = compileStoryIrToDirectorPlan(ir);
+    const plan = compileStoryIrToDirectorPlan(ir, flags.scene ? { sceneId: flags.scene } : {});
     const check = gateDirectorPlan(plan);
     const outPath = flags.out ? path.resolve(flags.out) : path.join(path.dirname(irPath), "04-director-plan.json");
     fs.writeFileSync(outPath, JSON.stringify(plan, null, 2), "utf8");
-    console.log(`[CINEVEC-STUDIO COMPILE] Compiled ${plan.shots.length} shots -> ${outPath}`);
+    console.log(`[CINEVEC-STUDIO COMPILE] Compiled ${plan.shots.length} shots (${plan.compiled_scope}) -> ${outPath}`);
     console.log(`[CINEVEC-STUDIO COMPILE] Gate check: ${check.passed ? "PASS" : "FAIL"}`, JSON.stringify(check.metrics));
     if (!check.passed) {
       console.error(check.violations.join("\n"));
       process.exit(1);
     }
   } else if (cmd === "audio" && target) {
-    const res = syncStoryIrAudio(target, { dryRun: Boolean(flags["dry-run"]) });
+    const res = syncStoryIrAudio(target, { dryRun: Boolean(flags["dry-run"]), sceneId: flags.scene || "" });
     console.log(JSON.stringify(res, null, 2));
   } else if (cmd === "audit" && target) {
     const res = auditProductionContinuity(target);
@@ -982,6 +982,6 @@ if (isMain) {
   } else if (cmd === "produce" && target) {
     cmdProduce(target).catch((e) => { console.error(e.message || e); process.exit(1); });
   } else {
-    console.log("Usage:\n  cinevec-studio models\n  cinevec-studio compile        <story-ir.json> [--out <04-director-plan.json>]\n  cinevec-studio audio          <productionDir> [--dry-run]\n  cinevec-studio audit          <productionDir>\n  cinevec-studio contact-sheet  <productionDir> [--out <contact_sheet.html>]\n  cinevec-studio approve        <productionDir> [--reject --note '...']\n  cinevec-studio check          <productionDir>\n  cinevec-studio status         <productionDir>\n  cinevec-studio asset-review   <productionDir> [--serve --port 7880]\n  cinevec-studio director-entry <productionDir>\n  cinevec-studio assemble       <productionDir> [--out <file.html>]\n  cinevec-studio produce        <storyFile> --out <productionDir> [--episodes 1] [--dry-run]");
+    console.log("Usage:\n  cinevec-studio models\n  cinevec-studio compile        <story-ir.json> [--scene sc01] [--out <04-director-plan.json>]\n  cinevec-studio audio          <productionDir> [--scene sc01] [--dry-run]\n  cinevec-studio audit          <productionDir>\n  cinevec-studio contact-sheet  <productionDir> [--out <contact_sheet.html>]\n  cinevec-studio series-init    <seriesDir> --title '<Title>' [--episodes 3]\n  cinevec-studio series-sync    <seriesDir> --ep ep02\n  cinevec-studio series-promote <seriesDir> --ep ep01 [--force]\n  cinevec-studio series-dashboard <seriesDir> [--serve --port 7890]\n  cinevec-studio approve        <productionDir> [--reject --note '...']\n  cinevec-studio check          <productionDir>\n  cinevec-studio status         <productionDir>\n  cinevec-studio asset-review   <productionDir> [--serve --port 7880]\n  cinevec-studio director-entry <productionDir>\n  cinevec-studio assemble       <productionDir> [--out <file.html>]\n  cinevec-studio produce        <storyFile> --out <productionDir> [--episodes 1] [--dry-run]");
   }
 }

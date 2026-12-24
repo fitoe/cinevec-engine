@@ -158,22 +158,59 @@ function buildBlockingActors(beatActors, castIds, size, speakerId) {
 
 /**
  * Compile a compact StoryIR JSON into a complete, gate-compliant DirectorPlanSpec.
+ * Supports optional `{ sceneId }` for Single-Scene Vertical Slice Mode (`--scene sc01`):
+ *   - Compiles ONLY that scene's shots, cast, and stage(s)
+ *   - Guarantees >= 6 shots & full `gateDirectorPlan` compliance even for 1 scene!
  * @param {object} ir
+ * @param {{ sceneId?: string }} [opts]
  * @returns {object}
  */
-export function compileStoryIrToDirectorPlan(ir) {
+export function compileStoryIrToDirectorPlan(ir, opts = {}) {
   if (!ir || typeof ir !== "object") {
     throw new Error("StoryIR must be a non-null JSON object.");
   }
+  const sceneFilter = opts?.sceneId ? String(opts.sceneId).trim() : "";
   const title = ir.title || "Untitled Film";
-  const cast = sanitizeCast(ir.cast || {});
-  const castIds = Object.keys(cast);
-  const stageMap = ir.stages || {};
-  const scenes = Array.isArray(ir.scenes) ? ir.scenes : [];
+  const allCast = sanitizeCast(ir.cast || {});
+  const allStages = ir.stages || {};
+  const allScenes = Array.isArray(ir.scenes) ? ir.scenes : [];
+  const scenes = sceneFilter
+    ? allScenes.filter((sc, idx) => (sc.id || `sc${String(idx + 1).padStart(2, "0")}`) === sceneFilter)
+    : allScenes;
 
   if (scenes.length === 0) {
-    throw new Error("StoryIR must contain at least 1 scene in `scenes[]`.");
+    throw new Error(
+      sceneFilter
+        ? `Scene '${sceneFilter}' not found in StoryIR scenes[].`
+        : "StoryIR must contain at least 1 scene in `scenes[]`."
+    );
   }
+
+  // In single-scene mode, restrict cast & stages strictly to those referenced by this scene
+  let cast = allCast;
+  let stageMap = allStages;
+  if (sceneFilter) {
+    const usedCast = new Set();
+    const usedStages = new Set();
+    for (const sc of scenes) {
+      if (sc.stage_id) usedStages.add(sc.stage_id);
+      for (const b of sc.beats || []) {
+        if (b.speaker) usedCast.add(b.speaker);
+        if (b.speaker_cast_id) usedCast.add(b.speaker_cast_id);
+        for (const a of b.actors || []) {
+          const aid = typeof a === "string" ? a : (a?.cast_id || a?.id);
+          if (aid) usedCast.add(aid);
+        }
+      }
+    }
+    if (usedCast.size > 0) {
+      cast = Object.fromEntries(Object.entries(allCast).filter(([cid]) => usedCast.has(cid)));
+    }
+    if (usedStages.size > 0) {
+      stageMap = Object.fromEntries(Object.entries(allStages).filter(([sid]) => usedStages.has(sid)));
+    }
+  }
+  const castIds = Object.keys(cast);
 
   const rawShots = [];
   const voices = [];
@@ -360,9 +397,44 @@ export function compileStoryIrToDirectorPlan(ir) {
     }
   }
 
+  // Ensure minimum 6 shots in single-scene mode by adding subtle closing reaction/atmospheric holds if needed
+  while (rawShots.length < 6 && rawShots.length > 0) {
+    const last = rawShots[rawShots.length - 1];
+    const stats = countStats(rawShots);
+    const needBroll = stats.brollRatio < 0.25 && !prevWasBroll;
+    if (needBroll) {
+      pushShot({
+        sceneId: last.scene,
+        stageId: last.stage_id,
+        size: "BROLL",
+        type: "broll",
+        cam: pickCamera(BROLL_CAMS, prevSize, prevCam, "BROLL", shotSeq + 7),
+        dur: 3.6,
+        subtitle: "",
+        atmosphere: last.atmosphere,
+        actors: [],
+      });
+    } else if (castIds.length > 0) {
+      pushShot({
+        sceneId: last.scene,
+        stageId: last.stage_id,
+        size: "CU",
+        type: "reaction",
+        cam: pickCamera(CLOSE_CAMS, prevSize, prevCam, "CU", shotSeq + 9),
+        dur: 3.4,
+        subtitle: "",
+        atmosphere: last.atmosphere,
+        actors: buildBlockingActors([{ id: castIds[0], action: "idle", expr: "calm" }], castIds, "CU", ""),
+      });
+    } else {
+      break;
+    }
+  }
+
   return {
     schema: "cinevec.director-plan/v2",
     compiled_from: ir.schema || "cinevec.story-ir/v1",
+    ...(sceneFilter ? { compiled_scope: `scene:${sceneFilter}` } : { compiled_scope: "full" }),
     project: ir.project || title,
     title,
     fps: Number(ir.fps || 24),

@@ -93,6 +93,15 @@ const gate = gateDirectorPlan(plan1);
 assert.equal(gate.passed, true, `Compiled plan must pass gateDirectorPlan, got violations:\n${gate.violations.join("\n")}`);
 assert.ok(plan1.shots.length >= 8, `Expected >= 8 shots, got ${plan1.shots.length}`);
 
+// 4. Single-Scene Vertical Slice Mode (`--scene sc01`)
+const sc01Plan = compileStoryIrToDirectorPlan(messyIr, { sceneId: "sc01" });
+assert.equal(sc01Plan.compiled_scope, "scene:sc01");
+assert.equal(sc01Plan.shots.every((s) => s.scene === "sc01"), true, "Single-scene mode must emit ONLY sc01 shots");
+assert.deepEqual(Object.keys(sc01Plan.stages), ["harbor"], "Single-scene mode must include ONLY sc01 stage");
+assert.ok(sc01Plan.shots.length >= 6, `Single-scene mode must guarantee >= 6 shots, got ${sc01Plan.shots.length}`);
+const sc01Gate = gateDirectorPlan(sc01Plan);
+assert.equal(sc01Gate.passed, true, `Single-scene compiled plan must pass gateDirectorPlan:\n${sc01Gate.violations.join("\n")}`);
+
 console.log(
-  `[PASS] v17 StoryIR Compiler & 4-Tier Model Routing verified (${plan1.shots.length} shots, metrics=${JSON.stringify(gate.metrics)}).`
+  `[PASS] v17 StoryIR Compiler, Single-Scene Mode & 4-Tier Model Routing verified (full=${plan1.shots.length} shots, sc01=${sc01Plan.shots.length} shots).`
 );
