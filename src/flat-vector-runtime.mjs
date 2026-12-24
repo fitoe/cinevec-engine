@@ -1,14 +1,14 @@
 /**
- * @cinevec/engine — Locked Commercial High-Craft Pure-Vector Character & Camera Runtime (v16.0)
+ * @cinevec/engine — Commercial Storybook Illustration Pure-Vector Runtime (v17.1)
  *
- * Single source of truth for ALL standalone projects and HTML5/Remotion previews.
- * Upgrades character craft from basic geometric shapes to commercial storybook 2D vector:
- *  - Multi-tone illustrated eyes (sclera, colored iris, pupil, curved lash arch, dual catchlights)
- *  - Delicate sculpted nose, ears with inner shadow, chin-to-neck cast shadow, layered hair highlights
- *  - Curved anatomical bodice/waist, costume trim (corset seams, cape clasp, belt buckle, skirt pleats, cuffed boots)
- *  - Tapered limbs with sculpted thumb+palm hands (zero egg hands)
- *  - Locked v15.1 kinematics: forward-only elbows (<=0), backward-only knees (>=0), contralateral walk/run, exact Z-order
- *  - Snappy, zero-jerk cinema camera curves (`evaluateSnappyCamera`)
+ * Single source of truth for ALL standalone projects, `<DirectorShell>`, and HTML5 previews.
+ * Picture-book illustration craft (100% pure SVG, zero raster shards, zero quality drift):
+ *  - Soft radial skin shading, radial blush, warm cheek rim-light, tinted ink contour accents
+ *  - Multi-tone gradient irises, eyelid crease, tapered lash wing, dual specular catchlights
+ *  - Gradient-shaded sculpted hair with crown gloss ribbons & cheek-framing locks
+ *  - Velvet/silk gradient garments, bodice embroidery/sashes/vests, multi-pleat skirts, lace hems, cuffed boots
+ *  - Locked biomechanical kinematics (zero backward elbows, zero forward knees, contralateral walk/run, exact Z-order)
+ *  - Mature cinema camera pacing (`evaluateSnappyCamera`)
  */
 
 export function clamp01(v) {
@@ -19,7 +19,6 @@ export function lerp(a, b, p) {
   return a + (b - a) * clamp01(p);
 }
 
-/** Mature cinema ease: smooth organic acceleration & dignified settle (no jerky snap, no sluggish dead drift) */
 export function easeOutCubic(p) {
   p = clamp01(p);
   return 1 - Math.pow(1 - p, 3);
@@ -35,9 +34,7 @@ export function easeOutQuart(p) {
 }
 
 /**
- * Mature cinema camera curve evaluator for 1280x720:
- *  - Narrative/establishing moves (crane/push/pan/track): calm, dignified 85% ease with restrained amplitude (no whiplash!).
- *  - Climax emphasis (whip/punch/handheld): purposeful 55% brisk move + composed hold.
+ * Mature cinema camera curve evaluator for 1280x720.
  */
 export function evaluateSnappyCamera(cam, localT, duration) {
   const pRaw = clamp01(localT / Math.max(0.1, duration));
@@ -94,7 +91,7 @@ export function evaluateSnappyCamera(cam, localT, duration) {
 }
 
 /**
- * Locked v15.1 biomechanical pose solver (mirrors `src/flat-vector-pose.ts` 1:1).
+ * Locked biomechanical pose solver (mirrors `src/flat-vector-pose.ts` 1:1).
  */
 export function evaluateFlatVectorPose(view, action, t, speechLevel) {
   const isSide = view === "side";
@@ -169,7 +166,6 @@ export function evaluateFlatVectorPose(view, action, t, speechLevel) {
     else { lArmDeg = sw * 24; lForearmDeg = -22 - Math.max(0, -sw) * 14; rArmDeg = -sw * 24; rForearmDeg = -22 - Math.max(0, sw) * 14; }
   }
 
-  // Hard safety clamp: side & 3/4 elbows NEVER bend backward (`<= 0`), knees NEVER hyperextend forward (`>= 0`)
   if (!isFrontOrBack) {
     lForearmDeg = Math.min(0, lForearmDeg);
     rForearmDeg = Math.min(0, rForearmDeg);
@@ -196,30 +192,36 @@ export function evaluateFlatVectorPose(view, action, t, speechLevel) {
   };
 }
 
+let __actorUidCounter = 0;
+
 /**
- * Illustrated High-Craft Eye (sclera + colored iris + pupil + curved upper lash + dual catchlights)
+ * Commercial Storybook Eye: sclera + upper lid shadow + luminous iris crescent + pupil + eyelid crease + winged lash + dual sparkle
  */
-function renderIllustratedEye(cx, cy, rx, ry, irisCol, lashCol, blink, isShock, isFemale) {
+function renderIllustratedEye(cx, cy, rx, ry, irisCol, lashCol, skinShadow, blink, isShock, isFemale, wingDir = 1) {
   if (blink) {
-    return `<path d="M ${(cx - rx).toFixed(1)},${cy} Q ${cx},${(cy + 3.2).toFixed(1)} ${(cx + rx).toFixed(1)},${cy}" fill="none" stroke="${lashCol}" stroke-width="2.4" stroke-linecap="round"/>`;
+    return `<path d="M ${(cx - rx).toFixed(1)},${cy} Q ${cx},${(cy + 3.4).toFixed(1)} ${(cx + rx).toFixed(1)},${cy}" fill="none" stroke="${lashCol}" stroke-width="2.4" stroke-linecap="round"/>`;
   }
-  const pScale = isShock ? 0.52 : 0.68;
+  const pScale = isShock ? 0.48 : 0.66;
+  const crease = `<path d="M ${(cx - rx * 0.9).toFixed(1)},${(cy - ry - 3.0).toFixed(1)} Q ${cx.toFixed(1)},${(cy - ry - 5.2).toFixed(1)} ${(cx + rx * 0.9).toFixed(1)},${(cy - ry - 2.6).toFixed(1)}" fill="none" stroke="${skinShadow}" stroke-width="1.25" opacity="0.72" stroke-linecap="round"/>`;
   const lashPath = isFemale
-    ? `<path d="M ${(cx - rx - 1.2).toFixed(1)},${(cy - 1.2).toFixed(1)} Q ${cx},${(cy - ry - 2.6).toFixed(1)} ${(cx + rx + 2.2).toFixed(1)},${(cy - 2.4).toFixed(1)}" fill="none" stroke="${lashCol}" stroke-width="2.6" stroke-linecap="round"/>`
-    : `<path d="M ${(cx - rx - 0.5).toFixed(1)},${(cy - 1.0).toFixed(1)} Q ${cx},${(cy - ry - 1.8).toFixed(1)} ${(cx + rx + 0.5).toFixed(1)},${(cy - 1.0).toFixed(1)}" fill="none" stroke="${lashCol}" stroke-width="2.2" stroke-linecap="round"/>`;
+    ? `<path d="M ${(cx - rx - 1.0).toFixed(1)},${(cy - 0.8).toFixed(1)} Q ${cx.toFixed(1)},${(cy - ry - 2.6).toFixed(1)} ${(cx + rx + 2.6 * wingDir).toFixed(1)},${(cy - 3.0).toFixed(1)}" fill="none" stroke="${lashCol}" stroke-width="2.7" stroke-linecap="round"/>`
+    : `<path d="M ${(cx - rx - 0.5).toFixed(1)},${(cy - 0.8).toFixed(1)} Q ${cx.toFixed(1)},${(cy - ry - 1.9).toFixed(1)} ${(cx + rx + 0.5).toFixed(1)},${(cy - 0.8).toFixed(1)}" fill="none" stroke="${lashCol}" stroke-width="2.3" stroke-linecap="round"/>`;
   return `
-    <ellipse cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" rx="${(rx * 1.18).toFixed(1)}" ry="${(ry * 1.08).toFixed(1)}" fill="#fffaf7"/>
-    <ellipse cx="${cx.toFixed(1)}" cy="${(cy + 0.4).toFixed(1)}" rx="${(rx * 0.86).toFixed(1)}" ry="${(ry * 0.92).toFixed(1)}" fill="${irisCol}"/>
-    <ellipse cx="${cx.toFixed(1)}" cy="${(cy + 0.6).toFixed(1)}" rx="${(rx * pScale * 0.72).toFixed(1)}" ry="${(ry * pScale * 0.76).toFixed(1)}" fill="#141826"/>
-    <circle cx="${(cx + rx * 0.34).toFixed(1)}" cy="${(cy - ry * 0.36).toFixed(1)}" r="${(rx * 0.28).toFixed(1)}" fill="#ffffff"/>
-    <circle cx="${(cx - rx * 0.28).toFixed(1)}" cy="${(cy + ry * 0.34).toFixed(1)}" r="${(rx * 0.14).toFixed(1)}" fill="#ffffff" opacity="0.72"/>
+    ${crease}
+    <ellipse cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" rx="${(rx * 1.2).toFixed(1)}" ry="${(ry * 1.1).toFixed(1)}" fill="#fffaf7"/>
+    <ellipse cx="${cx.toFixed(1)}" cy="${(cy + 0.4).toFixed(1)}" rx="${(rx * 0.88).toFixed(1)}" ry="${(ry * 0.94).toFixed(1)}" fill="${irisCol}"/>
+    <path d="M ${(cx - rx * 0.65).toFixed(1)},${(cy + ry * 0.25).toFixed(1)} Q ${cx.toFixed(1)},${(cy + ry * 0.88).toFixed(1)} ${(cx + rx * 0.65).toFixed(1)},${(cy + ry * 0.25).toFixed(1)} Q ${cx.toFixed(1)},${(cy + ry * 0.52).toFixed(1)} ${(cx - rx * 0.65).toFixed(1)},${(cy + ry * 0.25).toFixed(1)} Z" fill="#ffffff" opacity="0.34"/>
+    <ellipse cx="${cx.toFixed(1)}" cy="${(cy + 0.4).toFixed(1)}" rx="${(rx * pScale * 0.72).toFixed(1)}" ry="${(ry * pScale * 0.76).toFixed(1)}" fill="#121624"/>
+    <path d="M ${(cx - rx * 1.12).toFixed(1)},${(cy - ry * 0.4).toFixed(1)} Q ${cx.toFixed(1)},${(cy - ry * 1.05).toFixed(1)} ${(cx + rx * 1.12).toFixed(1)},${(cy - ry * 0.4).toFixed(1)} Q ${cx.toFixed(1)},${(cy - ry * 0.65).toFixed(1)} ${(cx - rx * 1.12).toFixed(1)},${(cy - ry * 0.4).toFixed(1)} Z" fill="#181c2e" opacity="0.22"/>
+    <circle cx="${(cx + rx * 0.34).toFixed(1)}" cy="${(cy - ry * 0.36).toFixed(1)}" r="${(rx * 0.30).toFixed(1)}" fill="#ffffff"/>
+    <circle cx="${(cx - rx * 0.28).toFixed(1)}" cy="${(cy + ry * 0.36).toFixed(1)}" r="${(rx * 0.15).toFixed(1)}" fill="#ffffff" opacity="0.78"/>
     ${lashPath}`;
 }
 
 /**
- * High-Craft Storybook Pure-Vector Head Renderer (layered hair sheen, sculpted nose/ears, illustrated eyes, thin lip)
+ * Storybook Illustration Head Renderer (gradient skin, radial blush, tinted ink, sculpted hair locks)
  */
-function renderHighCraftHead(spec, view, t, mouthOpen, expr = "neutral") {
+function renderHighCraftHead(spec, view, t, mouthOpen, expr, uid) {
   const isSide = view === "side";
   const isThreeQ = view === "three_quarter";
   const c = spec.colors;
@@ -229,23 +231,31 @@ function renderHighCraftHead(spec, view, t, mouthOpen, expr = "neutral") {
   const hairHi = spec.hairHi || "#384c78";
   const iris = spec.irisColor || spec.eyeColor || "#3a4c78";
   const lash = "#181926";
+  const hk = spec.headKind || "short_hero";
   const isFemale =
     spec.gender === "female" ||
-    spec.headKind === "snow_white" ||
-    spec.headKind === "queen" ||
-    spec.headKind === "mother" ||
-    spec.headKind === "classic_bob" ||
-    spec.headKind === "long_flowing" ||
-    spec.headKind === "ponytail" ||
-    spec.headKind === "bun";
+    hk === "snow_white" || hk === "queen" || hk === "mother" ||
+    hk === "classic_bob" || hk === "long_flowing" || hk === "ponytail" || hk === "bun";
   const isShock = expr === "shock";
 
-  // Subtle sculpted nose
-  const noseSvg = isSide
-    ? `<path d="M 32,-6 Q 39,2 33,8" fill="${c.skin}" stroke="${c.skinShadow}" stroke-width="1.6" stroke-linecap="round"/>`
-    : `<path d="M ${(fx * 0.9 - 1).toFixed(1)},1 Q ${(fx * 0.9 + (isThreeQ ? 3.5 : 1.5)).toFixed(1)},6 ${(fx * 0.9 - 1.5).toFixed(1)},9" fill="none" stroke="${c.skinShadow}" stroke-width="2.0" stroke-linecap="round"/>`;
+  const headDefs = `<defs>
+    <radialGradient id="${uid}_skin" cx="46%" cy="38%" r="62%">
+      <stop offset="0%" stop-color="${c.skin}"/><stop offset="78%" stop-color="${c.skin}"/><stop offset="100%" stop-color="${c.skinShadow}"/>
+    </radialGradient>
+    <linearGradient id="${uid}_hair" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="${hairHi}"/><stop offset="32%" stop-color="${hair}"/><stop offset="100%" stop-color="${hair}"/>
+    </linearGradient>
+    <radialGradient id="${uid}_blush" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#f2849e" stop-opacity="0.52"/><stop offset="100%" stop-color="#f2849e" stop-opacity="0"/>
+    </radialGradient>
+  </defs>`;
 
-  // Delicate, expressive natural mouth (NEVER thick donut!)
+  // Delicate sculpted nose with soft highlight
+  const noseSvg = isSide
+    ? `<path d="M 32,-6 Q 39.5,2 33,8.5" fill="url(#${uid}_skin)" stroke="${c.skinShadow}" stroke-width="1.6" stroke-linecap="round"/>`
+    : `<path d="M ${(fx * 0.9 - 1).toFixed(1)},1 Q ${(fx * 0.9 + (isThreeQ ? 3.8 : 1.8)).toFixed(1)},6.2 ${(fx * 0.9 - 1.5).toFixed(1)},9.2" fill="none" stroke="${c.skinShadow}" stroke-width="1.9" stroke-linecap="round"/>
+       <circle cx="${(fx * 0.9 + 1.0).toFixed(1)}" cy="4.2" r="1.4" fill="#ffffff" opacity="0.48"/>`;
+
   const mouthSvg = (cx, cy, wScale = 1.0) => {
     const lip = spec.lipColor || "#c94b5e";
     if (mouthOpen > 0.10) {
@@ -253,7 +263,7 @@ function renderHighCraftHead(spec, view, t, mouthOpen, expr = "neutral") {
       const rx = (5.0 * wScale).toFixed(1);
       return `<ellipse cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" rx="${rx}" ry="${ry}" fill="#9e2a3e"/>
               <path d="M ${(cx - Number(rx) * 0.95).toFixed(1)},${(cy - 0.5).toFixed(1)} Q ${cx.toFixed(1)},${(cy - Number(ry) - 1.2).toFixed(1)} ${(cx + Number(rx) * 0.95).toFixed(1)},${(cy - 0.5).toFixed(1)}" fill="none" stroke="${lip}" stroke-width="1.8" stroke-linecap="round"/>
-              <ellipse cx="${cx.toFixed(1)}" cy="${(cy - Number(ry) * 0.35).toFixed(1)}" rx="${(Number(rx) * 0.65).toFixed(1)}" ry="0.9" fill="#fff8f8" opacity="0.82"/>`;
+              <ellipse cx="${cx.toFixed(1)}" cy="${(cy - Number(ry) * 0.35).toFixed(1)}" rx="${(Number(rx) * 0.65).toFixed(1)}" ry="0.9" fill="#fff8f8" opacity="0.85"/>`;
     }
     if (expr === "angry") {
       return `<path d="M ${(cx - 6.2 * wScale).toFixed(1)},${(cy + 2.2).toFixed(1)} Q ${cx.toFixed(1)},${(cy - 2.0).toFixed(1)} ${(cx + 6.2 * wScale).toFixed(1)},${(cy + 2.2).toFixed(1)}" fill="none" stroke="${lip}" stroke-width="2.3" stroke-linecap="round"/>`;
@@ -262,120 +272,117 @@ function renderHighCraftHead(spec, view, t, mouthOpen, expr = "neutral") {
       return `<ellipse cx="${cx.toFixed(1)}" cy="${(cy + 0.8).toFixed(1)}" rx="${(3.8 * wScale).toFixed(1)}" ry="2.6" fill="#9e2a3e"/>`;
     }
     return `<path d="M ${(cx - 6.4 * wScale).toFixed(1)},${(cy - 0.8).toFixed(1)} Q ${cx.toFixed(1)},${(cy + 4.4).toFixed(1)} ${(cx + 6.4 * wScale).toFixed(1)},${(cy - 0.8).toFixed(1)}" fill="none" stroke="${lip}" stroke-width="2.2" stroke-linecap="round"/>
-            ${isFemale ? `<path d="M ${(cx - 4.2 * wScale).toFixed(1)},${(cy - 0.6).toFixed(1)} Q ${cx.toFixed(1)},${(cy - 2.2).toFixed(1)} ${(cx + 4.2 * wScale).toFixed(1)},${(cy - 0.6).toFixed(1)}" fill="none" stroke="${lip}" stroke-width="1.3" opacity="0.65" stroke-linecap="round"/>` : ""}`;
+            ${isFemale ? `<path d="M ${(cx - 4.4 * wScale).toFixed(1)},${(cy - 0.6).toFixed(1)} Q ${(cx - 1.8 * wScale).toFixed(1)},${(cy - 2.4).toFixed(1)} ${cx.toFixed(1)},${(cy - 1.2).toFixed(1)} Q ${(cx + 1.8 * wScale).toFixed(1)},${(cy - 2.4).toFixed(1)} ${(cx + 4.4 * wScale).toFixed(1)},${(cy - 0.6).toFixed(1)}" fill="none" stroke="${lip}" stroke-width="1.4" opacity="0.72" stroke-linecap="round"/>` : ""}`;
   };
 
-  // Sculpted ears
   const earsSvg = isSide
-    ? `<ellipse cx="-8" cy="2" rx="6.5" ry="9" fill="${c.skin}"/><path d="M -9,-2 Q -5,2 -9,6" fill="none" stroke="${c.skinShadow}" stroke-width="1.8" stroke-linecap="round"/>`
-    : `<ellipse cx="${(-35 + fx * 0.2).toFixed(1)}" cy="2" rx="6.2" ry="9.2" fill="${c.skinShadow}"/><ellipse cx="${(35 + fx * 0.2).toFixed(1)}" cy="2" rx="${isThreeQ ? 4.2 : 6.2}" ry="9.2" fill="${c.skin}"/>`;
+    ? `<ellipse cx="-8" cy="2" rx="6.5" ry="9" fill="${c.skin}" stroke="${c.skinShadow}" stroke-width="1.2"/><path d="M -9,-2 Q -5,2 -9,6" fill="none" stroke="${c.skinShadow}" stroke-width="1.8" stroke-linecap="round"/>`
+    : `<ellipse cx="${(-35 + fx * 0.2).toFixed(1)}" cy="2" rx="6.2" ry="9.2" fill="${c.skinShadow}"/><ellipse cx="${(35 + fx * 0.2).toFixed(1)}" cy="2" rx="${isThreeQ ? 4.2 : 6.2}" ry="9.2" fill="${c.skin}" stroke="${c.skinShadow}" stroke-width="1.1"/>`;
 
-  // Layered Back Hair with sheen (supports both generic multi-genre styles & classic fairytale aliases)
-  const hk = spec.headKind || "short_hero";
   let backHair = "";
   if (hk === "snow_white" || hk === "classic_bob") {
     backHair = isSide
-      ? `<path d="M -44,-4 C -50,-48 -12,-66 28,-54 C 46,-46 48,-18 38,10 C 30,28 -18,40 -38,26 C -48,18 -48,8 -44,-4 Z" fill="${hair}"/>
-         <path d="M -34,-26 C -22,-54 12,-56 30,-42 C 14,-46 -12,-42 -26,-20 Z" fill="${hairHi}" opacity="0.55"/>`
-      : `<path d="M -54,-4 C -56,-52 -24,-68 0,-68 C 24,-68 56,-52 54,-4 C 56,24 42,38 22,36 L -22,36 C -42,38 -56,24 -54,-4 Z" fill="${hair}"/>
-         <path d="M -40,-24 C -32,-54 -10,-62 12,-58 C -6,-52 -24,-42 -32,-20 Z" fill="${hairHi}" opacity="0.50"/>`;
+      ? `<path d="M -44,-4 C -50,-48 -12,-66 28,-54 C 46,-46 48,-18 38,10 C 30,28 -18,40 -38,26 C -48,18 -48,8 -44,-4 Z" fill="url(#${uid}_hair)"/>
+         <path d="M -34,-26 C -22,-54 12,-56 30,-42 C 14,-46 -12,-42 -26,-20 Z" fill="#ffffff" opacity="0.16"/>`
+      : `<path d="M -54,-4 C -56,-52 -24,-68 0,-68 C 24,-68 56,-52 54,-4 C 56,24 42,38 22,36 L -22,36 C -42,38 -56,24 -54,-4 Z" fill="url(#${uid}_hair)"/>
+         <path d="M -40,-24 C -32,-54 -10,-62 12,-58 C -6,-52 -24,-42 -32,-20 Z" fill="#ffffff" opacity="0.15"/>`;
   } else if (hk === "long_flowing") {
-    backHair = `<path d="M -52,-8 C -56,-54 -24,-70 0,-70 C 24,-70 56,-54 52,-8 L 58,64 C 36,78 -36,78 -58,64 Z" fill="${hair}"/>
-                <path d="M -42,-24 C -32,-54 -8,-62 14,-58 C -8,-50 -24,-34 -34,42 L -46,44 Z" fill="${hairHi}" opacity="0.45"/>`;
+    backHair = `<path d="M -52,-8 C -56,-54 -24,-70 0,-70 C 24,-70 56,-54 52,-8 L 58,64 C 36,78 -36,78 -58,64 Z" fill="url(#${uid}_hair)"/>
+                <path d="M -42,-24 C -32,-54 -8,-62 14,-58 C -8,-50 -24,-34 -34,42 L -46,44 Z" fill="#ffffff" opacity="0.14"/>`;
   } else if (hk === "ponytail") {
     backHair = isSide
-      ? `<path d="M -38,-8 C -42,-48 -10,-62 24,-50 C 40,-42 40,-18 32,2 L -30,12 Z" fill="${hair}"/>
-         <path d="M -34,-26 C -64,-24 -72,14 -58,46 C -42,36 -38,6 -26,-12 Z" fill="${hair}"/>
+      ? `<path d="M -38,-8 C -42,-48 -10,-62 24,-50 C 40,-42 40,-18 32,2 L -30,12 Z" fill="url(#${uid}_hair)"/>
+         <path d="M -34,-26 C -64,-24 -72,14 -58,46 C -42,36 -38,6 -26,-12 Z" fill="url(#${uid}_hair)"/>
          <circle cx="-34" cy="-22" r="7" fill="${c.accent}"/>`
-      : `<path d="M -42,-10 C -44,-52 -20,-64 0,-64 C 20,-64 44,-52 42,-10 C 42,10 34,20 22,20 L -22,20 C -34,20 -42,10 -42,-10 Z" fill="${hair}"/>
-         <path d="M 28,-28 C 56,-20 62,18 46,48 C 34,36 32,6 22,-12 Z" fill="${hair}"/>`;
+      : `<path d="M -42,-10 C -44,-52 -20,-64 0,-64 C 20,-64 44,-52 42,-10 C 42,10 34,20 22,20 L -22,20 C -34,20 -42,10 -42,-10 Z" fill="url(#${uid}_hair)"/>
+         <path d="M 28,-28 C 56,-20 62,18 46,48 C 34,36 32,6 22,-12 Z" fill="url(#${uid}_hair)"/>`;
   } else if (hk === "bun") {
-    backHair = `<circle cx="${isSide ? -36 : 0}" cy="${isSide ? -36 : -68}" r="18" fill="${hair}"/>
-                <circle cx="${isSide ? -38 : -4}" cy="${isSide ? -40 : -72}" r="7" fill="${hairHi}" opacity="0.5"/>
-                <path d="M -44,-10 C -46,-52 -20,-64 0,-64 C 20,-64 46,-52 44,-10 C 44,12 34,24 22,24 L -22,24 C -34,24 -44,12 -44,-10 Z" fill="${hair}"/>`;
+    backHair = `<circle cx="${isSide ? -36 : 0}" cy="${isSide ? -36 : -68}" r="18" fill="url(#${uid}_hair)"/>
+                <circle cx="${isSide ? -38 : -4}" cy="${isSide ? -40 : -72}" r="7" fill="#ffffff" opacity="0.16"/>
+                <path d="M -44,-10 C -46,-52 -20,-64 0,-64 C 20,-64 46,-52 44,-10 C 44,12 34,24 22,24 L -22,24 C -34,24 -44,12 -44,-10 Z" fill="url(#${uid}_hair)"/>`;
   } else if (hk === "queen" || hk === "royal_hood") {
     backHair = `<path d="M -48,-12 C -52,-58 -22,-74 0,-74 C 22,-74 52,-58 48,-12 L 44,38 C 26,48 -26,48 -44,38 Z" fill="#281245"/>
-                <path d="M -44,-12 C -46,-48 -22,-66 -6,-68 C -24,-54 -34,-28 -34,36 L -44,38 Z" fill="#3c1e66" opacity="0.55"/>`;
+                <path d="M -44,-12 C -46,-48 -22,-66 -6,-68 C -24,-54 -34,-28 -34,36 L -44,38 Z" fill="#4c267d" opacity="0.48"/>`;
   } else if (hk === "prince" || hk === "huntsman" || hk === "short_hero" || hk === "bearded_ranger") {
     backHair = isSide
-      ? `<path d="M -40,-8 C -44,-50 -10,-64 26,-52 C 42,-44 42,-20 34,2 C 24,18 -20,24 -38,12 Z" fill="${hair}"/>
-         <path d="M -28,-32 C -14,-54 14,-52 28,-40 C 12,-44 -10,-40 -22,-24 Z" fill="${hairHi}" opacity="0.45"/>`
-      : `<path d="M -44,-10 C -46,-52 -20,-64 0,-64 C 20,-64 46,-52 44,-10 C 44,10 34,20 22,20 L -22,20 C -34,20 -44,10 -44,-10 Z" fill="${hair}"/>
-         <path d="M -32,-32 C -22,-54 0,-60 18,-52 C 0,-50 -16,-44 -26,-26 Z" fill="${hairHi}" opacity="0.45"/>`;
+      ? `<path d="M -40,-8 C -44,-50 -10,-64 26,-52 C 42,-44 42,-20 34,2 C 24,18 -20,24 -38,12 Z" fill="url(#${uid}_hair)"/>`
+      : `<path d="M -44,-10 C -46,-52 -20,-64 0,-64 C 20,-64 46,-52 44,-10 C 44,10 34,20 22,20 L -22,20 C -34,20 -44,10 -44,-10 Z" fill="url(#${uid}_hair)"/>`;
   } else {
-    backHair = `<path d="M -44,-8 C -46,-50 -20,-62 0,-62 C 20,-62 46,-50 44,-8 C 44,18 28,32 16,32 L -16,32 C -28,32 -44,18 -44,-8 Z" fill="${hair}"/>`;
+    backHair = `<path d="M -44,-8 C -46,-50 -20,-62 0,-62 C 20,-62 46,-50 44,-8 C 44,18 28,32 16,32 L -16,32 C -28,32 -44,18 -44,-8 Z" fill="url(#${uid}_hair)"/>`;
   }
 
-  // Sculpted Face Silhouette with subtle cheek/jaw shading
+  // Soft Gradient Face + Subtle Tinted Ink Jawline + Cheek Rim-Light
   const face = isSide
-    ? `<path d="M -18,-34 C 14,-38 35,-24 34,2 C 33,22 16,35 -6,34 C -24,32 -30,14 -28,-6 Z" fill="${c.skin}"/>
-       <path d="M -18,22 C -6,32 14,32 26,24 C 16,36 -8,36 -20,26 Z" fill="${c.skinShadow}" opacity="0.42"/>`
-    : `<path d="M -36,-14 C -36,-38 -18,-46 ${(fx * 0.3).toFixed(1)},-46 C ${(20 + fx * 0.3).toFixed(1)},-46 36,-38 36,-14 C 36,12 22,35 0,36 C -22,35 -36,12 -36,-14 Z" fill="${c.skin}"/>
-       <path d="M -34,2 C -30,22 -14,34 0,36 C -16,34 -26,22 -28,4 Z" fill="${c.skinShadow}" opacity="0.35"/>`;
+    ? `<path d="M -18,-34 C 14,-38 35,-24 34,2 C 33,22 16,35 -6,34 C -24,32 -30,14 -28,-6 Z" fill="url(#${uid}_skin)" stroke="${c.skinShadow}" stroke-width="1.3"/>
+       <path d="M 28,-22 C 34,-12 34,8 26,20" fill="none" stroke="#ffffff" stroke-width="1.8" opacity="0.45" stroke-linecap="round"/>`
+    : `<path d="M -36,-14 C -36,-38 -18,-46 ${(fx * 0.3).toFixed(1)},-46 C ${(20 + fx * 0.3).toFixed(1)},-46 36,-38 36,-14 C 36,12 22,35 0,36 C -22,35 -36,12 -36,-14 Z" fill="url(#${uid}_skin)" stroke="${c.skinShadow}" stroke-width="1.3"/>
+       <path d="M 31,-14 C 32,4 24,22 12,30" fill="none" stroke="#ffffff" stroke-width="1.8" opacity="0.38" stroke-linecap="round"/>`;
 
-  // Layered Front Hair / Bangs with strands
+  // Layered Front Hair + Cheek-Framing Side Locks + Crown Gloss Ribbon
   let bangs = "";
-  if (spec.headKind === "snow_white" || spec.headKind === "mother") {
+  if (hk === "snow_white" || hk === "mother" || hk === "classic_bob" || hk === "long_flowing") {
     bangs = isSide
-      ? `<path d="M -36,-22 C -26,-56 20,-62 40,-34 C 24,-38 8,-34 -4,-18 C -14,-6 -24,-4 -36,-22 Z" fill="${hair}"/>
-         <path d="M -22,-42 Q 4,-54 28,-38" fill="none" stroke="${hairHi}" stroke-width="3.2" stroke-linecap="round" opacity="0.65"/>`
-      : `<path d="M -42,-16 C -42,-54 -14,-64 0,-64 C 14,-64 42,-54 42,-16 C 28,-30 12,-36 0,-24 C -12,-36 -28,-30 -42,-16 Z" fill="${hair}"/>
-         <path d="M -28,-42 Q -10,-54 12,-46" fill="none" stroke="${hairHi}" stroke-width="3.2" stroke-linecap="round" opacity="0.62"/>`;
-  } else if (spec.headKind === "prince") {
+      ? `<path d="M -36,-22 C -26,-56 20,-62 40,-34 C 24,-38 8,-34 -4,-18 C -14,-6 -24,-4 -36,-22 Z" fill="url(#${uid}_hair)"/>
+         <path d="M -18,-18 C -22,-2 -20,16 -12,24 C -16,12 -14,-4 -8,-16 Z" fill="${hair}"/>
+         <path d="M -22,-42 Q 4,-54 28,-38" fill="none" stroke="#ffffff" stroke-width="2.8" stroke-linecap="round" opacity="0.28"/>`
+      : `<path d="M -42,-16 C -42,-54 -14,-64 0,-64 C 14,-64 42,-54 42,-16 C 28,-30 12,-36 0,-24 C -12,-36 -28,-30 -42,-16 Z" fill="url(#${uid}_hair)"/>
+         <path d="M -42,-16 C -46,0 -42,18 -34,26 C -36,12 -36,-2 -34,-14 Z M 42,-16 C 46,0 42,18 34,26 C 36,12 36,-2 34,-14 Z" fill="${hair}"/>
+         <path d="M -26,-42 Q -8,-54 14,-46" fill="none" stroke="#ffffff" stroke-width="2.8" stroke-linecap="round" opacity="0.26"/>`;
+  } else if (hk === "prince" || hk === "short_hero") {
     bangs = isSide
-      ? `<path d="M -36,-20 C -26,-54 18,-60 36,-32 C 20,-34 6,-30 -4,-18 Z" fill="${hair}"/>`
-      : `<path d="M -40,-16 C -40,-52 -16,-62 4,-62 C 26,-62 40,-48 40,-18 C 28,-32 14,-38 -6,-34 C -22,-30 -32,-24 -40,-16 Z" fill="${hair}"/>
-         <path d="M -24,-44 Q 0,-54 22,-42" fill="none" stroke="${hairHi}" stroke-width="3" stroke-linecap="round" opacity="0.55"/>`;
+      ? `<path d="M -36,-20 C -26,-54 18,-60 36,-32 C 20,-34 6,-30 -4,-18 Z" fill="url(#${uid}_hair)"/>`
+      : `<path d="M -40,-16 C -40,-52 -16,-62 4,-62 C 26,-62 40,-48 40,-18 C 28,-32 14,-38 -6,-34 C -22,-30 -32,-24 -40,-16 Z" fill="url(#${uid}_hair)"/>
+         <path d="M -24,-44 Q 0,-54 22,-42" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" opacity="0.24"/>`;
   }
 
-  // Illustrated Eyes + Expressive Brows
   const eyes = isSide
-    ? renderIllustratedEye(20, -2, 4.8, 6.2, iris, lash, blink, isShock, isFemale)
-      + (spec.headKind === "queen" || expr === "angry" || isShock
+    ? renderIllustratedEye(20, -2, 4.8, 6.2, iris, lash, c.skinShadow, blink, isShock, isFemale, 1)
+      + (hk === "queen" || expr === "angry" || isShock
           ? `<path d="M 11,-14 L 28,-9" stroke="#1c1129" stroke-width="2.7" stroke-linecap="round"/>`
           : `<path d="M 12,-13 Q 20,-17 28,-12" fill="none" stroke="${hair}" stroke-width="2.2" stroke-linecap="round"/>`)
-    : renderIllustratedEye(-13 + fx, -2, 5.2, 6.4, iris, lash, blink, isShock, isFemale)
-      + renderIllustratedEye(14 + fx * 0.7, -2, isThreeQ ? 4.3 : 5.2, 6.2, iris, lash, blink, isShock, isFemale)
-      + (spec.headKind === "queen" || expr === "angry" || isShock
+    : renderIllustratedEye(-13 + fx, -2, 5.2, 6.4, iris, lash, c.skinShadow, blink, isShock, isFemale, -1)
+      + renderIllustratedEye(14 + fx * 0.7, -2, isThreeQ ? 4.3 : 5.2, 6.2, iris, lash, c.skinShadow, blink, isShock, isFemale, 1)
+      + (hk === "queen" || expr === "angry" || isShock
           ? `<path d="M ${(-22 + fx).toFixed(1)},${isShock ? -18 : -14} L ${(-5 + fx).toFixed(1)},-10" stroke="#1c1129" stroke-width="2.8" stroke-linecap="round"/>
              <path d="M ${(22 + fx * 0.7).toFixed(1)},${isShock ? -18 : -14} L ${(6 + fx * 0.7).toFixed(1)},-10" stroke="#1c1129" stroke-width="2.8" stroke-linecap="round"/>`
           : `<path d="M ${(-21 + fx).toFixed(1)},-13 Q ${(-13 + fx).toFixed(1)},-17.5 ${(-5 + fx).toFixed(1)},-13" fill="none" stroke="${hair}" stroke-width="2.2" stroke-linecap="round"/>
              <path d="M ${(6 + fx * 0.7).toFixed(1)},-13 Q ${(14 + fx * 0.7).toFixed(1)},-17.5 ${(22 + fx * 0.7).toFixed(1)},-13" fill="none" stroke="${hair}" stroke-width="2.2" stroke-linecap="round"/>`);
 
-  // Iconic Headgear, Facial Hair & Multi-Genre Accessories
   let extras = "";
   const acc = spec.accessory || "";
-  if (spec.headKind === "snow_white" || acc === "bow") {
+  if (hk === "snow_white" || acc === "bow") {
     extras = `<path d="M -36,-35 Q 0,-56 36,-35 Q 34,-44 0,-60 Q -34,-44 -36,-35 Z" fill="#e03648"/>
       <g transform="translate(${(fx * 0.5).toFixed(1)}, -55)">
         <path d="M 0,0 L -24,-12 C -28,-2 -24,8 -14,10 L 0,2 Z" fill="#e03648"/>
         <path d="M 0,0 L 24,-12 C 28,-2 24,8 14,10 L 0,2 Z" fill="#c42537"/>
-        <path d="M -18,-6 Q -10,-4 -4,0" stroke="#ff7a8a" stroke-width="2" fill="none" opacity="0.7" stroke-linecap="round"/>
+        <path d="M -18,-6 Q -10,-4 -4,0" stroke="#ff8fa0" stroke-width="2" fill="none" opacity="0.75" stroke-linecap="round"/>
         <circle cx="0" cy="1" r="6.2" fill="#ff5468"/>
       </g>`;
-  } else if (spec.headKind === "mother") {
+  } else if (hk === "mother") {
     extras = `<path d="M -24,-46 L -18,-68 L -8,-54 L 0,-74 L 8,-54 L 18,-68 L 24,-46 Z" fill="#f5d57a"/>
               <path d="M 0,-74 L 8,-54 L 18,-68 L 24,-46 L 0,-46 Z" fill="#d9b04c"/>
               <circle cx="0" cy="-54" r="3.5" fill="#e03648"/>`;
-  } else if (spec.headKind === "queen") {
+  } else if (hk === "queen") {
     extras = `<path d="M -30,-38 L -24,-78 L -9,-52 L 0,-88 L 9,-52 L 24,-78 L 30,-38 Z" fill="#f2b82e"/>
               <path d="M 0,-88 L 9,-52 L 24,-78 L 30,-38 L 0,-38 Z" fill="#cf8d13"/>
               <polygon points="0,-62 -5,-51 0,-40 5,-51" fill="#10b981"/>
-              <polygon points="0,-62 5,-51 0,-40 0,-51" fill="#34d399" opacity="0.7"/>`;
-  } else if (spec.headKind === "prince") {
+              <polygon points="0,-62 5,-51 0,-40 0,-51" fill="#6ee7b7" opacity="0.75"/>`;
+  } else if (hk === "prince" || acc === "crown") {
     extras = `<path d="M -22,-46 L -18,-66 L -8,-54 L 0,-70 L 8,-54 L 18,-66 L 22,-46 Z" fill="#f2b82e"/>
               <path d="M 0,-70 L 8,-54 L 18,-66 L 22,-46 L 0,-46 Z" fill="#cf8d13"/>
               <circle cx="0" cy="-53" r="3.2" fill="#d93244"/>`;
-  } else if (spec.headKind === "huntsman" || spec.headKind === "bearded_ranger") {
+  } else if (hk === "huntsman" || hk === "bearded_ranger") {
     const beardSvg = isSide
       ? `<path d="M -8,4 C -10,27 8,38 26,32 C 35,28 36,16 33,10 C 26,14 14,15 4,10 C -2,7 -5,4 -8,4 Z" fill="#5c3a22"/>
-         <path d="M 2,16 C 12,26 24,28 32,22 C 26,32 8,36 -4,26 Z" fill="#422816" opacity="0.55"/>`
+         <path d="M 2,16 C 12,26 24,28 32,22 C 26,32 8,36 -4,26 Z" fill="#422816" opacity="0.55"/>
+         <path d="M 16,13 Q 25,11 33,14" fill="none" stroke="#7a5133" stroke-width="2.2" stroke-linecap="round"/>`
       : isThreeQ
       ? `<path d="M -22,12 C -20,38 26,39 30,11 C 20,18 -10,18 -22,12 Z" fill="#5c3a22"/>`
       : `<path d="M -26,12 C -24,38 24,38 26,12 C 16,18 -16,18 -26,12 Z" fill="#5c3a22"/>`;
     const hatSvg = acc === "none"
       ? ""
       : `<path d="M -42,-16 C -42,-58 -8,-72 28,-56 C 40,-50 44,-36 42,-18 L -42,-18 Z" fill="#234730"/>
+         <path d="M -30,-44 Q 0,-60 28,-44" fill="none" stroke="#3b6e4e" stroke-width="3" stroke-linecap="round" opacity="0.6"/>
          <path d="M -42,-22 L 42,-22 L 42,-16 L -42,-16 Z" fill="#183322"/>
          <path d="M -24,-44 L -50,-70 L -32,-72 L -12,-48 Z" fill="#c94a38"/>
          <path d="M -24,-44 L -40,-66" stroke="#f0806e" stroke-width="2" stroke-linecap="round"/>`;
@@ -393,23 +400,24 @@ function renderHighCraftHead(spec, view, t, mouthOpen, expr = "neutral") {
       : `<rect x="${(-26 + fx * 0.6).toFixed(1)}" y="-13" width="54" height="20" rx="8" fill="#42e8ff" opacity="0.40" stroke="#9cf5ff" stroke-width="2"/>`;
   }
 
-  const blush = spec.headKind === "huntsman"
+  // Soft radial blush (never hard pink oval!)
+  const blush = hk === "huntsman" || hk === "bearded_ranger"
     ? ""
     : isSide
-    ? `<ellipse cx="14" cy="10" rx="6.8" ry="3.5" fill="#f79bb0" opacity="0.46"/>`
-    : `<ellipse cx="${(-21 + fx).toFixed(1)}" cy="10" rx="7.0" ry="3.6" fill="#f79bb0" opacity="0.44"/><ellipse cx="${(21 + fx * 0.6).toFixed(1)}" cy="10" rx="6.0" ry="3.2" fill="#f79bb0" opacity="0.38"/>`;
+    ? `<ellipse cx="14" cy="10" rx="10" ry="6" fill="url(#${uid}_blush)"/>`
+    : `<ellipse cx="${(-21 + fx).toFixed(1)}" cy="10" rx="10.5" ry="6.2" fill="url(#${uid}_blush)"/><ellipse cx="${(21 + fx * 0.6).toFixed(1)}" cy="10" rx="9.2" ry="5.5" fill="url(#${uid}_blush)"/>`;
 
-  const mouth = spec.headKind === "huntsman"
+  const mouth = hk === "huntsman" || hk === "bearded_ranger"
     ? (isSide ? mouthSvg(26, 15, 0.72) : mouthSvg(fx * 0.8, 15, 0.85))
     : isSide
     ? mouthSvg(26, 18, 0.75)
     : mouthSvg(fx * 0.8, 19, 0.95);
 
-  return `${backHair}${earsSvg}${face}${bangs}${eyes}${noseSvg}${blush}${extras}${mouth}`;
+  return `${headDefs}${backHair}${earsSvg}${face}${bangs}${eyes}${noseSvg}${blush}${extras}${mouth}`;
 }
 
 /**
- * Commercial High-Craft Pure-Vector Full-Body Actor Renderer (Locked Kinematics + Costume Craft)
+ * Commercial Storybook Illustration Pure-Vector Full-Body Actor Renderer (v17.1)
  */
 export function renderHighCraftActorSvg({
   x = 640,
@@ -423,10 +431,10 @@ export function renderHighCraftActorSvg({
   expr = "neutral",
   spec,
 }) {
+  const uid = `hc${++__actorUidCounter}`;
   const pose = evaluateFlatVectorPose(view, action, t, speechLevel);
   const isSide = view === "side";
   const isThreeQ = view === "three_quarter";
-  const isFront = view === "front";
   const wMul = spec.build === "stocky" ? 1.22 : spec.build === "slim" ? 0.94 : 1.0;
   const c = spec.colors;
   const isGown = spec.outfit === "bell_gown" || spec.outfit === "robe" || spec.outfit === "hanfu";
@@ -440,11 +448,20 @@ export function renderHighCraftActorSvg({
   const legFill = isGown ? c.skin : c.bottom;
   const legShadow = isGown ? c.skinShadow : c.bottomShadow;
 
-  // Cuffed boot / slipper path with sole detail
+  const bodyDefs = `<defs>
+    <linearGradient id="${uid}_top" x1="0" y1="0" x2="1" y2="0.3">
+      <stop offset="0%" stop-color="${c.topShadow}"/><stop offset="42%" stop-color="${c.top}"/><stop offset="100%" stop-color="${c.top}"/>
+    </linearGradient>
+    <linearGradient id="${uid}_bot" x1="0" y1="0" x2="1" y2="0.2">
+      <stop offset="0%" stop-color="${c.bottomShadow}"/><stop offset="45%" stop-color="${c.bottom}"/><stop offset="100%" stop-color="${c.bottom}"/>
+    </linearGradient>
+  </defs>`;
+
   const renderBoot = (shoeCol, isDark) => {
     const sole = isDark ? "#120d0a" : "#1f1610";
     if (isSide) {
       return `<path d="M -8,-5 L 8,-5 L 8,1 L 21,1 A 7.5,7.5 0 0,1 21,15 L -10,15 Z" fill="${shoeCol}"/>
+              <path d="M 10,4 L 22,5" stroke="#ffffff" stroke-width="1.6" opacity="0.24" stroke-linecap="round"/>
               <rect x="-10" y="12.5" width="35" height="3.5" rx="1.5" fill="${sole}"/>`;
     }
     if (isThreeQ) {
@@ -455,7 +472,6 @@ export function renderHighCraftActorSvg({
             <rect x="-12" y="12.5" width="24" height="3.5" rx="1.5" fill="${sole}"/>`;
   };
 
-  // 2-bone articulated leg with tapered calf & rounded knee
   const renderLeg = (hipX, liftY, thighDeg, kneeDeg, ankleDeg, thighScaleY, shinScaleY, isDark) => {
     const fillCol = isDark ? legShadow : legFill;
     const shoeCol = isDark ? c.shoeShadow : c.shoe;
@@ -470,12 +486,11 @@ export function renderHighCraftActorSvg({
     </g>`;
   };
 
-  // Sculpted hand with palm + thumb (NO plain egg circle!)
   const renderHand = (skinFill, sideSign) => {
-    const tx = sideSign * 6.5;
+    const tx = sideSign * 6.4;
     return `<g transform="translate(0, 35)">
-      <path d="M -5.5,-2 C -7.5,3 -6.8,10 -1,11.5 C 4.5,12 7.5,7 6.5,1 C 6,-2 3,-3 -5.5,-2 Z" fill="${skinFill}"/>
-      <ellipse cx="${tx.toFixed(1)}" cy="2.5" rx="3.2" ry="5.2" fill="${skinFill}" transform="rotate(${sideSign * -28} ${tx.toFixed(1)} 2.5)"/>
+      <path d="M -5.5,-2 C -7.5,3 -6.8,10 -1,11.5 C 4.5,12 7.5,7 6.5,1 C 6,-2 3,-3 -5.5,-2 Z" fill="${skinFill}" stroke="${c.skinShadow}" stroke-width="1.0"/>
+      <ellipse cx="${tx.toFixed(1)}" cy="2.5" rx="3.1" ry="5.0" fill="${skinFill}" stroke="${c.skinShadow}" stroke-width="0.9" transform="rotate(${sideSign * -28} ${tx.toFixed(1)} 2.5)"/>
     </g>`;
   };
 
@@ -487,14 +502,14 @@ export function renderHighCraftActorSvg({
       ? `<ellipse cx="0" cy="8" rx="16.8" ry="18.8" fill="${isDark ? c.topShadow : c.top}"/>
          <path d="M ${-5 * sideSign},2 Q ${-9 * sideSign},10 ${-5 * sideSign},18" fill="none" stroke="${cuffCol}" stroke-width="3.6" stroke-linecap="round"/>
          <path d="M ${5 * sideSign},2 Q ${1 * sideSign},10 ${4 * sideSign},18" fill="none" stroke="${cuffCol}" stroke-width="3.6" stroke-linecap="round"/>
-         <rect x="-8" y="22" width="16" height="4" rx="2" fill="#fff6e8" opacity="0.85"/>`
+         <rect x="-8" y="22" width="16" height="4" rx="2" fill="#fff6e8" opacity="0.88"/>`
       : `<path d="M -8.5,0 A 8.5,8.5 0 0,1 8.5,0 L 7.5,18 L -7.5,18 Z" fill="${isDark ? c.topShadow : c.top}"/>`;
     return `<g transform="translate(${sx.toFixed(1)}, -46) rotate(${armDeg.toFixed(1)}) scale(1, ${scaleY.toFixed(2)})">
       <path d="M -7,0 A 7,7 0 0,1 7,0 L 5.4,48 A 5.4,5.4 0 0,1 -5.4,48 Z" fill="${armTopFill}"/>
       ${sleeveCap}
       <g transform="translate(0, 48) rotate(${forearmDeg.toFixed(1)})">
         <path d="M -5.4,0 L -4.3,34 A 4.3,4.3 0 0,0 4.3,34 L 5.4,0 Z" fill="${armTopFill}"/>
-        ${spec.outfit === "tunic" ? `<rect x="-5.2" y="29" width="10.4" height="5" rx="2" fill="${cuffCol}"/>` : ""}
+        ${isLongSleeve ? `<rect x="-5.2" y="29" width="10.4" height="5" rx="2" fill="${cuffCol}"/>` : ""}
         ${renderHand(skinFill, sideSign)}
       </g>
     </g>`;
@@ -511,34 +526,46 @@ export function renderHighCraftActorSvg({
         <path d="${isSide ? "M -12,2 C -46,44 -68,108 -64,152 L -40,150 C -44,106 -28,48 -6,2 Z" : `M ${-28 * wMul},2 C ${-40 * wMul},48 ${-48 * wMul},106 ${-46 * wMul},152 L ${-58 * wMul},152 C ${-60 * wMul},106 ${-48 * wMul},48 ${-28 * wMul},2 Z`}" fill="${c.accentShadow}"/>
       </g>` : "";
 
-  // Pleated Gown vs Tailored Tunic
+  // Velvet/Silk Gradient Pleated Gown with Lace Hem vs Tailored Trousers
   const lowerOutfitSvg = isGown
-    ? `<path d="M ${waistL},0 L ${waistR},0 C ${54 * wMul},38 ${68 * wMul},82 ${68 * wMul},108 Q 0,120 ${-68 * wMul},108 C ${-68 * wMul},82 ${-54 * wMul},38 ${waistL},0 Z" fill="${c.bottom}"/>
-       <path d="M ${waistL},0 L ${waistL * 0.55},0 C ${-32 * wMul},38 ${-44 * wMul},80 ${-44 * wMul},112 L ${-68 * wMul},108 C ${-68 * wMul},82 ${-54 * wMul},38 ${waistL},0 Z" fill="${c.bottomShadow}"/>
-       <path d="M ${-8 * wMul},2 C ${-14 * wMul},42 ${-18 * wMul},82 ${-16 * wMul},114" fill="none" stroke="${c.bottomShadow}" stroke-width="3" opacity="0.55" stroke-linecap="round"/>
-       <path d="M ${14 * wMul},2 C ${24 * wMul},42 ${32 * wMul},82 ${32 * wMul},112" fill="none" stroke="#ffffff" stroke-width="2.5" opacity="0.24" stroke-linecap="round"/>
-       <path d="M ${-66 * wMul},102 Q 0,114 ${66 * wMul},102" fill="none" stroke="${c.bottomShadow}" stroke-width="4" opacity="0.5"/>`
+    ? `<path d="M ${waistL},0 L ${waistR},0 C ${54 * wMul},38 ${68 * wMul},82 ${68 * wMul},108 Q 0,120 ${-68 * wMul},108 C ${-68 * wMul},82 ${-54 * wMul},38 ${waistL},0 Z" fill="url(#${uid}_bot)"/>
+       <path d="M ${waistL},0 L ${waistL * 0.55},0 C ${-32 * wMul},38 ${-44 * wMul},80 ${-44 * wMul},112 L ${-68 * wMul},108 C ${-68 * wMul},82 ${-54 * wMul},38 ${waistL},0 Z" fill="${c.bottomShadow}" opacity="0.65"/>
+       <path d="M ${-10 * wMul},2 C ${-16 * wMul},42 ${-22 * wMul},82 ${-20 * wMul},115" fill="none" stroke="${c.bottomShadow}" stroke-width="3.2" opacity="0.58" stroke-linecap="round"/>
+       <path d="M ${8 * wMul},2 C ${12 * wMul},42 ${16 * wMul},82 ${16 * wMul},116" fill="none" stroke="${c.bottomShadow}" stroke-width="2.4" opacity="0.38" stroke-linecap="round"/>
+       <path d="M ${20 * wMul},4 C ${32 * wMul},42 ${42 * wMul},82 ${44 * wMul},112" fill="none" stroke="#ffffff" stroke-width="2.6" opacity="0.28" stroke-linecap="round"/>
+       <path d="M ${-66 * wMul},101 Q 0,113 ${66 * wMul},101" fill="none" stroke="#fff7dc" stroke-width="2.4" opacity="0.48"/>
+       <path d="M ${-67 * wMul},105 Q 0,117 ${67 * wMul},105" fill="none" stroke="${c.bottomShadow}" stroke-width="3.2" opacity="0.52"/>`
     : `<rect x="${waistL - 2}" y="-4" width="${waistR - waistL + 4}" height="34" rx="13" fill="${c.bottom}"/>
        <g transform="rotate(${(-pose.torsoLean).toFixed(1)}) translate(0, 135)">${pose.leftLegLayer === "front" ? leftLegEl : ""}${pose.rightLegLayer === "front" ? rightLegEl : ""}</g>`;
 
-  // Curved anatomical bodice + multi-genre costume trim (suit lapel/tie, hanfu cross-collar, spacesuit chest panel, cape clasp, belt buckle)
+  // Luxury Costume Trim (embroidered bodice / royal sash / ranger strap / suit tie / hanfu / spacesuit)
+  const hk = spec.headKind || "";
   const genreTrim = spec.outfit === "suit"
     ? `<polygon points="-10,-54 10,-54 0,-22" fill="#f7f9fc"/><polygon points="-3,-48 3,-48 5,-24 0,-18 -5,-24" fill="${c.accent}"/>`
     : spec.outfit === "hanfu"
     ? `<path d="M -16,-54 L 8,-10 L 14,-14 L -8,-54 Z" fill="${c.accent}"/><path d="M 16,-54 L -8,-10 L -14,-14 L 8,-54 Z" fill="#fff7eb" opacity="0.88"/>`
     : spec.outfit === "spacesuit"
     ? `<rect x="-14" y="-42" width="28" height="18" rx="4" fill="#1b263b"/><rect x="-9" y="-37" width="8" height="8" rx="2" fill="#42e8ff"/><circle cx="7" cy="-33" r="3" fill="${c.accent}"/>`
+    : hk === "snow_white"
+    ? `<path d="M -10,-46 Q 0,-36 10,-46" fill="none" stroke="#f5d276" stroke-width="2" opacity="0.82" stroke-linecap="round"/>
+       <path d="M -7,-32 L 7,-26 M 7,-32 L -7,-26 M -6,-20 L 6,-14 M 6,-20 L -6,-14" stroke="#f5d276" stroke-width="1.5" opacity="0.65" stroke-linecap="round"/>`
+    : hk === "prince"
+    ? `<path d="M ${bodiceL + 4},-52 L ${waistR - 4},-4" stroke="#f2b82e" stroke-width="5" opacity="0.85" stroke-linecap="round"/>`
+    : hk === "huntsman" || hk === "bearded_ranger"
+    ? `<path d="M ${bodiceL + 4},-50 L ${waistR - 4},-4" stroke="#5c3a22" stroke-width="5.5" opacity="0.88" stroke-linecap="round"/>`
     : "";
+
   const bodiceSvg = `
-    <path d="M ${bodiceL},-54 C ${bodiceL - 3},-32 ${waistL - 2},-14 ${waistL},0 L ${waistR},0 C ${waistR + 2},-14 ${bodiceR + 3},-32 ${bodiceR},-54 Z" fill="${c.top}"/>
-    <path d="M ${bodiceL},-54 C ${bodiceL - 3},-32 ${waistL - 2},-14 ${waistL},0 L ${waistL * 0.55},0 C ${bodiceL * 0.55},-18 ${bodiceL * 0.55},-36 ${bodiceL * 0.58},-54 Z" fill="${c.topShadow}"/>
+    <path d="M ${bodiceL},-54 C ${bodiceL - 3},-32 ${waistL - 2},-14 ${waistL},0 L ${waistR},0 C ${waistR + 2},-14 ${bodiceR + 3},-32 ${bodiceR},-54 Z" fill="url(#${uid}_top)"/>
+    <path d="M ${bodiceL},-54 C ${bodiceL - 3},-32 ${waistL - 2},-14 ${waistL},0 L ${waistL * 0.55},0 C ${bodiceL * 0.55},-18 ${bodiceL * 0.55},-36 ${bodiceL * 0.58},-54 Z" fill="${c.topShadow}" opacity="0.58"/>
     ${genreTrim}
-    ${spec.hasCape && spec.hasCollar ? `<circle cx="${isSide ? 6 : 0}" cy="-47" r="4.5" fill="#f2b82e"/><circle cx="${isSide ? 6 : 0}" cy="-47" r="2.2" fill="${c.accent}"/>` : ""}
-    ${!isGown ? `<rect x="${isSide ? 6 : -6}" y="-6.5" width="12" height="12" rx="3" fill="#f0b429"/><rect x="${isSide ? 9 : -3}" y="-3.5" width="6" height="6" rx="1.5" fill="${c.accent}"/>` : ""}`;
+    ${spec.hasCape && spec.hasCollar ? `<circle cx="${isSide ? 6 : 0}" cy="-47" r="4.8" fill="#f2b82e"/><circle cx="${isSide ? 6 : 0}" cy="-47" r="2.3" fill="${c.accent}"/>` : ""}
+    ${!isGown ? `<rect x="${isSide ? 6 : -6.5}" y="-6.5" width="13" height="12" rx="3" fill="#f0b429"/><rect x="${isSide ? 9 : -3.5}" y="-3.5" width="7" height="6" rx="1.5" fill="${c.accent}"/>` : ""}`;
 
   const headNod = pose.mouthOpen > 0.1 ? Math.sin(t * 7.0) * 2.2 : isRun ? -4 : 0;
 
   return `<g transform="translate(${x.toFixed(1)}, ${y.toFixed(1)}) scale(${(facing * scale).toFixed(3)}, ${scale.toFixed(3)})">
+    ${bodyDefs}
     <ellipse cx="0" cy="0" rx="${isSide ? 52 : 58 * wMul}" ry="10" fill="#091224" opacity="0.48"/>
     <g transform="translate(0, ${pose.bobY.toFixed(2)})">
       ${capeSvg}
@@ -549,11 +576,11 @@ export function renderHighCraftActorSvg({
         ${lowerOutfitSvg}
         <rect x="${waistL - 1}" y="-5" width="${waistR - waistL + 2}" height="9" rx="4.5" fill="${c.accent}"/>
         ${bodiceSvg}
-        ${spec.hasCollar ? `<path d="${isSide ? "M -22,-54 L -30,-70 L -4,-54 Z" : `M ${bodiceL - 2},-54 L ${bodiceL - 8},-72 L -10,-54 Z M ${bodiceR + 2},-54 L ${bodiceR + 8},-72 L 10,-54 Z`}" fill="#fff9ec"/>` : ""}
-        <rect x="-9" y="-82" width="18" height="32" rx="8" fill="${c.skin}"/>
-        <ellipse cx="0" cy="-64" rx="10" ry="6" fill="${c.skinShadow}" opacity="0.65"/>
+        ${spec.hasCollar ? `<path d="${isSide ? "M -22,-54 L -30,-70 L -4,-54 Z" : `M ${bodiceL - 2},-54 L ${bodiceL - 8},-72 L -10,-54 Z M ${bodiceR + 2},-54 L ${bodiceR + 8},-72 L 10,-54 Z`}" fill="#fff9ec" stroke="${c.skinShadow}" stroke-width="0.9"/>` : ""}
+        <rect x="-8.5" y="-82" width="17" height="32" rx="8" fill="${c.skin}"/>
+        <ellipse cx="0" cy="-64" rx="9.5" ry="5.5" fill="${c.skinShadow}" opacity="0.68"/>
         ${pose.leftArmLayer === "front" ? leftArmEl : ""}${pose.rightArmLayer === "front" ? rightArmEl : ""}
-        <g transform="translate(0, -102) rotate(${headNod.toFixed(1)})">${renderHighCraftHead(spec, view, t, pose.mouthOpen, expr)}</g>
+        <g transform="translate(0, -102) rotate(${headNod.toFixed(1)})">${renderHighCraftHead(spec, view, t, pose.mouthOpen, expr, uid)}</g>
       </g>
     </g>
   </g>`;
