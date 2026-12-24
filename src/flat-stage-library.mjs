@@ -128,7 +128,9 @@ export function renderStagePresetSvg(preset, params = {}) {
         <defs><linearGradient id="${uid}_cs" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0f172a"/><stop offset="60%" stop-color="#1e3a5f"/><stop offset="100%" stop-color="#e07a5f"/></linearGradient></defs>
         <rect width="1280" height="720" fill="url(#${uid}_cs)"/>
         ${glow(`${uid}_ch`, 640, 520, 320, "#f4a261", 0.34)}
+        <path d="M 0,530 Q 320,475 640,515 T 1280,495 L 1280,720 L 0,720 Z" fill="#1b2a4a" opacity="0.72"/>
         <g fill="#16213e"><rect x="60" y="280" width="110" height="320"/><rect x="200" y="210" width="130" height="390"/><rect x="370" y="310" width="120" height="290"/><rect x="780" y="230" width="140" height="370"/><rect x="960" y="190" width="130" height="410"/><rect x="1120" y="300" width="110" height="300"/></g>
+        <g fill="#ffd166" opacity="0.65"><rect x="225" y="245" width="16" height="22"/><rect x="265" y="245" width="16" height="22"/><rect x="815" y="270" width="18" height="24"/><rect x="995" y="235" width="18" height="24"/></g>
         <rect x="0" y="585" width="1280" height="135" fill="#101828"/>`;
 
     case "scifi_bridge":
