@@ -201,6 +201,86 @@ function loadInlineHighCraftRuntime() {
   return fs.readFileSync(rtPath, "utf8").replace(/\bexport\s+(?=(function|const|let|var)\b)/g, "");
 }
 
+/** Build a clean browser Asset Review Gallery showing ALL cast (front + 3/4 + side walk) and ALL stages/props for Director sign-off before continuing */
+export function buildAssetReviewHtml(prodDir, outHtmlPath) {
+  const abs = path.resolve(prodDir);
+  const planPath = path.join(abs, "04-director-plan.json");
+  if (!fs.existsSync(planPath)) throw new Error(`Missing 04-director-plan.json in ${abs}`);
+  const plan = JSON.parse(fs.readFileSync(planPath, "utf8"));
+  const cast = plan.cast || {};
+  const inlineRuntime = loadInlineHighCraftRuntime();
+
+  const stagesDir = path.join(abs, "stages");
+  const shotsDir = path.join(abs, "shots");
+  const stageCards = [];
+  if (fs.existsSync(stagesDir)) {
+    for (const f of fs.readdirSync(stagesDir).filter((x) => x.endsWith(".svg")).sort()) {
+      const id = path.basename(f, ".svg");
+      stageCards.push({ id, kind: "场景背景 Stage", svg: scopeShotSvgIds(fs.readFileSync(path.join(stagesDir, f), "utf8"), `st_${id}`) });
+    }
+  }
+  if (fs.existsSync(shotsDir)) {
+    for (const f of fs.readdirSync(shotsDir).filter((x) => x.endsWith(".svg")).sort()) {
+      const id = path.basename(f, ".svg");
+      stageCards.push({ id, kind: "特写/道具 ECU", svg: scopeShotSvgIds(fs.readFileSync(path.join(shotsDir, f), "utf8"), `sh_${id}`) });
+    }
+  }
+
+  const html = `<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"/>
+  <title>${plan.project || "CineVec"} · 导演素材审核台（人物 & 场景）</title>
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{background:#090d1a;color:#eef3ff;font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;padding:24px 32px}
+    h1{font-size:22px;margin-bottom:6px}
+    .sub{color:#9ab8e0;font-size:13.5px;margin-bottom:24px}
+    h2{font-size:16px;color:#ffd580;margin:24px 0 12px;border-left:4px solid #ffd580;padding-left:10px}
+    .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:16px}
+    .card{background:#111a30;border:1px solid rgba(154,198,255,.22);border-radius:10px;overflow:hidden}
+    .card-hd{padding:10px 14px;display:flex;justify-content:space-between;align-items:center;background:#16223e;font-size:13px;font-weight:600}
+    .tag{font-size:11px;padding:2px 8px;border-radius:99px;background:#244880;color:#d6e8ff}
+    .card svg{display:block;width:100%;height:auto;background:#0d1528}
+  </style>
+</head>
+<body>
+  <h1>${plan.project || "CineVec"} · 导演素材审核台</h1>
+  <p class="sub">请审核以下全部角色（正面 / 3/4 说话 / 侧面迈步）与场景/特写素材；确认满意后在对话中回复「通过/继续」即可进入成片组装。</p>
+  <h2>一、角色定稿审核（${Object.keys(cast).length} 位 · @cinevec/engine 高清锁定渲染）</h2>
+  <div class="grid" id="cast-grid"></div>
+  <h2>二、场景与特写道具审核（${stageCards.length} 项）</h2>
+  <div class="grid">
+    ${stageCards.map((c) => `<div class="card"><div class="card-hd"><span>${c.id}</span><span class="tag">${c.kind}</span></div><svg viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">${c.svg}</svg></div>`).join("\n")}
+  </div>
+  <script>
+    ${inlineRuntime}
+    const CAST = ${JSON.stringify(cast)};
+    const grid = document.getElementById("cast-grid");
+    for (const [id, spec] of Object.entries(CAST)) {
+      const card = document.createElement("div");
+      card.className = "card";
+      const svgInner =
+        '<rect width="600" height="320" fill="#132240"/>' +
+        '<path d="M 0,275 Q 300,262 600,275 L 600,320 L 0,320 Z" fill="#0e1a30"/>' +
+        renderHighCraftActorSvg({ x: 115, y: 272, scale: 0.78, view: "front", action: "wave", t: 0.35, spec }) +
+        renderHighCraftActorSvg({ x: 300, y: 272, scale: 0.78, view: "three_quarter", action: "talk", t: 0.35, speechLevel: 0.6, spec }) +
+        renderHighCraftActorSvg({ x: 485, y: 272, scale: 0.78, view: "side", action: "walk", t: 0.22, spec }) +
+        '<text x="115" y="305" text-anchor="middle" fill="#9ab8e0" font-size="13">正面 · 挥手</text>' +
+        '<text x="300" y="305" text-anchor="middle" fill="#9ab8e0" font-size="13">3/4 · 说话</text>' +
+        '<text x="485" y="305" text-anchor="middle" fill="#9ab8e0" font-size="13">侧面 · 迈步</text>';
+      card.innerHTML = \`<div class="card-hd"><span>\${id}</span><span class="tag">\${spec.headKind || ""} · \${spec.outfit || ""}</span></div><svg viewBox="0 0 600 320" xmlns="http://www.w3.org/2000/svg">\${svgInner}</svg>\`;
+      grid.appendChild(card);
+    }
+  </script>
+</body>
+</html>`;
+  const targetHtml = path.resolve(outHtmlPath || path.join(abs, "previews", "asset_review.html"));
+  fs.mkdirSync(path.dirname(targetHtml), { recursive: true });
+  fs.writeFileSync(targetHtml, html, "utf8");
+  return targetHtml;
+}
+
 /** Generate a standard `@cinevec/engine` `<DirectorShell>` TSX entry so previews use the engine's built-in `@remotion/player` & control bar (zero rebuilt control bar!) */
 export function generateDirectorEntry(prodDir, outEntryPath) {
   const abs = path.resolve(prodDir);
@@ -725,7 +805,16 @@ const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve
 if (isMain) {
   if (cmd === "check" && target) cmdCheck(target);
   else if (cmd === "status" && target) cmdStatus(target);
-  else if (cmd === "director-entry" && target) {
+  else if (cmd === "asset-review" && target) {
+    const out = buildAssetReviewHtml(target, flags.out);
+    console.log(`[CINEVEC-STUDIO ASSET-REVIEW] Built -> ${out}`);
+    if (flags.serve) {
+      const port = Number(flags.port || 7880);
+      const html = fs.readFileSync(out, "utf8");
+      http.createServer((_, res) => { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }); res.end(html); })
+        .listen(port, "127.0.0.1", () => console.log(`[CINEVEC-STUDIO ASSET-REVIEW] Serving at http://127.0.0.1:${port}/`));
+    }
+  } else if (cmd === "director-entry" && target) {
     const out = generateDirectorEntry(target, flags.out);
     console.log(`[CINEVEC-STUDIO DIRECTOR-ENTRY] Built -> ${out}\nPreview via: npx cinevec-preview --entry "${out}"`);
   } else if (cmd === "assemble" && target) {
