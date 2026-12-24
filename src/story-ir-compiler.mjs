@@ -535,20 +535,52 @@ export function compileStoryIrToDirectorPlan(ir, opts = {}) {
     return { broll, cu, brollRatio: arr.length ? broll / arr.length : 0, cuRatio: arr.length ? cu / arr.length : 0 };
   };
 
+  // Pass 2: Guarantee healthy B-Roll / atmospheric breathing ratio (>= 21%) by inserting
+  // 2.8s silent pillow shots at natural intervals when a long Fountain script has many dialogue cuts!
   let st = countStats(rawShots);
-  if (st.brollRatio < 0.2 && !prevWasBroll && rawShots.length > 0) {
-    const last = rawShots[rawShots.length - 1];
-    pushShot({
-      sceneId: last.scene,
-      stageId: last.stage_id,
-      size: "BROLL",
-      type: "broll",
-      cam: pickCamera(BROLL_CAMS, prevSize, prevCam, "BROLL", shotSeq + 3),
-      dur: 3.8,
-      subtitle: "",
-      atmosphere: last.atmosphere,
-      actors: [],
-    });
+  if (st.brollRatio < 0.21 && rawShots.length >= 6) {
+    const isBrollShot = (s) => s.size === "EWS" || s.size === "BROLL" || s.type === "broll" || s.type === "establishing";
+    const needed = Math.ceil((0.22 * rawShots.length - st.broll) / 0.78);
+    let inserted = 0;
+    const step = Math.max(3, Math.floor(rawShots.length / (needed + 1)));
+    for (let pos = step; pos < rawShots.length && inserted < needed; pos += step + 1) {
+      if (isBrollShot(rawShots[pos - 1]) || isBrollShot(rawShots[pos])) continue;
+      const ref = rawShots[pos];
+      const pillDur = 2.8;
+      const pillStart = rawShots[pos].start;
+      const pillShot = {
+        id: "tmp",
+        scene: ref.scene,
+        stage_id: ref.stage_id,
+        ...(ref.stage_preset ? { stage_preset: ref.stage_preset } : {}),
+        grammar: "ESTABLISHING_WIDE",
+        mood: ref.mood,
+        size: "BROLL",
+        type: "broll",
+        cam: pickCamera(BROLL_CAMS, rawShots[pos - 1].size, rawShots[pos - 1].cam, "BROLL", pos + inserted),
+        start: pillStart,
+        end: round2(pillStart + pillDur),
+        dissolve_in: 0.45,
+        focus_x: 640,
+        focus_y: 360,
+        atmosphere: ref.atmosphere,
+        subtitle: "",
+        actors: [],
+      };
+      rawShots.splice(pos, 0, pillShot);
+      // Shift subsequent shots and voices forward by pillDur
+      for (let j = pos + 1; j < rawShots.length; j++) {
+        rawShots[j].start = round2(rawShots[j].start + pillDur);
+        rawShots[j].end = round2(rawShots[j].end + pillDur);
+      }
+      for (const v of voices) {
+        if (v.start >= pillStart) v.start = round2(v.start + pillDur);
+      }
+      cursor = round2(cursor + pillDur);
+      inserted++;
+    }
+    // Re-number shot IDs sequentially
+    rawShots.forEach((s, idx) => { s.id = `sh${String(idx + 1).padStart(2, "0")}`; });
   }
 
   // Ensure CU ratio >= 30% by upgrading eligible dialogue MS shots to MCU cleanly
