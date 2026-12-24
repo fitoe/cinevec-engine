@@ -20,7 +20,7 @@ const getFlag = (name, fallback) => {
 const CWD = process.cwd();
 const ENTRY = path.resolve(CWD, getFlag("--entry", "src/director-entry.tsx"));
 const PORT = Number(getFlag("--port", process.env.PORT || "7879"));
-const PUBLIC_DIR = path.join(CWD, "public");
+const PUBLIC_DIR = path.resolve(CWD, getFlag("--public", "public"));
 const OUT_DIR = path.join(CWD, "out");
 const DIST_DIR = path.join(OUT_DIR, "_director_ui");
 const VF_CLI = process.env.VECTORFILM_CLI || "C:\\Users\\imjzq\\Projects\\vectorfilm\\target\\release\\vectorfilm-cli.exe";

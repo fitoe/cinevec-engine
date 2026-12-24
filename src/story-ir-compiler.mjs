@@ -102,10 +102,10 @@ function pickCamera(pool, prevSize, prevCam, size, seed) {
   return pool[0];
 }
 
-function buildBlockingActors(beatActors, castIds, size, speakerId) {
+function buildBlockingActors(beatActors, castIds, size, speakerId, sideSeed = 0) {
   const validIds = new Set(castIds);
   const rawList = Array.isArray(beatActors) ? beatActors : [];
-  const filtered = rawList
+  let filtered = rawList
     .map((a) => (typeof a === "string" ? { id: a } : a))
     .filter((a) => a && validIds.has(a.cast_id || a.id));
 
@@ -115,17 +115,25 @@ function buildBlockingActors(beatActors, castIds, size, speakerId) {
     if (fallbackId) filtered.push({ id: fallbackId });
   }
 
-  const isClose = size === "CU" || size === "MCU" || size === "OTS";
-  const count = Math.min(filtered.length, isClose ? 2 : 3);
+  // On CU (single-subject close-up), render ONLY the focused subject cleanly on Rule-of-Thirds (ZERO half-clipped edge bystanders!)
+  const isCloseSingle = size === "CU";
+  if (isCloseSingle && filtered.length > 1) {
+    const focused = filtered.find((a) => (a.cast_id || a.id) === speakerId) || filtered[0];
+    filtered = [focused];
+  }
+
+  const count = Math.min(filtered.length, size === "MCU" ? 2 : 3);
   const picked = filtered.slice(0, count);
 
-  // Keep characters at natural human world scale (camera lens handles MCU/CU zoom + 2.5D parallax!)
+  // Keep characters at natural human world scale (camera lens handles MCU/CU zoom + 3-plane parallax!)
   const groundY = size === "WS" ? 560 : 575;
   const scale = size === "WS" ? 0.92 : 1.05;
 
+  // Rule-of-Thirds asymmetric composition (never boring dead-center passport stares!)
+  const singleOnLeft = sideSeed % 2 === 0;
   const xSlots =
-    count === 1 ? [640] :
-    count === 2 ? [440, 840] :
+    count === 1 ? [singleOnLeft ? 510 : 770] :
+    count === 2 ? [400, 880] :
     [320, 640, 960];
 
   return picked.map((a, idx) => {
@@ -137,8 +145,9 @@ function buildBlockingActors(beatActors, castIds, size, speakerId) {
       ? -1
       : a.facing === 1 || a.facing === "right"
         ? 1
-        : (count === 2 ? (idx === 0 ? 1 : -1) : (idx === count - 1 && count > 1 ? -1 : 1));
-    const view = a.view || (action === "walk" || action === "flee" ? "side" : (count === 1 && isClose ? "front" : "three_quarter"));
+        : (count === 1 ? (singleOnLeft ? 1 : -1) : count === 2 ? (idx === 0 ? 1 : -1) : (idx === count - 1 ? -1 : 1));
+    // Prefer dramatic three_quarter / side profile over flat front stare
+    const view = a.view || (action === "walk" || action === "run" || action === "flee" ? "side" : "three_quarter");
     const actorOut = {
       cast_id,
       x,
@@ -149,8 +158,8 @@ function buildBlockingActors(beatActors, castIds, size, speakerId) {
       action,
       expr: a.expr || a.emotion || (isSpeaker ? "neutral" : "calm"),
     };
-    if (action === "walk" || action === "flee") {
-      const delta = facing * (action === "flee" ? 190 : 115);
+    if (action === "walk" || action === "run" || action === "flee") {
+      const delta = facing * (action === "flee" || action === "run" ? 190 : 120);
       actorOut.toX = Math.max(180, Math.min(1100, x + delta));
     }
     return actorOut;
@@ -329,17 +338,17 @@ export function compileStoryIrToDirectorPlan(ir, opts = {}) {
         size = "CU";
         type = "reaction";
         camPool = intensity === "climax" ? CLIMAX_CAMS : CLOSE_CAMS;
-        actors = buildBlockingActors(b.actors || (speaker ? [{ id: speaker, expr: b.expr || "shock" }] : []), castIds, size, speaker);
+        actors = buildBlockingActors(b.actors || (speaker ? [{ id: speaker, expr: b.expr || "shock" }] : []), castIds, size, speaker, shotSeq);
       } else if (kind === "action") {
         size = bIdx % 2 === 0 ? "MS" : "WS";
         type = "action";
         camPool = WIDE_CAMS;
-        actors = buildBlockingActors(b.actors, castIds, size, speaker);
+        actors = buildBlockingActors(b.actors, castIds, size, speaker, shotSeq);
       } else {
         size = bIdx % 2 === 0 ? "MS" : "MCU";
         type = "dialogue";
         camPool = size === "MCU" ? CLOSE_CAMS : WIDE_CAMS;
-        actors = buildBlockingActors(b.actors, castIds, size, speaker);
+        actors = buildBlockingActors(b.actors, castIds, size, speaker, shotSeq);
       }
 
       const audioDur = b.audio_duration ? Number(b.audio_duration) : 0;
@@ -351,10 +360,10 @@ export function compileStoryIrToDirectorPlan(ir, opts = {}) {
       const clampedDur = round2(Math.max(2.2, Math.min(8.5, baseDur)));
       const dissolveIn = type === "broll" ? 0.55 : 0;
 
-      // TRUE L-CUT MONTAGE: split long 2-actor dialogue beats (>= 5.2s) into Speaker shot + Listener CU reaction cutaway!
+      // TRUE L-CUT MONTAGE: split long beats (>= 4.6s) into dynamic 2-shot micro-montage (Speaker/Master -> Punch-in/Listener CU)
       const listener = type === "dialogue" && actors.length === 2 ? actors.find((a) => a.cast_id !== speaker) : null;
-      if (listener && clampedDur >= 5.2) {
-        const durA = round2(clampedDur * 0.58);
+      if (listener && clampedDur >= 4.4) {
+        const durA = round2(clampedDur * 0.56);
         const durB = round2(clampedDur - durA);
         const camA = pickCamera(camPool, prevSize, prevCam, size, shotSeq + bIdx);
         pushShot({
@@ -373,11 +382,13 @@ export function compileStoryIrToDirectorPlan(ir, opts = {}) {
           audioDur,
           dissolveIn: 0,
         });
+        // Single-subject Listener CU cutaway (zero edge-clipping! L-Cut audio continues seamlessly!)
         const camB = pickCamera(CLOSE_CAMS, prevSize, prevCam, "CU", shotSeq + bIdx + 3);
-        const reactActors = actors.map((a) => ({
-          ...a,
-          action: a.cast_id === listener.cast_id ? "idle" : a.action,
-        }));
+        const listenerOnly = [{
+          ...listener,
+          x: listener.x < 640 ? 510 : 770,
+          action: "idle",
+        }];
         pushShot({
           sceneId,
           stageId,
@@ -387,10 +398,47 @@ export function compileStoryIrToDirectorPlan(ir, opts = {}) {
           dur: durB,
           subtitle: b.line || b.subtitle || "",
           atmosphere: b.atmosphere || atmosphere,
-          actors: reactActors,
+          actors: listenerOnly,
           speaker: listener.cast_id,
-          focusX: listener.x,
+          focusX: listenerOnly[0].x,
           focusY: 315,
+          dissolveIn: 0,
+        });
+      } else if ((type === "dialogue" || type === "action") && actors.length === 1 && clampedDur >= 5.0) {
+        // Classic Disney/Anime punch-in cut on long solo beats: MS -> CU on speaker's face (L-Cut audio bridge!)
+        const durA = round2(clampedDur * 0.54);
+        const durB = round2(clampedDur - durA);
+        const camA = pickCamera(WIDE_CAMS, prevSize, prevCam, "MS", shotSeq + bIdx);
+        pushShot({
+          sceneId,
+          stageId,
+          size: "MS",
+          type,
+          cam: camA,
+          dur: durA,
+          subtitle: b.line || b.subtitle || "",
+          atmosphere: b.atmosphere || atmosphere,
+          actors,
+          propSvg,
+          speaker,
+          audioSrc: b.audio_src,
+          audioDur,
+          dissolveIn: 0,
+        });
+        const camB = pickCamera(CLOSE_CAMS, prevSize, prevCam, "CU", shotSeq + bIdx + 5);
+        pushShot({
+          sceneId,
+          stageId,
+          size: "CU",
+          type: "reaction",
+          cam: camB,
+          dur: durB,
+          subtitle: b.line || b.subtitle || "",
+          atmosphere: b.atmosphere || atmosphere,
+          actors,
+          speaker: actors[0].cast_id,
+          focusX: actors[0].x,
+          focusY: 310,
           dissolveIn: 0,
         });
       } else {

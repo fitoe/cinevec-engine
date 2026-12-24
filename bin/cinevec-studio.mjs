@@ -366,9 +366,10 @@ export function generateDirectorEntry(prodDir, outEntryPath) {
 
   const stageSvgs = {};
   for (const s of shots) {
+    const isInsert = s.size === "ECU" || s.type === "insert";
     const candidates = [
       s.svg ? path.resolve(abs, s.svg) : "",
-      path.join(abs, "shots", `${s.id}.svg`),
+      isInsert ? path.join(abs, "shots", `${s.id}.svg`) : "",
       s.stage_id ? path.join(abs, "stages", `${s.stage_id}.svg`) : "",
       s.scene ? path.join(abs, "stages", `${s.scene}.svg`) : "",
     ];
@@ -388,21 +389,28 @@ const PLAN = ${JSON.stringify(stagedPlan)};
 const STAGE_SVGS: Record<string, string> = ${JSON.stringify(stageSvgs)};
 
 function renderAtmosphereSvg(kind: string, t: number): string {
-  if (!kind || kind === "none") return "";
   let out = "";
   if (kind === "snow") {
-    for (let i = 0; i < 28; i++) {
-      const x = ((i * 173 + t * (22 + (i % 5) * 6)) % 1320) - 20;
-      const y = ((i * 97 + t * (48 + (i % 4) * 14)) % 760) - 20;
-      const r = 1.8 + (i % 3) * 1.1;
-      out += \`<circle cx="\${x.toFixed(1)}" cy="\${y.toFixed(1)}" r="\${r.toFixed(1)}" fill="#ffffff" opacity="\${(0.35 + (i % 4) * 0.14).toFixed(2)}"/>\`;
+    for (let i = 0; i < 32; i++) {
+      const x = ((i * 173 + t * (26 + (i % 5) * 7)) % 1320) - 20;
+      const y = ((i * 97 + t * (52 + (i % 4) * 15)) % 760) - 20;
+      const r = 1.8 + (i % 4) * 1.2;
+      out += \`<circle cx="\${x.toFixed(1)}" cy="\${y.toFixed(1)}" r="\${r.toFixed(1)}" fill="#ffffff" opacity="\${(0.32 + (i % 4) * 0.14).toFixed(2)}"/>\`;
     }
   } else if (kind === "fireflies") {
-    for (let i = 0; i < 18; i++) {
-      const x = ((i * 197 + Math.sin(t * 0.7 + i) * 42 + 1280) % 1280);
-      const y = 180 + ((i * 83 + Math.cos(t * 0.6 + i * 1.3) * 34 + 480) % 480);
-      const pulse = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(t * 2.6 + i * 1.7));
-      out += \`<circle cx="\${x.toFixed(1)}" cy="\${y.toFixed(1)}" r="\${(2.4 + (i % 3) * 1.2).toFixed(1)}" fill="#ffe89e" opacity="\${pulse.toFixed(2)}"/>\`;
+    for (let i = 0; i < 22; i++) {
+      const x = ((i * 197 + Math.sin(t * 0.75 + i) * 48 + 1280) % 1280);
+      const y = 160 + ((i * 83 + Math.cos(t * 0.65 + i * 1.3) * 38 + 500) % 500);
+      const pulse = 0.28 + 0.58 * (0.5 + 0.5 * Math.sin(t * 2.8 + i * 1.7));
+      out += \`<circle cx="\${x.toFixed(1)}" cy="\${y.toFixed(1)}" r="\${(2.6 + (i % 3) * 1.3).toFixed(1)}" fill="#ffe89e" opacity="\${pulse.toFixed(2)}"/>\`;
+    }
+  } else {
+    // Subtle floating golden dust motes in interior halls for 3-plane parallax depth
+    for (let i = 0; i < 14; i++) {
+      const x = ((i * 211 + t * (8 + (i % 3) * 4)) % 1280);
+      const y = 120 + ((i * 71 + Math.sin(t * 0.5 + i) * 24 + 520) % 520);
+      const pulse = 0.12 + 0.18 * (0.5 + 0.5 * Math.sin(t * 1.6 + i));
+      out += \`<circle cx="\${x.toFixed(1)}" cy="\${y.toFixed(1)}" r="\${(1.6 + (i % 3) * 0.9).toFixed(1)}" fill="#ffdca8" opacity="\${pulse.toFixed(2)}"/>\`;
     }
   }
   return out;
@@ -445,7 +453,7 @@ const StudioFilm: React.FC = () => {
       <g key={shot.id} opacity={opacity}>
         <g transform={cam.bgTransform} dangerouslySetInnerHTML={{ __html: STAGE_SVGS[shot.id] || "" }} />
         <g transform={cam.fgTransform} dangerouslySetInnerHTML={{ __html: actorsMarkup }} />
-        {fxMarkup && <g dangerouslySetInnerHTML={{ __html: fxMarkup }} />}
+        {fxMarkup && <g transform={cam.foreTransform} dangerouslySetInnerHTML={{ __html: fxMarkup }} />}
       </g>
     );
   };

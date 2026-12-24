@@ -107,9 +107,11 @@ export function evaluateSnappyCamera(cam, localT, duration, framing = null) {
   };
 
   const fgScale = baseScale * s;
-  const bgScale = Math.max(1.0, 1 + (fgScale - 1) * 0.80);
+  const bgScale = Math.max(1.0, 1 + (fgScale - 1) * 0.78);
+  const foreScale = Math.max(1.0, 1 + (fgScale - 1) * 1.15);
   const fgTransform = buildTransform(fgScale, tx, ty, rot);
-  const bgTransform = buildTransform(bgScale, tx * 0.62, ty * 0.62, rot * 0.7);
+  const bgTransform = buildTransform(bgScale, tx * 0.60, ty * 0.60, rot * 0.65);
+  const foreTransform = buildTransform(foreScale, tx * 1.28, ty * 1.28, rot * 1.15);
 
   return {
     scale: fgScale,
@@ -119,6 +121,7 @@ export function evaluateSnappyCamera(cam, localT, duration, framing = null) {
     svgTransform: fgTransform,
     fgTransform,
     bgTransform,
+    foreTransform,
   };
 }
 
