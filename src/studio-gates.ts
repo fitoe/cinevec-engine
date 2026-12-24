@@ -1,0 +1,236 @@
+/**
+ * CineVec Studio — Platform-Agnostic Deterministic Fail-Closed Quality Gates
+ *
+ * Zero LLM / zero platform dependency. Physically blocks lazy outputs at every stage:
+ *  - Gate 1 (L3 Scene Script): >=4 beats, conflict/turn, B-Roll + close-up reaction required
+ *  - Gate 2 (L4 Director Plan): >=20% B-Roll, >=30% CU/ECU/OTS, no consecutive duplicate framing/cam, full-bleed, no corner HUD
+ *  - Gate 3 (L4.5 Vector Asset): SVG path complexity floor, no hard-edged solid glow circles, tonal depth required
+ *  - Gate 4 (VLM Critic Rubric): 5-axis score >= 8/10 across composition, art_detail, motion, camera, style_cohesion
+ */
+
+export interface GateResult {
+  passed: boolean;
+  gate: string;
+  violations: string[];
+  metrics: Record<string, number | string | boolean>;
+}
+
+export interface SceneBeat {
+  id: string;
+  type: string;
+  note?: string;
+  line?: string;
+}
+
+export interface SceneScriptSpec {
+  scene_id: string;
+  title: string;
+  scene_goal?: string;
+  conflict?: string;
+  turn?: string;
+  beats?: SceneBeat[];
+}
+
+export interface DirectorShotSpec {
+  id: string;
+  start: number;
+  end: number;
+  size: string;
+  type: string;
+  cam: string;
+  scene: string;
+  dissolve_in?: number;
+}
+
+export interface DirectorPlanSpec {
+  project: string;
+  total_duration_sec: number;
+  canvas?: {
+    width?: number;
+    height?: number;
+    full_bleed?: boolean;
+    corner_badges?: boolean;
+    subtitle_style?: string;
+  };
+  shots?: DirectorShotSpec[];
+}
+
+export interface CriticRubric {
+  composition: number;
+  art_detail: number;
+  motion: number;
+  camera: number;
+  style_cohesion: number;
+  issues?: string[];
+}
+
+const BROLL_SIZES = new Set(["EWS", "BROLL"]);
+const BROLL_TYPES = new Set(["broll", "montage", "establishing_broll"]);
+const CLOSEUP_SIZES = new Set(["ECU", "CU", "MCU", "OTS"]);
+const STATIC_CAMS = new Set(["static", "none", "fixed", ""]);
+
+export function gateSceneScript(scene: SceneScriptSpec): GateResult {
+  const violations: string[] = [];
+  const beats = Array.isArray(scene.beats) ? scene.beats : [];
+
+  if (!scene.scene_goal || scene.scene_goal.trim().length < 10) {
+    violations.push("Missing or overly brief `scene_goal` (must be >= 10 chars).");
+  }
+  if (!scene.conflict || scene.conflict.trim().length < 10) {
+    violations.push("Missing or overly brief `conflict` (every scene needs real dramatic tension).");
+  }
+  if (!scene.turn || scene.turn.trim().length < 10) {
+    violations.push("Missing or overly brief `turn` (every scene must shift emotional/plot state).");
+  }
+  if (beats.length < 4) {
+    violations.push(`Too few beats (${beats.length} < 4). Rejecting 1-line stub.`);
+  }
+
+  const hasBroll = beats.some((b) => /broll|establishing|match_cut/i.test(b.type || ""));
+  const hasCloseup = beats.some((b) => /ecu|cu|reaction|insert/i.test(b.type || ""));
+  if (!hasBroll) violations.push("Scene lacks a silent/atmospheric B-Roll or establishing beat.");
+  if (!hasCloseup) violations.push("Scene lacks a close-up reaction or ECU insert beat.");
+
+  return {
+    passed: violations.length === 0,
+    gate: `L3-SCENE:${scene.scene_id || "unknown"}`,
+    violations,
+    metrics: { beatCount: beats.length, hasBroll, hasCloseup },
+  };
+}
+
+export function gateDirectorPlan(plan: DirectorPlanSpec): GateResult {
+  const violations: string[] = [];
+  const shots = Array.isArray(plan.shots) ? plan.shots : [];
+
+  if (shots.length < 6) {
+    violations.push(`Too few shots (${shots.length} < 6) — looks like a PPT slideshow.`);
+  }
+
+  const canvas = plan.canvas || {};
+  if (canvas.full_bleed !== true) violations.push("Canvas must enforce `full_bleed: true` (zero letterbox bars).");
+  if (canvas.corner_badges !== false) violations.push("Canvas must enforce `corner_badges: false` (zero corner HUD).");
+  if (canvas.subtitle_style !== "borderless_shadow") {
+    violations.push("Subtitle style must be `borderless_shadow` (no boxed subtitle panels).");
+  }
+
+  let brollCount = 0;
+  let cuCount = 0;
+  let staticCamCount = 0;
+  let consecutiveDupes = 0;
+
+  for (let i = 0; i < shots.length; i++) {
+    const s = shots[i];
+    const dur = Number(s.end) - Number(s.start);
+    if (!(dur > 0.4 && dur <= 8.0)) {
+      violations.push(`Shot ${s.id} has invalid duration ${dur.toFixed(2)}s (expected 0.4s..8.0s).`);
+    }
+    if (BROLL_SIZES.has(s.size) || BROLL_TYPES.has(s.type)) brollCount++;
+    if (CLOSEUP_SIZES.has(s.size)) cuCount++;
+    if (STATIC_CAMS.has((s.cam || "").trim().toLowerCase())) staticCamCount++;
+
+    if (i > 0) {
+      const prev = shots[i - 1];
+      if (prev.size === s.size && prev.cam === s.cam) {
+        consecutiveDupes++;
+        violations.push(`Consecutive shots ${prev.id}->${s.id} repeat identical size+cam (${s.size}/${s.cam}).`);
+      }
+    }
+  }
+
+  const brollRatio = shots.length ? brollCount / shots.length : 0;
+  const cuRatio = shots.length ? cuCount / shots.length : 0;
+  const staticRatio = shots.length ? staticCamCount / shots.length : 1;
+
+  if (brollRatio < 0.2) {
+    violations.push(`B-Roll / establishing ratio too low (${(brollRatio * 100).toFixed(1)}% < 20%).`);
+  }
+  if (cuRatio < 0.3) {
+    violations.push(`Close-up / OTS / ECU ratio too low (${(cuRatio * 100).toFixed(1)}% < 30%).`);
+  }
+  if (staticRatio > 0.15) {
+    violations.push(`Too many static cameras (${(staticRatio * 100).toFixed(1)}% > 15%).`);
+  }
+
+  return {
+    passed: violations.length === 0,
+    gate: `L4-DIRECTOR:${plan.project || "unknown"}`,
+    violations,
+    metrics: {
+      shotCount: shots.length,
+      brollPct: Number((brollRatio * 100).toFixed(1)),
+      closeupPct: Number((cuRatio * 100).toFixed(1)),
+      consecutiveDupes,
+    },
+  };
+}
+
+export function gateVectorAssetSvg(
+  svgCode: string,
+  kind: "character" | "stage" | "prop_ecu",
+  assetId = "asset"
+): GateResult {
+  const violations: string[] = [];
+  const pathCount = (svgCode.match(/<path\b/gi) || []).length;
+  const shapeCount = (svgCode.match(/<(path|polygon|ellipse|rect|circle)\b/gi) || []).length;
+  const gradientCount = (svgCode.match(/<(linearGradient|radialGradient)\b/gi) || []).length;
+
+  const minPaths = kind === "character" ? 8 : 4;
+  if (pathCount < minPaths) {
+    violations.push(`Asset '${assetId}' (${kind}) has only ${pathCount} <path> elements (min ${minPaths}); reject crude geometric placeholder.`);
+  }
+  if (shapeCount < minPaths + 2) {
+    violations.push(`Asset '${assetId}' has too few total vector primitives (${shapeCount}).`);
+  }
+  if ((kind === "stage" || kind === "prop_ecu") && gradientCount < 1) {
+    violations.push(`Asset '${assetId}' (${kind}) lacks gradient/tonal lighting (<linearGradient>/<radialGradient>).`);
+  }
+
+  // Detect hard-edged solid-opacity giant glow circles (r >= 90 with fill="#..." instead of url(#...))
+  const hardHaloRegex = /<circle\b[^>]*\br=["'](\d+(?:\.\d+)?)["'][^>]*\bfill=["']#[^"']+["'][^>]*\bopacity=["']0\.[0-5]\d*["']/gi;
+  let m: RegExpExecArray | null;
+  while ((m = hardHaloRegex.exec(svgCode)) !== null) {
+    if (Number(m[1]) >= 90) {
+      violations.push(`Hard-edged solid glow circle detected (r=${m[1]}). Use soft <radialGradient> instead.`);
+    }
+  }
+
+  return {
+    passed: violations.length === 0,
+    gate: `L4.5-ASSET:${assetId}`,
+    violations,
+    metrics: { pathCount, shapeCount, gradientCount },
+  };
+}
+
+export function gateVisualCriticScore(rubric: CriticRubric, minScore = 8): GateResult {
+  const violations: string[] = [];
+  const axes: Array<keyof Omit<CriticRubric, "issues">> = [
+    "composition",
+    "art_detail",
+    "motion",
+    "camera",
+    "style_cohesion",
+  ];
+  for (const ax of axes) {
+    const val = Number(rubric[ax]);
+    if (!Number.isFinite(val) || val < minScore) {
+      violations.push(`Critic axis '${ax}' scored ${val}/${10} (minimum required: ${minScore}/10).`);
+    }
+  }
+  if (Array.isArray(rubric.issues) && rubric.issues.length > 0 && violations.length === 0) {
+    // Advisory notes allowed only if all scores >= minScore
+  }
+  return {
+    passed: violations.length === 0,
+    gate: "L5-CRITIC-RUBRIC",
+    violations,
+    metrics: {
+      composition: rubric.composition,
+      art_detail: rubric.art_detail,
+      motion: rubric.motion,
+      camera: rubric.camera,
+      style_cohesion: rubric.style_cohesion,
+    },
+  };
+}

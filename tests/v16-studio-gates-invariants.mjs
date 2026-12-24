@@ -1,0 +1,122 @@
+/**
+ * CineVec Engine v16.0 — Platform-Agnostic Studio Hard Quality Gates Invariant Suite
+ *
+ * Verifies every fail-closed anti-laziness gate:
+ *  1. Rejects 1-line scene stubs; passes rich dramatic scenes.
+ *  2. Rejects PPT director plans (low B-Roll, low close-ups, static cams, corner badges, duplicate cuts); passes montage plans.
+ *  3. Rejects crude 3-circle placeholder props & hard-edged solid glow halos; passes multi-path radial-gradient assets.
+ *  4. Rejects <8/10 critic scores; passes cinema-grade 5-axis rubrics.
+ */
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import {
+  gateSceneScript,
+  gateDirectorPlan,
+  gateVectorAssetSvg,
+  gateVisualCriticScore,
+} from "../src/studio-gates.ts";
+import { assembleCinemaHtml } from "../bin/cinevec-studio.mjs";
+
+// 1. Scene Script Gate
+const lazyScene = gateSceneScript({
+  scene_id: "sc01",
+  title: "Stub",
+  scene_goal: "Short",
+  beats: [{ id: "b1", type: "dialogue" }],
+});
+assert.equal(lazyScene.passed, false, "Lazy 1-beat scene must be rejected");
+assert.ok(lazyScene.violations.length >= 4);
+
+const goodScene = gateSceneScript({
+  scene_id: "sc01",
+  title: "Winter Window",
+  scene_goal: "Establish pure maternal wish against winter solitude.",
+  conflict: "Harsh winter isolation versus fragile hope for a new life.",
+  turn: "Crimson rose blooms in snow and transitions via match cut into spring.",
+  beats: [
+    { id: "b1", type: "establishing_broll" },
+    { id: "b2", type: "master" },
+    { id: "b3", type: "insert_ecu" },
+    { id: "b4", type: "dialogue_mcu" },
+  ],
+});
+assert.equal(goodScene.passed, true, `Valid scene rejected: ${goodScene.violations.join("; ")}`);
+
+// 2. Director Plan Gate
+const pptPlan = gateDirectorPlan({
+  project: "lazy-ppt",
+  total_duration_sec: 30,
+  canvas: { full_bleed: true, corner_badges: true, subtitle_style: "boxed" },
+  shots: [
+    { id: "S1", start: 0, end: 5, size: "WS", type: "dialogue", cam: "static", scene: "a" },
+    { id: "S2", start: 5, end: 10, size: "WS", type: "dialogue", cam: "static", scene: "a" },
+    { id: "S3", start: 10, end: 15, size: "WS", type: "dialogue", cam: "static", scene: "a" },
+  ],
+});
+assert.equal(pptPlan.passed, false, "PPT slideshow plan must be rejected");
+
+const montagePlan = gateDirectorPlan({
+  project: "cinema-montage",
+  total_duration_sec: 16,
+  canvas: { full_bleed: true, corner_badges: false, subtitle_style: "borderless_shadow" },
+  shots: [
+    { id: "S01", start: 0, end: 2.2, size: "EWS", type: "broll", cam: "crane_down", scene: "castle" },
+    { id: "S02", start: 2.2, end: 4.5, size: "WS", type: "master", cam: "slow_push_in", scene: "window" },
+    { id: "S03", start: 4.5, end: 6.2, size: "ECU", type: "insert", cam: "macro_drift", scene: "rose" },
+    { id: "S04", start: 6.2, end: 9.0, size: "MCU", type: "dialogue", cam: "slow_push_in", scene: "mother" },
+    { id: "S05", start: 9.0, end: 11.0, size: "BROLL", type: "montage", cam: "pan_right", scene: "petals" },
+    { id: "S06", start: 11.0, end: 14.0, size: "OTS", type: "dialogue", cam: "dolly_in", scene: "mirror" },
+  ],
+});
+assert.equal(montagePlan.passed, true, `Valid montage rejected: ${montagePlan.violations.join("; ")}`);
+
+// 3. Vector Asset Complexity & Soft Halo Gate
+const crudeProp = gateVectorAssetSvg(
+  `<svg><circle cx="0" cy="0" r="140" fill="#42e8ff" opacity="0.16"/><circle cx="0" cy="0" r="20" fill="#f00"/></svg>`,
+  "prop_ecu",
+  "crude_rose"
+);
+assert.equal(crudeProp.passed, false, "Crude circle prop with hard halo must be rejected");
+
+const richProp = gateVectorAssetSvg(
+  `<svg><defs><radialGradient id="g"><stop offset="0%" stop-color="#fff"/><stop offset="100%" stop-color="#000" stop-opacity="0"/></radialGradient></defs>
+   <circle cx="0" cy="0" r="140" fill="url(#g)"/><path d="M0,0 L1,1"/><path d="M0,0 L2,2"/><path d="M0,0 L3,3"/><path d="M0,0 L4,4"/><ellipse cx="1" cy="1" rx="2" ry="2"/></svg>`,
+  "prop_ecu",
+  "rich_rose"
+);
+assert.equal(richProp.passed, true, `Rich prop rejected: ${richProp.violations.join("; ")}`);
+
+// 4. Independent VLM Critic Gate
+assert.equal(
+  gateVisualCriticScore({ composition: 9, art_detail: 6, motion: 8, camera: 9, style_cohesion: 8 }).passed,
+  false,
+  "Art detail < 8 must fail critic gate"
+);
+assert.equal(
+  gateVisualCriticScore({ composition: 9, art_detail: 8, motion: 9, camera: 9, style_cohesion: 9 }).passed,
+  true
+);
+
+// 5. Phase 6 Deterministic Non-AI HTML5 Assembly Smoke Test
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cinevec-studio-test-"));
+fs.mkdirSync(path.join(tmpDir, "shots"), { recursive: true });
+fs.writeFileSync(
+  path.join(tmpDir, "04-director-plan.json"),
+  JSON.stringify({
+    project: "smoke-montage",
+    total_duration_sec: 4,
+    shots: [
+      { id: "S01", start: 0, end: 2, size: "EWS", type: "broll", cam: "crane_down", scene: "a" },
+      { id: "S02", start: 2, end: 4, size: "ECU", type: "insert", cam: "slow_push_in", scene: "b" },
+    ],
+  })
+);
+fs.writeFileSync(path.join(tmpDir, "shots", "S01.svg"), `<rect width="1280" height="720" fill="#123"/>`);
+fs.writeFileSync(path.join(tmpDir, "shots", "S02.svg"), `<rect width="1280" height="720" fill="#321"/>`);
+const builtHtml = assembleCinemaHtml(tmpDir);
+assert.ok(fs.existsSync(builtHtml) && fs.readFileSync(builtHtml, "utf8").includes("smoke-montage"));
+fs.rmSync(tmpDir, { recursive: true, force: true });
+
+console.log("[V16-STUDIO-GATES] PASSED ✅ (4 fail-closed anti-laziness gates + Phase 6 deterministic assembly verified)");

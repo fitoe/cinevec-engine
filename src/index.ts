@@ -119,6 +119,11 @@ export {
   type RiveFraming,
 } from "./rive-actor";
 
+export {
+  SpineActor,
+  type SpineActorProps,
+} from "./spine-actor";
+
 // ===== v3.0 PAINTERLY CINEMA, SECONDARY MOTION & SHOT GRAMMAR =====
 export {
   evaluateSpring,
@@ -319,3 +324,31 @@ export {
   type ShotCameraProps,
   type CharacterLODProps,
 } from "./shot-camera";
+
+export {
+  FlatVectorActor,
+  evaluateFlatVectorPose,
+  type FlatActorSpec,
+  type FlatActorColors,
+  type FlatActorBuild,
+  type FlatActorOutfit,
+  type FlatActorView,
+  type FlatActorAction,
+  type FlatHeadSlot,
+  type FlatHandPropSlot,
+  type FlatVectorPoseState,
+  type FlatVectorActorProps,
+} from "./flat-vector-actor";
+
+export {
+  gateSceneScript,
+  gateDirectorPlan,
+  gateVectorAssetSvg,
+  gateVisualCriticScore,
+  type GateResult,
+  type SceneBeat,
+  type SceneScriptSpec,
+  type DirectorShotSpec,
+  type DirectorPlanSpec,
+  type CriticRubric,
+} from "./studio-gates";

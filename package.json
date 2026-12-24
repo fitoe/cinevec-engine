@@ -1,7 +1,7 @@
 {
   "name": "@cinevec/engine",
-  "version": "14.0.0",
-  "description": "CineVec Pure-Vector Cinema Engine v14.0 — One-Command cinevec-produce CLI, True Multi-Aspect MP4 Export, Real 24fps Waveform Lip-Sync, Pose Cross-Fade, 15 Acting Motions, Illustrated Beauty & 14-Suite QA",
+  "version": "15.0.0",
+  "description": "CineVec Pure-Vector Cinema Engine v15.0 — Universal FlatVectorActor (4 Views × 6 Actions + AI SVG Slots), One-Command cinevec-produce CLI, Real 24fps Waveform Lip-Sync & 15-Suite QA",
   "type": "module",
   "main": "./src/index.ts",
   "exports": {
@@ -41,6 +41,8 @@
     "./cinema-optics": "./src/cinema-optics.tsx",
     "./stage-25d": "./src/stage-25d.tsx",
     "./full-body-rig": "./src/full-body-rig.tsx",
+    "./flat-vector-actor": "./src/flat-vector-actor.tsx",
+    "./studio-gates": "./src/studio-gates.ts",
     "./broll-library": "./src/broll-library.tsx",
     "./exposition-montage": "./src/exposition-montage.tsx",
     "./crowd-layer": "./src/crowd-layer.tsx",
@@ -54,10 +56,11 @@
     "cinevec-doctor": "./bin/cinevec-doctor.mjs",
     "cinevec-lipsync": "./bin/cinevec-lipsync.mjs",
     "cinevec-produce": "./bin/cinevec-produce.mjs",
-    "cinevec-contact-sheet": "./bin/cinevec-contact-sheet.mjs"
+    "cinevec-contact-sheet": "./bin/cinevec-contact-sheet.mjs",
+    "cinevec-studio": "./bin/cinevec-studio.mjs"
   },
   "scripts": {
-    "test": "node tests/rig-invariants.mjs && node tests/composer-invariants.mjs && node tests/v3-physics-invariants.mjs && node tests/v4-cinema-invariants.mjs && node tests/v5-director-invariants.mjs && node tests/v6-craft-invariants.mjs && node tests/v7-viseme-invariants.mjs && node tests/v8-delivery-invariants.mjs && node tests/v9-studio-invariants.mjs && node tests/v10-pipeline-invariants.mjs && node tests/v11-beauty-invariants.mjs && node tests/v12-motion-invariants.mjs && node tests/v13-audio-invariants.mjs && node tests/v14-produce-invariants.mjs"
+    "test": "node tests/rig-invariants.mjs && node tests/composer-invariants.mjs && node tests/v3-physics-invariants.mjs && node tests/v4-cinema-invariants.mjs && node tests/v5-director-invariants.mjs && node tests/v6-craft-invariants.mjs && node tests/v7-viseme-invariants.mjs && node tests/v8-delivery-invariants.mjs && node tests/v9-studio-invariants.mjs && node tests/v10-pipeline-invariants.mjs && node tests/v11-beauty-invariants.mjs && node tests/v12-motion-invariants.mjs && node tests/v13-audio-invariants.mjs && node tests/v14-produce-invariants.mjs && node tests/v15-flat-vector-invariants.mjs && node tests/v16-studio-gates-invariants.mjs"
   },
   "peerDependencies": {
     "@remotion/noise": "^4.0.0",
