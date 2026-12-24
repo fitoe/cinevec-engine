@@ -385,6 +385,7 @@ export function generateDirectorEntry(prodDir, outEntryPath) {
       const candidates = [
         s.svg ? path.resolve(abs, s.svg) : "",
         isInsert ? path.join(abs, "shots", `${s.id}.svg`) : "",
+        s.stage_plate ? path.join(abs, "stages", `${s.stage_plate}.svg`) : "",
         s.stage_id ? path.join(abs, "stages", `${s.stage_id}.svg`) : "",
         s.scene ? path.join(abs, "stages", `${s.scene}.svg`) : "",
       ];
@@ -465,6 +466,7 @@ const StudioFilm: React.FC = () => {
       size: shot.size,
       focusX: shot.focus_x,
       focusY: shot.focus_y,
+      camKeyframes: shot.cam_keyframes,
     });
     const p = clamp01(localT / dur);
     const actorsMarkup = (shot.actors || []).map((a: any) => {
@@ -473,7 +475,7 @@ const StudioFilm: React.FC = () => {
       const ax = a.toX !== undefined ? lerp(a.x, a.toX, easeOutCubic(p)) : a.x;
       const ay = a.toY !== undefined ? lerp(a.y, a.toY, easeOutCubic(p)) : a.y;
       const sp = activeV && activeV.speaker_cast_id === a.cast_id ? 0.65 : (a.speechLevel ?? 0);
-      return renderHighCraftActorSvg({ x: ax, y: ay, scale: a.scale || 1, view: a.view || "three_quarter", facing: a.facing ?? 1, action: a.action || a.pose || "idle", t, speechLevel: sp, expr: a.expr || "neutral", spec });
+      return renderHighCraftActorSvg({ x: ax, y: ay, scale: a.scale || 1, view: a.view || "three_quarter", facing: a.facing ?? 1, action: a.action || a.pose || "idle", t, speechLevel: sp, expr: a.expr || "neutral", gaze: a.gaze || "center", spec });
     }).join("");
     const fxMarkup = renderAtmosphereSvg(shot.atmosphere || "none", t);
     const isOts = shot.grammar === "OTS_REVERSE" || shot.size === "OTS";

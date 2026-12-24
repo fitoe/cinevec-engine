@@ -158,6 +158,7 @@ function buildBlockingActors(beatActors, castIds, size, speakerId, sideSeed = 0)
       facing,
       action,
       expr: a.expr || a.emotion || (isSpeaker ? "neutral" : "calm"),
+      ...(a.gaze ? { gaze: a.gaze } : {}),
     };
     if (action === "walk" || action === "run" || action === "flee") {
       const delta = facing * (action === "flee" || action === "run" ? 190 : 120);
@@ -231,7 +232,7 @@ export function compileStoryIrToDirectorPlan(ir, opts = {}) {
   let prevCam = "";
   let prevWasBroll = false;
 
-  const pushShot = ({ sceneId, stageId, size, type, cam, dur, subtitle, atmosphere, actors, propSvg, speaker, audioSrc, audioDur, dissolveIn, focusX, focusY, grammar, otsActor, otsSide }) => {
+  const pushShot = ({ sceneId, stageId, stagePlate, size, type, cam, camKeyframes, dur, subtitle, atmosphere, actors, propSvg, speaker, audioSrc, audioDur, dissolveIn, focusX, focusY, grammar, otsActor, otsSide }) => {
     const start = round2(cursor);
     const end = round2(cursor + dur);
     cursor = end;
@@ -255,12 +256,14 @@ export function compileStoryIrToDirectorPlan(ir, opts = {}) {
       id,
       scene: sceneId,
       stage_id: stageId,
+      ...(stagePlate ? { stage_plate: stagePlate } : {}),
       ...(stageMap[stageId]?.preset ? { stage_preset: stageMap[stageId].preset } : {}),
       grammar: resolvedGrammar,
       mood,
       size,
       type,
       cam,
+      ...(camKeyframes ? { cam_keyframes: camKeyframes } : {}),
       start,
       end,
       dissolve_in: dissolveIn !== undefined ? dissolveIn : 0,
@@ -491,13 +494,18 @@ export function compileStoryIrToDirectorPlan(ir, opts = {}) {
           dissolveIn: 0,
         });
       } else {
-        const cam = pickCamera(camPool, prevSize, prevCam, size, shotSeq + bIdx);
+        const cam = b.cam || pickCamera(camPool, prevSize, prevCam, size, shotSeq + bIdx);
         pushShot({
           sceneId,
           stageId,
-          size,
+          stagePlate: b.stage_plate,
+          grammar: b.grammar,
+          otsActor: b.ots_actor,
+          otsSide: b.ots_side,
+          size: b.size || size,
           type,
           cam,
+          camKeyframes: b.cam_keyframes,
           dur: clampedDur,
           subtitle: b.line || b.subtitle || "",
           atmosphere: b.atmosphere || atmosphere,
@@ -506,7 +514,7 @@ export function compileStoryIrToDirectorPlan(ir, opts = {}) {
           speaker,
           audioSrc: b.audio_src,
           audioDur,
-          dissolveIn,
+          dissolveIn: b.dissolve_in !== undefined ? b.dissolve_in : dissolveIn,
         });
       }
     }

@@ -40,6 +40,43 @@ export function easeOutQuart(p) {
  */
 export function evaluateSnappyCamera(cam, localT, duration, framing = null) {
   const pRaw = clamp01(localT / Math.max(0.1, duration));
+  const kf = framing?.camKeyframes || framing?.cam_keyframes || null;
+  if (kf && kf.from && kf.to) {
+    const easing = String(kf.easing || "easeInOutSine");
+    const e = easing === "snap" || easing === "easeOutCubic"
+      ? easeOutCubic(clamp01(pRaw / (easing === "snap" ? 0.55 : 0.85)))
+      : easeInOutSine(clamp01(pRaw / 0.92));
+    const fgScale = Math.max(1.0, lerp(Number(kf.from.scale ?? 1.04), Number(kf.to.scale ?? 1.16), e));
+    const fgCx = lerp(Number(kf.from.cx ?? 640), Number(kf.to.cx ?? 640), e);
+    const fgCy = lerp(Number(kf.from.cy ?? 360), Number(kf.to.cy ?? 360), e);
+    const fgRot = lerp(Number(kf.from.rot ?? 0), Number(kf.to.rot ?? 0), e);
+    const clampPt = (sc, x, y, rotVal) => {
+      const s = Math.max(1.0, sc);
+      const halfW = 640 / s;
+      const halfH = 360 / s;
+      const cx = Math.max(halfW, Math.min(1280 - halfW, x));
+      const cy = Math.max(halfH, Math.min(720 - halfH, y));
+      return `translate(640,360) rotate(${rotVal.toFixed(2)}) scale(${s.toFixed(3)}) translate(${(-cx).toFixed(1)},${(-cy).toFixed(1)})`;
+    };
+    const bgScale = Math.max(1.0, 1 + (fgScale - 1) * 0.78);
+    const foreScale = Math.max(1.0, 1 + (fgScale - 1) * 1.14);
+    const bgCx = lerp(640, fgCx, 0.72);
+    const bgCy = lerp(360, fgCy, 0.72);
+    const fgTransform = clampPt(fgScale, fgCx, fgCy, fgRot);
+    const bgTransform = clampPt(bgScale, bgCx, bgCy, fgRot * 0.72);
+    const foreTransform = clampPt(foreScale, lerp(640, fgCx, 1.18), lerp(360, fgCy, 1.18), fgRot * 1.12);
+    return {
+      scale: fgScale,
+      tx: fgCx - 640,
+      ty: fgCy - 360,
+      rot: fgRot,
+      svgTransform: fgTransform,
+      fgTransform,
+      bgTransform,
+      foreTransform,
+    };
+  }
+
   const isClimax = /whip|punch/i.test(cam);
   const moveFrac = isClimax ? 0.55 : 0.90;
   const e = isClimax ? easeOutCubic(clamp01(pRaw / moveFrac)) : easeInOutSine(clamp01(pRaw / moveFrac));
@@ -313,33 +350,41 @@ export function normalizeActorSpec(raw = {}) {
 }
 
 /**
- * Commercial Storybook Eye: sclera + upper lid shadow + luminous iris crescent + pupil + eyelid crease + winged lash + dual sparkle
+ * Commercial Storybook Eye with FACS Eyelid Mood & Directional Gaze (gazeX/gazeY)
  */
-function renderIllustratedEye(cx, cy, rx, ry, irisCol, lashCol, skinShadow, blink, isShock, isFemale, wingDir = 1) {
+function renderIllustratedEye(cx, cy, rx, ry, irisCol, lashCol, skinShadow, blink, isShock, isFemale, wingDir = 1, gazeX = 0, gazeY = 0, lidDrop = 0, hasTear = false) {
   if (blink) {
     return `<path d="M ${(cx - rx).toFixed(1)},${cy} Q ${cx},${(cy + 3.4).toFixed(1)} ${(cx + rx).toFixed(1)},${cy}" fill="none" stroke="${lashCol}" stroke-width="2.4" stroke-linecap="round"/>`;
   }
-  const pScale = isShock ? 0.48 : 0.66;
+  const pScale = isShock ? 0.44 : 0.66;
+  const ix = cx + gazeX * rx * 0.34;
+  const iy = cy + 0.4 + gazeY * ry * 0.28;
   const crease = `<path d="M ${(cx - rx * 0.9).toFixed(1)},${(cy - ry - 3.0).toFixed(1)} Q ${cx.toFixed(1)},${(cy - ry - 5.2).toFixed(1)} ${(cx + rx * 0.9).toFixed(1)},${(cy - ry - 2.6).toFixed(1)}" fill="none" stroke="${skinShadow}" stroke-width="1.25" opacity="0.72" stroke-linecap="round"/>`;
   const lashPath = isFemale
-    ? `<path d="M ${(cx - rx - 1.0).toFixed(1)},${(cy - 0.8).toFixed(1)} Q ${cx.toFixed(1)},${(cy - ry - 2.6).toFixed(1)} ${(cx + rx + 2.6 * wingDir).toFixed(1)},${(cy - 3.0).toFixed(1)}" fill="none" stroke="${lashCol}" stroke-width="2.7" stroke-linecap="round"/>`
-    : `<path d="M ${(cx - rx - 0.5).toFixed(1)},${(cy - 0.8).toFixed(1)} Q ${cx.toFixed(1)},${(cy - ry - 1.9).toFixed(1)} ${(cx + rx + 0.5).toFixed(1)},${(cy - 0.8).toFixed(1)}" fill="none" stroke="${lashCol}" stroke-width="2.3" stroke-linecap="round"/>`;
+    ? `<path d="M ${(cx - rx - 1.0).toFixed(1)},${(cy - 0.8 + lidDrop * 2.5).toFixed(1)} Q ${cx.toFixed(1)},${(cy - ry - 2.6 + lidDrop * 4.5).toFixed(1)} ${(cx + rx + 2.6 * wingDir).toFixed(1)},${(cy - 3.0 + lidDrop * 2.0).toFixed(1)}" fill="none" stroke="${lashCol}" stroke-width="2.7" stroke-linecap="round"/>`
+    : `<path d="M ${(cx - rx - 0.5).toFixed(1)},${(cy - 0.8 + lidDrop * 2.0).toFixed(1)} Q ${cx.toFixed(1)},${(cy - ry - 1.9 + lidDrop * 4.0).toFixed(1)} ${(cx + rx + 0.5).toFixed(1)},${(cy - 0.8 + lidDrop * 2.0).toFixed(1)}" fill="none" stroke="${lashCol}" stroke-width="2.3" stroke-linecap="round"/>`;
+  const heavyLid = lidDrop > 0.05
+    ? `<path d="M ${(cx - rx * 1.25).toFixed(1)},${(cy - ry * 1.2).toFixed(1)} L ${(cx + rx * 1.25).toFixed(1)},${(cy - ry * 1.2).toFixed(1)} L ${(cx + rx * 1.25).toFixed(1)},${(cy - ry * (1.0 - lidDrop * 0.95)).toFixed(1)} Q ${cx.toFixed(1)},${(cy - ry * (0.75 - lidDrop * 1.05)).toFixed(1)} ${(cx - rx * 1.25).toFixed(1)},${(cy - ry * (1.0 - lidDrop * 0.95)).toFixed(1)} Z" fill="${skinShadow}" opacity="0.92"/>`
+    : "";
+  const tearSvg = hasTear
+    ? `<path d="M ${(cx + wingDir * rx * 0.65).toFixed(1)},${(cy + ry * 0.85).toFixed(1)} Q ${(cx + wingDir * rx * 0.95).toFixed(1)},${(cy + ry * 1.85).toFixed(1)} ${(cx + wingDir * rx * 0.55).toFixed(1)},${(cy + ry * 2.25).toFixed(1)} Q ${(cx + wingDir * rx * 0.25).toFixed(1)},${(cy + ry * 1.75).toFixed(1)} ${(cx + wingDir * rx * 0.65).toFixed(1)},${(cy + ry * 0.85).toFixed(1)} Z" fill="#cdeeff" opacity="0.88"/>`
+    : "";
   return `
     ${crease}
     <ellipse cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" rx="${(rx * 1.2).toFixed(1)}" ry="${(ry * 1.1).toFixed(1)}" fill="#fffaf7"/>
-    <ellipse cx="${cx.toFixed(1)}" cy="${(cy + 0.4).toFixed(1)}" rx="${(rx * 0.88).toFixed(1)}" ry="${(ry * 0.94).toFixed(1)}" fill="${irisCol}"/>
-    <path d="M ${(cx - rx * 0.65).toFixed(1)},${(cy + ry * 0.25).toFixed(1)} Q ${cx.toFixed(1)},${(cy + ry * 0.88).toFixed(1)} ${(cx + rx * 0.65).toFixed(1)},${(cy + ry * 0.25).toFixed(1)} Q ${cx.toFixed(1)},${(cy + ry * 0.52).toFixed(1)} ${(cx - rx * 0.65).toFixed(1)},${(cy + ry * 0.25).toFixed(1)} Z" fill="#ffffff" opacity="0.34"/>
-    <ellipse cx="${cx.toFixed(1)}" cy="${(cy + 0.4).toFixed(1)}" rx="${(rx * pScale * 0.72).toFixed(1)}" ry="${(ry * pScale * 0.76).toFixed(1)}" fill="#121624"/>
+    <ellipse cx="${ix.toFixed(1)}" cy="${iy.toFixed(1)}" rx="${(rx * 0.86).toFixed(1)}" ry="${(ry * 0.92).toFixed(1)}" fill="${irisCol}"/>
+    <path d="M ${(ix - rx * 0.62).toFixed(1)},${(iy + ry * 0.22).toFixed(1)} Q ${ix.toFixed(1)},${(iy + ry * 0.84).toFixed(1)} ${(ix + rx * 0.62).toFixed(1)},${(iy + ry * 0.22).toFixed(1)} Q ${ix.toFixed(1)},${(iy + ry * 0.50).toFixed(1)} ${(ix - rx * 0.62).toFixed(1)},${(iy + ry * 0.22).toFixed(1)} Z" fill="#ffffff" opacity="0.34"/>
+    <ellipse cx="${ix.toFixed(1)}" cy="${iy.toFixed(1)}" rx="${(rx * pScale * 0.72).toFixed(1)}" ry="${(ry * pScale * 0.76).toFixed(1)}" fill="#121624"/>
     <path d="M ${(cx - rx * 1.12).toFixed(1)},${(cy - ry * 0.4).toFixed(1)} Q ${cx.toFixed(1)},${(cy - ry * 1.05).toFixed(1)} ${(cx + rx * 1.12).toFixed(1)},${(cy - ry * 0.4).toFixed(1)} Q ${cx.toFixed(1)},${(cy - ry * 0.65).toFixed(1)} ${(cx - rx * 1.12).toFixed(1)},${(cy - ry * 0.4).toFixed(1)} Z" fill="#181c2e" opacity="0.22"/>
-    <circle cx="${(cx + rx * 0.34).toFixed(1)}" cy="${(cy - ry * 0.36).toFixed(1)}" r="${(rx * 0.30).toFixed(1)}" fill="#ffffff"/>
-    <circle cx="${(cx - rx * 0.28).toFixed(1)}" cy="${(cy + ry * 0.36).toFixed(1)}" r="${(rx * 0.15).toFixed(1)}" fill="#ffffff" opacity="0.78"/>
-    ${lashPath}`;
+    <circle cx="${(ix + rx * 0.30).toFixed(1)}" cy="${(iy - ry * 0.34).toFixed(1)}" r="${(rx * 0.28).toFixed(1)}" fill="#ffffff"/>
+    <circle cx="${(ix - rx * 0.26).toFixed(1)}" cy="${(iy + ry * 0.34).toFixed(1)}" r="${(rx * 0.14).toFixed(1)}" fill="#ffffff" opacity="0.78"/>
+    ${heavyLid}${lashPath}${tearSvg}`;
 }
 
 /**
- * Storybook Illustration Head Renderer (gradient skin, radial blush, tinted ink, sculpted hair locks)
+ * Storybook Illustration Head Renderer with Full FACS Acting Expressions & Directional Gaze
  */
-function renderHighCraftHead(spec, view, t, mouthOpen, expr, uid) {
+function renderHighCraftHead(spec, view, t, mouthOpen, expr, uid, gaze = "center") {
   const isSide = view === "side";
   const isThreeQ = view === "three_quarter";
   const c = spec.colors;
@@ -354,7 +399,18 @@ function renderHighCraftHead(spec, view, t, mouthOpen, expr, uid) {
     spec.gender === "female" ||
     hk === "snow_white" || hk === "queen" || hk === "mother" ||
     hk === "classic_bob" || hk === "long_flowing" || hk === "ponytail" || hk === "bun";
-  const isShock = expr === "shock";
+  const ex = String(expr || "neutral").toLowerCase();
+  const isShock = /shock|gasp|stun/.test(ex);
+  const isAngry = /angry|furious|rage|fierce|wrath/.test(ex);
+  const isCold = /cold|haughty|stern|pride|smug|arrogant/.test(ex);
+  const isSolemn = /solemn|troubled|conflicted|serious|grim|guilty|compassionate/.test(ex);
+  const isSadFear = /fear|tear|sad|plead|cry|weep|sorrow/.test(ex);
+  const lidDrop = isCold ? 0.55 : isAngry ? 0.32 : isSolemn ? 0.24 : 0;
+  const hasTear = /tear|cry|weep|fearful/.test(ex);
+
+  const gStr = String(gaze || "center").toLowerCase();
+  const gazeX = gStr.includes("left") ? -0.9 : gStr.includes("right") ? 0.9 : 0;
+  const gazeY = gStr.includes("down") ? 0.85 : gStr.includes("up") ? -0.85 : (isSolemn ? 0.45 : 0);
 
   const headDefs = `<defs>
     <radialGradient id="${uid}_skin" cx="46%" cy="38%" r="62%">
@@ -383,11 +439,17 @@ function renderHighCraftHead(spec, view, t, mouthOpen, expr, uid) {
               <path d="M ${(cx - Number(rx) * 0.95).toFixed(1)},${(cy - 0.5).toFixed(1)} Q ${cx.toFixed(1)},${(cy - Number(ry) - 1.2).toFixed(1)} ${(cx + Number(rx) * 0.95).toFixed(1)},${(cy - 0.5).toFixed(1)}" fill="none" stroke="${lip}" stroke-width="1.8" stroke-linecap="round"/>
               <ellipse cx="${cx.toFixed(1)}" cy="${(cy - Number(ry) * 0.35).toFixed(1)}" rx="${(Number(rx) * 0.65).toFixed(1)}" ry="0.9" fill="#fff8f8" opacity="0.85"/>`;
     }
-    if (expr === "angry") {
-      return `<path d="M ${(cx - 6.2 * wScale).toFixed(1)},${(cy + 2.2).toFixed(1)} Q ${cx.toFixed(1)},${(cy - 2.0).toFixed(1)} ${(cx + 6.2 * wScale).toFixed(1)},${(cy + 2.2).toFixed(1)}" fill="none" stroke="${lip}" stroke-width="2.3" stroke-linecap="round"/>`;
+    if (isAngry) {
+      return `<path d="M ${(cx - 6.8 * wScale).toFixed(1)},${(cy + 2.8).toFixed(1)} Q ${cx.toFixed(1)},${(cy - 2.6).toFixed(1)} ${(cx + 6.8 * wScale).toFixed(1)},${(cy + 2.8).toFixed(1)}" fill="none" stroke="${lip}" stroke-width="2.5" stroke-linecap="round"/>`;
     }
-    if (isShock || expr === "fear") {
-      return `<ellipse cx="${cx.toFixed(1)}" cy="${(cy + 0.8).toFixed(1)}" rx="${(3.8 * wScale).toFixed(1)}" ry="2.6" fill="#9e2a3e"/>`;
+    if (isShock) {
+      return `<ellipse cx="${cx.toFixed(1)}" cy="${(cy + 1.0).toFixed(1)}" rx="${(4.2 * wScale).toFixed(1)}" ry="3.4" fill="#8f2136" stroke="${lip}" stroke-width="1.3"/>`;
+    }
+    if (isSadFear) {
+      return `<path d="M ${(cx - 5.8 * wScale).toFixed(1)},${(cy + 2.6).toFixed(1)} Q ${cx.toFixed(1)},${(cy - 1.4).toFixed(1)} ${(cx + 5.8 * wScale).toFixed(1)},${(cy + 2.6).toFixed(1)}" fill="none" stroke="${lip}" stroke-width="2.1" stroke-linecap="round"/>`;
+    }
+    if (isSolemn || isCold) {
+      return `<path d="M ${(cx - 6.0 * wScale).toFixed(1)},${(cy + 0.8).toFixed(1)} Q ${cx.toFixed(1)},${(cy + (isCold ? -0.4 : 0.4)).toFixed(1)} ${(cx + 6.0 * wScale).toFixed(1)},${(cy + (isCold ? -0.8 : 1.0)).toFixed(1)}" fill="none" stroke="${lip}" stroke-width="2.2" stroke-linecap="round"/>`;
     }
     return `<path d="M ${(cx - 6.4 * wScale).toFixed(1)},${(cy - 0.8).toFixed(1)} Q ${cx.toFixed(1)},${(cy + 4.4).toFixed(1)} ${(cx + 6.4 * wScale).toFixed(1)},${(cy - 0.8).toFixed(1)}" fill="none" stroke="${lip}" stroke-width="2.2" stroke-linecap="round"/>
             ${isFemale ? `<path d="M ${(cx - 4.4 * wScale).toFixed(1)},${(cy - 0.6).toFixed(1)} Q ${(cx - 1.8 * wScale).toFixed(1)},${(cy - 2.4).toFixed(1)} ${cx.toFixed(1)},${(cy - 1.2).toFixed(1)} Q ${(cx + 1.8 * wScale).toFixed(1)},${(cy - 2.4).toFixed(1)} ${(cx + 4.4 * wScale).toFixed(1)},${(cy - 0.6).toFixed(1)}" fill="none" stroke="${lip}" stroke-width="1.4" opacity="0.72" stroke-linecap="round"/>` : ""}`;
@@ -453,18 +515,45 @@ function renderHighCraftHead(spec, view, t, mouthOpen, expr, uid) {
          <path d="M -24,-44 Q 0,-54 22,-42" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" opacity="0.24"/>`;
   }
 
-  const eyes = isSide
-    ? renderIllustratedEye(20, -2, 4.8, 6.2, iris, lash, c.skinShadow, blink, isShock, isFemale, 1)
-      + (hk === "queen" || expr === "angry" || isShock
-          ? `<path d="M 11,-14 L 28,-9" stroke="#1c1129" stroke-width="2.7" stroke-linecap="round"/>`
-          : `<path d="M 12,-13 Q 20,-17 28,-12" fill="none" stroke="${hair}" stroke-width="2.2" stroke-linecap="round"/>`)
-    : renderIllustratedEye(-13 + fx, -2, 5.2, 6.4, iris, lash, c.skinShadow, blink, isShock, isFemale, -1)
-      + renderIllustratedEye(14 + fx * 0.7, -2, isThreeQ ? 4.3 : 5.2, 6.2, iris, lash, c.skinShadow, blink, isShock, isFemale, 1)
-      + (hk === "queen" || expr === "angry" || isShock
-          ? `<path d="M ${(-22 + fx).toFixed(1)},${isShock ? -18 : -14} L ${(-5 + fx).toFixed(1)},-10" stroke="#1c1129" stroke-width="2.8" stroke-linecap="round"/>
-             <path d="M ${(22 + fx * 0.7).toFixed(1)},${isShock ? -18 : -14} L ${(6 + fx * 0.7).toFixed(1)},-10" stroke="#1c1129" stroke-width="2.8" stroke-linecap="round"/>`
-          : `<path d="M ${(-21 + fx).toFixed(1)},-13 Q ${(-13 + fx).toFixed(1)},-17.5 ${(-5 + fx).toFixed(1)},-13" fill="none" stroke="${hair}" stroke-width="2.2" stroke-linecap="round"/>
-             <path d="M ${(6 + fx * 0.7).toFixed(1)},-13 Q ${(14 + fx * 0.7).toFixed(1)},-17.5 ${(22 + fx * 0.7).toFixed(1)},-13" fill="none" stroke="${hair}" stroke-width="2.2" stroke-linecap="round"/>`);
+  const browCol = isAngry || hk === "queen" ? "#1c1129" : hair;
+  const renderBrows = () => {
+    if (isSide) {
+      if (isAngry || isShock) return `<path d="M 10,-15 L 28,-8" stroke="${browCol}" stroke-width="2.9" stroke-linecap="round"/>`;
+      if (isSadFear) return `<path d="M 11,-11 Q 20,-17 28,-13" fill="none" stroke="${browCol}" stroke-width="2.3" stroke-linecap="round"/>`;
+      if (isSolemn || isCold) return `<path d="M 11,-12 L 28,-11" stroke="${browCol}" stroke-width="2.5" stroke-linecap="round"/>`;
+      return `<path d="M 12,-13 Q 20,-17 28,-12" fill="none" stroke="${browCol}" stroke-width="2.2" stroke-linecap="round"/>`;
+    }
+    const lx1 = (-22 + fx).toFixed(1), lx2 = (-5 + fx).toFixed(1);
+    const rx1 = (6 + fx * 0.7).toFixed(1), rx2 = (22 + fx * 0.7).toFixed(1);
+    if (isAngry) {
+      return `<path d="M ${lx1},-16 L ${lx2},-9" stroke="${browCol}" stroke-width="3.0" stroke-linecap="round"/>
+              <path d="M ${rx2},-16 L ${rx1},-9" stroke="${browCol}" stroke-width="3.0" stroke-linecap="round"/>`;
+    }
+    if (isShock) {
+      return `<path d="M ${lx1},-17 Q ${(-13 + fx).toFixed(1)},-22 ${lx2},-16" fill="none" stroke="${browCol}" stroke-width="2.6" stroke-linecap="round"/>
+              <path d="M ${rx1},-16 Q ${(14 + fx * 0.7).toFixed(1)},-22 ${rx2},-17" fill="none" stroke="${browCol}" stroke-width="2.6" stroke-linecap="round"/>`;
+    }
+    if (isSadFear) {
+      return `<path d="M ${lx1},-11 L ${lx2},-16" stroke="${browCol}" stroke-width="2.4" stroke-linecap="round"/>
+              <path d="M ${rx1},-16 L ${rx2},-11" stroke="${browCol}" stroke-width="2.4" stroke-linecap="round"/>`;
+    }
+    if (isSolemn) {
+      return `<path d="M ${lx1},-12 L ${lx2},-11" stroke="${browCol}" stroke-width="2.6" stroke-linecap="round"/>
+              <path d="M ${rx1},-11 L ${rx2},-12" stroke="${browCol}" stroke-width="2.6" stroke-linecap="round"/>`;
+    }
+    if (isCold) {
+      return `<path d="M ${lx1},-13 Q ${(-13 + fx).toFixed(1)},-17 ${lx2},-11" fill="none" stroke="${browCol}" stroke-width="2.6" stroke-linecap="round"/>
+              <path d="M ${rx1},-11 Q ${(14 + fx * 0.7).toFixed(1)},-19 ${rx2},-14" fill="none" stroke="${browCol}" stroke-width="2.6" stroke-linecap="round"/>`;
+    }
+    return `<path d="M ${lx1},-13 Q ${(-13 + fx).toFixed(1)},-17.5 ${lx2},-13" fill="none" stroke="${browCol}" stroke-width="2.2" stroke-linecap="round"/>
+            <path d="M ${rx1},-13 Q ${(14 + fx * 0.7).toFixed(1)},-17.5 ${rx2},-13" fill="none" stroke="${browCol}" stroke-width="2.2" stroke-linecap="round"/>`;
+  };
+
+  const eyes = (isSide
+    ? renderIllustratedEye(20, -2, 4.8, 6.2, iris, lash, c.skinShadow, blink, isShock, isFemale, 1, gazeX, gazeY, lidDrop, hasTear)
+    : renderIllustratedEye(-13 + fx, -2, 5.2, 6.4, iris, lash, c.skinShadow, blink, isShock, isFemale, -1, gazeX, gazeY, lidDrop, hasTear)
+      + renderIllustratedEye(14 + fx * 0.7, -2, isThreeQ ? 4.3 : 5.2, 6.2, iris, lash, c.skinShadow, blink, isShock, isFemale, 1, gazeX, gazeY, lidDrop, hasTear))
+    + renderBrows();
 
   let extras = "";
   const acc = spec.accessory || "";
@@ -570,6 +659,7 @@ export function renderHighCraftActorSvg({
   t = 0,
   speechLevel,
   expr = "neutral",
+  gaze = "center",
   spec: rawSpec,
 }) {
   const spec = normalizeActorSpec(rawSpec);
@@ -727,7 +817,7 @@ export function renderHighCraftActorSvg({
         <rect x="-8.5" y="-82" width="17" height="32" rx="8" fill="${c.skin}"/>
         <ellipse cx="0" cy="-64" rx="9.5" ry="5.5" fill="${c.skinShadow}" opacity="0.68"/>
         ${pose.leftArmLayer === "front" ? leftArmEl : ""}${pose.rightArmLayer === "front" ? rightArmEl : ""}
-        <g transform="translate(0, -102) rotate(${headNod.toFixed(1)})">${renderHighCraftHead(spec, view, t, pose.mouthOpen, expr, uid)}</g>
+        <g transform="translate(0, -102) rotate(${headNod.toFixed(1)})">${renderHighCraftHead(spec, view, t, pose.mouthOpen, expr, uid, gaze)}</g>
       </g>
     </g>
   </g>`;

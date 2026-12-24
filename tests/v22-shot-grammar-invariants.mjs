@@ -7,6 +7,7 @@ import {
   resolveMoodKey,
 } from "../src/shot-grammar-engine.mjs";
 import { compileStoryIrToDirectorPlan } from "../src/story-ir-compiler.mjs";
+import { evaluateSnappyCamera, renderHighCraftActorSvg } from "../src/flat-vector-runtime.mjs";
 import { gateDirectorPlan } from "../src/studio-gates.ts";
 
 console.log("=== Running v22 Authentic 2D Shot Grammar Engine Invariants ===");
@@ -76,4 +77,21 @@ for (const s of plan.shots.filter((x) => x.grammar === "OTS_REVERSE")) {
 const gate = gateDirectorPlan(plan);
 assert.equal(gate.passed, true, `v22 Shot Grammar compiled plan must pass gateDirectorPlan:\n${gate.violations.join("\n")}`);
 
-console.log(`[PASS] v22 Shot Grammar Engine verified (${plan.shots.length} shots, grammars=${[...grammars].join(", ")}).`);
+// v23 Keyframe Camera + FACS Expression & Directional Gaze invariants
+const kfCam = evaluateSnappyCamera("whip_push", 1.0, 2.0, {
+  camKeyframes: {
+    from: { scale: 1.05, cx: 640, cy: 360, rot: 0 },
+    to: { scale: 1.45, cx: 520, cy: 290, rot: -4.0 },
+    easing: "snap",
+  },
+});
+assert.ok(kfCam.scale > 1.35 && kfCam.rot < -3.0, "Keyframe camera must interpolate scale & Dutch Tilt rot cleanly");
+
+const hunterSpec = ir.cast.hunter;
+const svgFurious = renderHighCraftActorSvg({ spec: hunterSpec, expr: "furious", gaze: "left", view: "three_quarter" });
+const svgSolemn = renderHighCraftActorSvg({ spec: hunterSpec, expr: "solemn", gaze: "down", view: "three_quarter" });
+const svgTearful = renderHighCraftActorSvg({ spec: hunterSpec, expr: "tearful", gaze: "right", view: "three_quarter" });
+assert.notEqual(svgFurious, svgSolemn, "Furious and solemn FACS expressions must produce distinct facial SVG");
+assert.ok(svgTearful.includes("#cdeeff"), "Tearful FACS expression must render translucent tear droplets");
+
+console.log(`[PASS] v22/v23 Shot Grammar, Keyframe Camera & FACS Expressions verified (${plan.shots.length} shots, grammars=${[...grammars].join(", ")}).`);
