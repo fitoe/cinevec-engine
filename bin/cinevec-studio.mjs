@@ -570,7 +570,8 @@ const StudioFilm: React.FC = () => {
     const p = clamp01(localT / dur);
     const shotWind = shot.atmosphere === "snow" ? 0.65 : shot.atmosphere === "fireflies" ? 0.38 : 0.22;
     const shotRim = shot.rim_color || (shot.grade === "emerald_mirror" ? "#2ef2a8" : shot.grade === "crimson_rage" ? "#ff6b81" : shot.grade === "golden_bloom" || shot.grade === "winter_warm" ? "#ffe299" : shot.mood === "winter_palace" ? "#b5dcff" : shot.mood === "royal_hall" ? "#c89eff" : shot.mood === "enchanted_forest" ? "#7be6e0" : "#9ec5ff");
-    const actorsMarkup = shot.grammar === "EYES_ECU" ? "" : (shot.actors || []).map((a: any) => {
+    const isOtsShot = shot.grammar === "OTS_REVERSE" || shot.size === "OTS" || Boolean(shot.ots_actor);
+    const actorsMarkup = shot.grammar === "EYES_ECU" ? "" : (shot.actors || []).filter((a: any) => !(isOtsShot && shot.ots_actor && a.cast_id === shot.ots_actor)).map((a: any) => {
       const spec = a.spec || cast[a.cast_id];
       if (!spec) return "";
       const loco = computeActorLocomotion(a, localT, dur);
