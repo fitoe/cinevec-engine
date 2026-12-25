@@ -58,13 +58,13 @@ export function evaluateSnappyCamera(cam, localT, duration, framing = null) {
       const cy = Math.max(halfH, Math.min(720 - halfH, y));
       return `translate(640,360) rotate(${rotVal.toFixed(2)}) scale(${s.toFixed(3)}) translate(${(-cx).toFixed(1)},${(-cy).toFixed(1)})`;
     };
-    const bgScale = Math.max(1.0, 1 + (fgScale - 1) * 0.78);
-    const foreScale = Math.max(1.0, 1 + (fgScale - 1) * 1.14);
-    const bgCx = lerp(640, fgCx, 0.72);
-    const bgCy = lerp(360, fgCy, 0.72);
+    const bgScale = Math.max(1.0, 1 + (fgScale - 1) * 0.62);
+    const foreScale = Math.max(1.0, 1 + (fgScale - 1) * 1.32);
+    const bgCx = lerp(640, fgCx, 0.58);
+    const bgCy = lerp(360, fgCy, 0.58);
     const fgTransform = clampPt(fgScale, fgCx, fgCy, fgRot);
-    const bgTransform = clampPt(bgScale, bgCx, bgCy, fgRot * 0.72);
-    const foreTransform = clampPt(foreScale, lerp(640, fgCx, 1.18), lerp(360, fgCy, 1.18), fgRot * 1.12);
+    const bgTransform = clampPt(bgScale, bgCx, bgCy, fgRot * 0.62);
+    const foreTransform = clampPt(foreScale, lerp(640, fgCx, 1.52), lerp(360, fgCy, 1.35), fgRot * 1.18);
     return {
       scale: fgScale,
       tx: fgCx - 640,
@@ -151,11 +151,11 @@ export function evaluateSnappyCamera(cam, localT, duration, framing = null) {
   };
 
   const fgScale = baseScale * s;
-  const bgScale = Math.max(1.0, 1 + (fgScale - 1) * 0.78);
-  const foreScale = Math.max(1.0, 1 + (fgScale - 1) * 1.15);
+  const bgScale = Math.max(1.0, 1 + (fgScale - 1) * 0.62);
+  const foreScale = Math.max(1.0, 1 + (fgScale - 1) * 1.32);
   const fgTransform = buildTransform(fgScale, tx, ty, rot);
-  const bgTransform = buildTransform(bgScale, tx * 0.60, ty * 0.60, rot * 0.65);
-  const foreTransform = buildTransform(foreScale, tx * 1.28, ty * 1.28, rot * 1.15);
+  const bgTransform = buildTransform(bgScale, tx * 0.55, ty * 0.55, rot * 0.60);
+  const foreTransform = buildTransform(foreScale, tx * 1.52, ty * 1.35, rot * 1.18);
 
   return {
     scale: fgScale,
@@ -239,6 +239,91 @@ export const MOTION_CLIPS = {
       { t: 0.8, bobY: 0, torsoLean: 0.0, lArmDeg: 12, lForearmDeg: -10, rArmDeg: -136, rForearmDeg: -12 },
       { t: 1.2, bobY: 0, torsoLean: 0.6, lArmDeg: 12, lForearmDeg: -10, rArmDeg: -148, rForearmDeg: -26 },
       { t: 1.6, bobY: 0, torsoLean: 0.0, lArmDeg: 12, lForearmDeg: -10, rArmDeg: -136, rForearmDeg: -14 },
+    ],
+  },
+  sew: {
+    loop: true,
+    duration: 2.2,
+    footLocked: true,
+    keyframes: [
+      { t: 0.0, bobY: 0, torsoLean: 2.2, headDeg: 10, lArmDeg: -26, lForearmDeg: -64, rArmDeg: -22, rForearmDeg: -56 },
+      { t: 0.55, bobY: 0, torsoLean: 2.6, headDeg: 11.5, lArmDeg: -27, lForearmDeg: -66, rArmDeg: -42, rForearmDeg: -78 },
+      { t: 1.1, bobY: 0, torsoLean: 2.0, headDeg: 9.5, lArmDeg: -25, lForearmDeg: -63, rArmDeg: -18, rForearmDeg: -48 },
+      { t: 1.65, bobY: 0, torsoLean: 2.5, headDeg: 11, lArmDeg: -27, lForearmDeg: -65, rArmDeg: -38, rForearmDeg: -74 },
+      { t: 2.2, bobY: 0, torsoLean: 2.2, headDeg: 10, lArmDeg: -26, lForearmDeg: -64, rArmDeg: -22, rForearmDeg: -56 },
+    ],
+  },
+  prick_recoil: {
+    loop: false,
+    duration: 1.3,
+    footLocked: true,
+    keyframes: [
+      { t: 0.0, bobY: 0, torsoLean: 2.4, headDeg: 10, lArmDeg: -26, lForearmDeg: -64, rArmDeg: -28, rForearmDeg: -62 },
+      { t: 0.18, bobY: 0, torsoLean: -4.6, headDeg: 6, lArmDeg: -12, lForearmDeg: -54, rArmDeg: -44, rForearmDeg: -92 },
+      { t: 0.65, bobY: 0, torsoLean: -2.4, headDeg: 9, lArmDeg: -16, lForearmDeg: -58, rArmDeg: -38, rForearmDeg: -86 },
+      { t: 1.3, bobY: 0, torsoLean: -2.0, headDeg: 10, lArmDeg: -16, lForearmDeg: -58, rArmDeg: -36, rForearmDeg: -84 },
+    ],
+  },
+  wish_clasp: {
+    loop: true,
+    duration: 3.2,
+    footLocked: true,
+    keyframes: [
+      { t: 0.0, bobY: 0, torsoLean: -1.2, headDeg: -8, lArmDeg: -28, lForearmDeg: -82, rArmDeg: -32, rForearmDeg: -86 },
+      { t: 1.6, bobY: 0, torsoLean: -2.0, headDeg: -10.5, lArmDeg: -31, lForearmDeg: -86, rArmDeg: -35, rForearmDeg: -90 },
+      { t: 3.2, bobY: 0, torsoLean: -1.2, headDeg: -8, lArmDeg: -28, lForearmDeg: -82, rArmDeg: -32, rForearmDeg: -86 },
+    ],
+  },
+  cradle: {
+    loop: true,
+    duration: 3.0,
+    footLocked: true,
+    keyframes: [
+      { t: 0.0, bobY: 0, torsoLean: -0.8, headDeg: 12, lArmDeg: -24, lForearmDeg: -74, rArmDeg: -26, rForearmDeg: -72 },
+      { t: 1.5, bobY: 0, torsoLean: 1.4, headDeg: 13.5, lArmDeg: -26, lForearmDeg: -78, rArmDeg: -24, rForearmDeg: -70 },
+      { t: 3.0, bobY: 0, torsoLean: -0.8, headDeg: 12, lArmDeg: -24, lForearmDeg: -74, rArmDeg: -26, rForearmDeg: -72 },
+    ],
+  },
+  plead: {
+    loop: true,
+    duration: 1.8,
+    footLocked: true,
+    keyframes: [
+      { t: 0.0, bobY: 0, torsoLean: 7.5, headDeg: -6, lArmDeg: -46, lForearmDeg: -52, rArmDeg: -52, rForearmDeg: -56 },
+      { t: 0.45, bobY: 0, torsoLean: 9.2, headDeg: -8.5, lArmDeg: -52, lForearmDeg: -58, rArmDeg: -58, rForearmDeg: -62 },
+      { t: 0.9, bobY: 0, torsoLean: 7.8, headDeg: -6.5, lArmDeg: -48, lForearmDeg: -54, rArmDeg: -54, rForearmDeg: -58 },
+      { t: 1.35, bobY: 0, torsoLean: 9.0, headDeg: -8.0, lArmDeg: -51, lForearmDeg: -57, rArmDeg: -57, rForearmDeg: -61 },
+      { t: 1.8, bobY: 0, torsoLean: 7.5, headDeg: -6, lArmDeg: -46, lForearmDeg: -52, rArmDeg: -52, rForearmDeg: -56 },
+    ],
+  },
+  draw_blade: {
+    loop: false,
+    duration: 1.4,
+    footLocked: true,
+    keyframes: [
+      { t: 0.0, bobY: 0, torsoLean: -1.0, headDeg: 4, lArmDeg: 14, lForearmDeg: -18, rArmDeg: 14, rForearmDeg: -48 },
+      { t: 0.45, bobY: 0, torsoLean: 3.8, headDeg: 2, lArmDeg: 20, lForearmDeg: -28, rArmDeg: -48, rForearmDeg: -30 },
+      { t: 1.4, bobY: 0, torsoLean: 3.2, headDeg: 3, lArmDeg: 18, lForearmDeg: -26, rArmDeg: -44, rForearmDeg: -28 },
+    ],
+  },
+  lower_blade: {
+    loop: false,
+    duration: 1.6,
+    footLocked: true,
+    keyframes: [
+      { t: 0.0, bobY: 0, torsoLean: 3.2, headDeg: 2, lArmDeg: 18, lForearmDeg: -26, rArmDeg: -44, rForearmDeg: -28 },
+      { t: 0.85, bobY: 0, torsoLean: 4.6, headDeg: 9, lArmDeg: 14, lForearmDeg: -16, rArmDeg: -14, rForearmDeg: -18 },
+      { t: 1.6, bobY: 0, torsoLean: 4.2, headDeg: 10.5, lArmDeg: 12, lForearmDeg: -12, rArmDeg: -8, rForearmDeg: -12 },
+    ],
+  },
+  cower: {
+    loop: false,
+    duration: 1.4,
+    footLocked: true,
+    keyframes: [
+      { t: 0.0, bobY: 0, torsoLean: 0.0, headDeg: 0, lArmDeg: 10, lForearmDeg: -14, rArmDeg: -12, rForearmDeg: -16 },
+      { t: 0.28, bobY: 0, torsoLean: -6.2, headDeg: -5, lArmDeg: -34, lForearmDeg: -78, rArmDeg: -40, rForearmDeg: -84 },
+      { t: 1.4, bobY: 0, torsoLean: -5.2, headDeg: -4, lArmDeg: -32, lForearmDeg: -74, rArmDeg: -38, rForearmDeg: -80 },
     ],
   },
 };
@@ -360,7 +445,9 @@ export function evaluateFlatVectorPose(view, action, t, speechLevel) {
   }
 
   return {
-    bobY, torsoLean, lLegDeg, rLegDeg, lKneeDeg, rKneeDeg, lAnkleDeg, rAnkleDeg,
+    bobY, torsoLean,
+    headDeg: clipSample ? clipSample.headDeg : 0,
+    lLegDeg, rLegDeg, lKneeDeg, rKneeDeg, lAnkleDeg, rAnkleDeg,
     lLegLiftY: isFrontOrBack && isMoving ? -Math.max(0, Math.sin(pL)) * (isRun ? 16 : 11) : 0,
     rLegLiftY: isFrontOrBack && isMoving ? -Math.max(0, Math.sin(pR)) * (isRun ? 16 : 11) : 0,
     lThighScaleY: isFrontOrBack && isMoving ? 1 - Math.max(0, Math.sin(pL)) * (isRun ? 0.22 : 0.14) : 1,
@@ -498,7 +585,7 @@ function renderIllustratedEye(cx, cy, rx, ry, irisCol, lashCol, skinShadow, blin
 /**
  * Storybook Illustration Head Renderer with Full FACS Acting Expressions & Directional Gaze
  */
-function renderHighCraftHead(spec, view, t, mouthOpen, expr, uid, gaze = "center") {
+function renderHighCraftHead(spec, view, t, mouthOpen, expr, uid, gaze = "center", rimColor = "") {
   const isSide = view === "side";
   const isThreeQ = view === "three_quarter";
   const c = spec.colors;
@@ -522,9 +609,13 @@ function renderHighCraftHead(spec, view, t, mouthOpen, expr, uid, gaze = "center
   const lidDrop = isCold ? 0.55 : isAngry ? 0.32 : isSolemn ? 0.24 : 0;
   const hasTear = /tear|cry|weep|fearful/.test(ex);
 
-  const gStr = String(gaze || "center").toLowerCase();
-  const gazeX = gStr.includes("left") ? -0.9 : gStr.includes("right") ? 0.9 : 0;
-  const gazeY = gStr.includes("down") ? 0.85 : gStr.includes("up") ? -0.85 : (isSolemn ? 0.45 : 0);
+  const gStr = typeof gaze === "string" ? String(gaze || "center").toLowerCase() : "";
+  const gazeX = typeof gaze === "object" && gaze !== null && Number.isFinite(gaze.x)
+    ? gaze.x
+    : (gStr.includes("left") ? -0.9 : gStr.includes("right") ? 0.9 : 0);
+  const gazeY = typeof gaze === "object" && gaze !== null && Number.isFinite(gaze.y)
+    ? gaze.y
+    : (gStr.includes("down") ? 0.85 : gStr.includes("up") ? -0.85 : (isSolemn ? 0.45 : 0));
 
   const headDefs = `<defs>
     <radialGradient id="${uid}_skin" cx="46%" cy="38%" r="62%">
@@ -734,7 +825,10 @@ function renderHighCraftHead(spec, view, t, mouthOpen, expr, uid, gaze = "center
     ? mouthSvg(26, 18, 0.75)
     : mouthSvg(fx * 0.8, 19, 0.95);
 
-  return `${headDefs}${backHair}${earsSvg}${face}${bangs}${eyes}${noseSvg}${blush}${extras}${mouth}`;
+  const headRim = rimColor
+    ? `<path d="${isSide ? "M 10,-52 C 34,-46 42,-22 36,6" : "M 16,-58 C 38,-48 46,-22 40,12"}" fill="none" stroke="${rimColor}" stroke-width="2.6" opacity="0.58" stroke-linecap="round"/>`
+    : "";
+  return `${headDefs}${backHair}${earsSvg}${face}${bangs}${headRim}${eyes}${noseSvg}${blush}${extras}${mouth}`;
 }
 
 /**
@@ -751,15 +845,200 @@ export function normalizeFacing(facing) {
 
 export function normalizeAction(action) {
   const s = String(action || "idle").toLowerCase();
-  if (["idle", "walk", "run", "wave", "talk", "bow", "command", "shock"].includes(s)) return s;
+  if ([
+    "idle", "walk", "run", "wave", "talk", "bow", "command", "shock",
+    "sew", "prick_recoil", "wish_clasp", "cradle", "plead", "draw_blade", "lower_blade", "cower",
+  ].includes(s)) return s;
+  if (/sew|stitch|needle|embroider/.test(s)) return "sew";
+  if (/prick|flinch/.test(s)) return "prick_recoil";
+  if (/wish|pray|clasp/.test(s)) return "wish_clasp";
+  if (/cradle|hold_baby|nurture/.test(s)) return "cradle";
+  if (/plead|beg|mercy|supplicat/.test(s)) return "plead";
+  if (/draw_blade|unsheathe|threaten/.test(s)) return "draw_blade";
+  if (/lower_blade|spare|sheathe|relent/.test(s)) return "lower_blade";
+  if (/cower|recoil|shrink/.test(s)) return "cower";
   if (/run|flee|escape|chase/.test(s)) return "run";
   if (/walk|stride|step|patrol/.test(s)) return "walk";
   if (/wave|greet|cheer/.test(s)) return "wave";
   if (/command|order|point|anger|fury/.test(s)) return "command";
-  if (/shock|gasp|fear|startle|prick/.test(s)) return "shock";
-  if (/talk|speak|wish|question|mercy|plead/.test(s)) return "talk";
+  if (/shock|gasp|fear|startle/.test(s)) return "shock";
+  if (/talk|speak|question/.test(s)) return "talk";
   if (/bow|kneel/.test(s)) return "bow";
   return "idle";
+}
+
+function gazeToVec(gaze, expr = "") {
+  if (typeof gaze === "object" && gaze !== null && Number.isFinite(gaze.x)) return gaze;
+  const g = String(gaze || "center").toLowerCase();
+  const isSol = /solemn|troubled|conflicted|guilty/.test(String(expr || "").toLowerCase());
+  return {
+    x: g.includes("left") ? -0.9 : g.includes("right") ? 0.9 : 0,
+    y: g.includes("down") ? 0.85 : g.includes("up") ? -0.85 : (isSol ? 0.45 : 0),
+  };
+}
+
+function easeInOutCubic01(u) {
+  const x = clamp01(u);
+  return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+}
+
+function blendFlatPoseStates(pA, pB, alpha) {
+  const w = easeInOutCubic01(alpha);
+  const pick = w < 0.5 ? pA : pB;
+  return {
+    ...pick,
+    bobY: lerp(pA.bobY, pB.bobY, w),
+    torsoLean: lerp(pA.torsoLean, pB.torsoLean, w),
+    headDeg: lerp(pA.headDeg || 0, pB.headDeg || 0, w),
+    lLegDeg: lerp(pA.lLegDeg, pB.lLegDeg, w),
+    rLegDeg: lerp(pA.rLegDeg, pB.rLegDeg, w),
+    lKneeDeg: lerp(pA.lKneeDeg, pB.lKneeDeg, w),
+    rKneeDeg: lerp(pA.rKneeDeg, pB.rKneeDeg, w),
+    lAnkleDeg: lerp(pA.lAnkleDeg, pB.lAnkleDeg, w),
+    rAnkleDeg: lerp(pA.rAnkleDeg, pB.rAnkleDeg, w),
+    lLegLiftY: lerp(pA.lLegLiftY, pB.lLegLiftY, w),
+    rLegLiftY: lerp(pA.rLegLiftY, pB.rLegLiftY, w),
+    lArmDeg: lerp(pA.lArmDeg, pB.lArmDeg, w),
+    lForearmDeg: lerp(pA.lForearmDeg, pB.lForearmDeg, w),
+    rArmDeg: lerp(pA.rArmDeg, pB.rArmDeg, w),
+    rForearmDeg: lerp(pA.rForearmDeg, pB.rForearmDeg, w),
+    mouthOpen: lerp(pA.mouthOpen, pB.mouthOpen, w),
+  };
+}
+
+/**
+ * Evaluates intra-shot Pose-to-Pose Acting Breakdown (`acting_beats[]`) with automatic
+ * Disney/KyoAni `Eye Lead` (eyes shift 0.18s BEFORE the head/body pose transitions!).
+ */
+export function evaluateIntraShotActing(beats, localT, view, speechLevel, fallback) {
+  if (!Array.isArray(beats) || beats.length === 0) {
+    const act = normalizeAction(fallback.action);
+    return {
+      pose: evaluateFlatVectorPose(view, act, localT, speechLevel),
+      expr: fallback.expr || "neutral",
+      gaze: gazeToVec(fallback.gaze, fallback.expr),
+      prop: fallback.prop || "",
+      headOffset: Number(fallback.headTilt || 0),
+    };
+  }
+  const sorted = [...beats].sort((a, b) => Number(a.at || 0) - Number(b.at || 0));
+  let curIdx = 0;
+  for (let i = 0; i < sorted.length; i++) {
+    if (localT >= Number(sorted[i].at || 0)) curIdx = i;
+    else break;
+  }
+  const cur = sorted[curIdx];
+  const prev = curIdx > 0 ? sorted[curIdx - 1] : null;
+  const next = curIdx + 1 < sorted.length ? sorted[curIdx + 1] : null;
+
+  const curAct = normalizeAction(cur.action || fallback.action);
+  const curLocalT = Math.max(0, localT - Number(cur.at || 0));
+  let pose = evaluateFlatVectorPose(view, curAct, curLocalT, speechLevel);
+  let headOffset = Number(cur.headTilt || 0);
+
+  const blendDur = Math.max(0.12, Number(cur.blend ?? 0.38));
+  if (prev && curLocalT < blendDur) {
+    const prevAct = normalizeAction(prev.action || fallback.action);
+    const prevLocalT = Math.max(0, localT - Number(prev.at || 0));
+    const prevPose = evaluateFlatVectorPose(view, prevAct, prevLocalT, speechLevel);
+    const alpha = clamp01(curLocalT / blendDur);
+    pose = blendFlatPoseStates(prevPose, pose, alpha);
+    headOffset = lerp(Number(prev.headTilt || 0), headOffset, easeInOutCubic01(alpha));
+  }
+
+  // Eye Lead (Thought Lead): shift gaze & micro-expression 0.18s BEFORE next physical beat!
+  let expr = cur.expr || fallback.expr || "neutral";
+  const curGaze = gazeToVec(cur.gaze || fallback.gaze, expr);
+  let gaze = curGaze;
+  const eyeLeadSec = 0.18;
+  if (next) {
+    const timeToNext = Number(next.at || 0) - localT;
+    if (timeToNext <= eyeLeadSec && timeToNext >= 0) {
+      const leadP = easeInOutCubic01(1 - timeToNext / eyeLeadSec);
+      const nextGaze = gazeToVec(next.gaze || cur.gaze || fallback.gaze, next.expr || expr);
+      gaze = { x: lerp(curGaze.x, nextGaze.x, leadP), y: lerp(curGaze.y, nextGaze.y, leadP) };
+      if (leadP > 0.65 && next.expr) expr = next.expr;
+    }
+  }
+  if (prev && curLocalT < 0.16) {
+    // Finish settling eye lead smoothly after beat boundary
+    const prevGaze = gazeToVec(prev.gaze || fallback.gaze, prev.expr || expr);
+    const settleP = easeInOutCubic01(0.6 + 0.4 * (curLocalT / 0.16));
+    gaze = { x: lerp(prevGaze.x, curGaze.x, settleP), y: lerp(prevGaze.y, curGaze.y, settleP) };
+  }
+
+  return {
+    pose,
+    expr,
+    gaze,
+    prop: cur.prop !== undefined ? cur.prop : (fallback.prop || ""),
+    headOffset,
+  };
+}
+
+/**
+ * Hand-Socket Prop Library (`embroidery`, `baby_bundle`, `dagger`, `heart_box`, `lantern`, `apple`)
+ */
+function renderHandSocketPropSvg(propKind, sideSign, uid) {
+  const p = String(propKind || "").toLowerCase();
+  if (!p || p === "none") return "";
+  if (p === "embroidery") {
+    if (sideSign < 0) {
+      // Left hand holds wooden embroidery hoop with white linen & 3 crimson stitched drops
+      return `<g transform="translate(4, 8) rotate(-18)">
+        <ellipse cx="14" cy="2" rx="22" ry="13" fill="#fcfaf5" stroke="#a67244" stroke-width="3.4"/>
+        <ellipse cx="14" cy="2" rx="19" ry="10.2" fill="none" stroke="#d9a875" stroke-width="1.2"/>
+        <circle cx="9" cy="1" r="2.3" fill="#c81e2b"/><circle cx="15" cy="4" r="2.0" fill="#c81e2b"/><circle cx="19" cy="-1" r="1.8" fill="#c81e2b"/>
+      </g>`;
+    }
+    // Right hand holds glinting silver needle & trailing crimson silk thread
+    return `<g transform="translate(-2, 7) rotate(22)">
+      <path d="M 0,0 Q -10,12 -22,16" fill="none" stroke="#c81e2b" stroke-width="1.3" opacity="0.88"/>
+      <line x1="-2" y1="2" x2="18" y2="-10" stroke="#e9f2ff" stroke-width="1.9" stroke-linecap="round"/>
+      <circle cx="18" cy="-10" r="1.8" fill="#ffffff" opacity="0.9"/>
+    </g>`;
+  }
+  if (p === "dagger" && sideSign > 0) {
+    return `<g transform="translate(2, 6) rotate(-52)">
+      <rect x="-3" y="-7" width="6" height="14" rx="2" fill="#4a2e1b"/>
+      <rect x="-9" y="5" width="18" height="3.5" rx="1.5" fill="#d4af37"/>
+      <path d="M -4,8.5 L 4,8.5 L 1.2,44 L 0,49 L -1.8,44 Z" fill="#dce7f5" stroke="#7d92ad" stroke-width="0.9"/>
+      <line x1="0.6" y1="10" x2="0.3" y2="45" stroke="#ffffff" stroke-width="1.4" opacity="0.85"/>
+    </g>`;
+  }
+  if (p === "heart_box" && sideSign > 0) {
+    return `<g transform="translate(-6, 6) rotate(-10)">
+      <rect x="-15" y="-8" width="30" height="20" rx="3" fill="#3b2014" stroke="#d4af37" stroke-width="1.8"/>
+      <rect x="-15" y="-1" width="30" height="2.4" fill="#d4af37"/>
+      <circle cx="0" cy="0" r="3.2" fill="#c81e2b" stroke="#ffd98a" stroke-width="1"/>
+    </g>`;
+  }
+  if (p === "apple" && sideSign > 0) {
+    return `<g transform="translate(0, 8)">
+      <circle cx="0" cy="2" r="8.5" fill="#c81e2b"/>
+      <circle cx="-2.8" cy="-0.8" r="2.6" fill="#ff8a93" opacity="0.65"/>
+      <path d="M 0,-6.5 Q 2,-11 5,-10" fill="none" stroke="#4a2e1b" stroke-width="1.6"/>
+    </g>`;
+  }
+  if (p === "lantern" && sideSign > 0) {
+    return `<g transform="translate(0, 9)">
+      <circle cx="0" cy="14" r="16" fill="#ffd98a" opacity="0.24"/>
+      <rect x="-7" y="4" width="14" height="20" rx="3" fill="#232938" stroke="#d4af37" stroke-width="1.6"/>
+      <rect x="-4.5" y="7" width="9" height="14" rx="2" fill="#ffe699"/>
+    </g>`;
+  }
+  return "";
+}
+
+function renderCradledBabyPropSvg(uid) {
+  return `<g transform="translate(10, -16) rotate(-10)">
+    <ellipse cx="0" cy="2" rx="25" ry="13.5" fill="#f9f3e8" stroke="#d9c3a3" stroke-width="1.4"/>
+    <path d="M -20,2 Q 0,14 22,3" fill="none" stroke="#e5c17b" stroke-width="2" opacity="0.75"/>
+    <circle cx="-12" cy="-1" r="8.2" fill="#fdf2ec" stroke="#e6cec3" stroke-width="1"/>
+    <path d="M -18,-5 Q -12,-11 -5,-5 Q -11,-7 -18,-5 Z" fill="#14161f"/>
+    <circle cx="-10" cy="1" r="2.2" fill="#f497a9" opacity="0.45"/>
+    <path d="M -13,-1 Q -11,0.5 -9,-1" fill="none" stroke="#2a212b" stroke-width="1.2" stroke-linecap="round"/>
+  </g>`;
 }
 
 export function renderHighCraftActorSvg({
@@ -774,6 +1053,11 @@ export function renderHighCraftActorSvg({
   speechLevel,
   expr = "neutral",
   gaze = "center",
+  prop = "",
+  actingBeats,
+  velocityX = 0,
+  wind = 0.25,
+  rimColor = "",
   spec: rawSpec,
 }) {
   const spec = normalizeActorSpec(rawSpec);
@@ -781,16 +1065,35 @@ export function renderHighCraftActorSvg({
   const safeY = Number.isFinite(Number(y)) ? Number(y) : 600;
   const safeScale = Number.isFinite(Number(scale)) && Number(scale) > 0 ? Number(scale) : 1;
   const safeFacing = normalizeFacing(facing);
-  const safeAction = normalizeAction(action !== "idle" ? action : (poseAlias || action));
+  const baseAction = normalizeAction(action !== "idle" ? action : (poseAlias || action));
   const uid = `hc${++__actorUidCounter}`;
-  const pose = evaluateFlatVectorPose(view, safeAction, t, speechLevel);
+
+  const acting = evaluateIntraShotActing(actingBeats, t, view, speechLevel, {
+    action: baseAction,
+    expr,
+    gaze,
+    prop,
+  });
+  const pose = acting.pose;
+  const activeExpr = acting.expr;
+  const activeGaze = acting.gaze;
+  const activeProp = acting.prop;
+
   const isSide = view === "side";
   const isThreeQ = view === "three_quarter";
   const wMul = spec.build === "stocky" ? 1.22 : spec.build === "slim" ? 0.94 : 1.0;
   const c = spec.colors;
   const isGown = spec.outfit === "bell_gown" || spec.outfit === "robe" || spec.outfit === "hanfu";
   const isLongSleeve = spec.outfit === "tunic" || spec.outfit === "jumpsuit" || spec.outfit === "suit" || spec.outfit === "casual" || spec.outfit === "hanfu" || spec.outfit === "spacesuit";
-  const isRun = safeAction === "run";
+  const isRun = baseAction === "run";
+
+  // Secondary Follow-Through Physics (cape/gown drag from travel velocity + wind flutter + living chest breath)
+  const localVel = Number(velocityX || 0) * safeFacing;
+  const clothDrag = Math.max(-22, Math.min(22, -localVel * 0.085));
+  const clothFlutter = Math.sin(t * 3.4 + safeX * 0.02) * (3.8 * wind + Math.min(7, Math.abs(localVel) * 0.025));
+  const capeSwayDeg = clothDrag * 0.65 + clothFlutter * 0.55;
+  const hemLagX = (clothDrag * 0.48 + clothFlutter * 0.65).toFixed(1);
+  const chestBreathY = (!isRun && baseAction !== "walk") ? Math.sin(t * 2.1 + safeX * 0.01) * 1.15 : 0;
 
   const bodiceL = (isSide ? -20 : isThreeQ ? -28 : -30) * wMul;
   const bodiceR = (isSide ? 22 : isThreeQ ? 23 : 30) * wMul;
@@ -842,6 +1145,7 @@ export function renderHighCraftActorSvg({
     return `<g transform="translate(0, 35)">
       <path d="M -5.5,-2 C -7.5,3 -6.8,10 -1,11.5 C 4.5,12 7.5,7 6.5,1 C 6,-2 3,-3 -5.5,-2 Z" fill="${skinFill}" stroke="${c.skinShadow}" stroke-width="1.0"/>
       <ellipse cx="${tx.toFixed(1)}" cy="2.5" rx="3.1" ry="5.0" fill="${skinFill}" stroke="${c.skinShadow}" stroke-width="0.9" transform="rotate(${sideSign * -28} ${tx.toFixed(1)} 2.5)"/>
+      ${renderHandSocketPropSvg(activeProp, sideSign, uid)}
     </g>`;
   };
 
@@ -872,20 +1176,23 @@ export function renderHighCraftActorSvg({
   const rightLegEl = renderLeg(isSide ? -1 : isThreeQ ? 13 * wMul : 16 * wMul, pose.rLegLiftY, pose.rLegDeg, pose.rKneeDeg, pose.rAnkleDeg, pose.rThighScaleY, pose.rShinScaleY, pose.rightLegLayer === "back");
 
   const capeSvg = spec.hasCape
-    ? `<g transform="translate(0, -184) rotate(${(pose.torsoLean * 0.5 - (isSide ? (isRun ? 24 : 12) : 0)).toFixed(1)})">
+    ? `<g transform="translate(0, -184) rotate(${(pose.torsoLean * 0.5 + capeSwayDeg - (isSide ? (isRun ? 24 : 12) : 0)).toFixed(1)})">
         <path d="${isSide ? "M -12,2 C -46,44 -68,108 -64,152 L -14,148 C -6,104 -4,48 4,2 Z" : `M ${-28 * wMul},2 C ${-48 * wMul},48 ${-60 * wMul},106 ${-58 * wMul},152 L ${58 * wMul},152 C ${60 * wMul},106 ${48 * wMul},48 ${28 * wMul},2 Z`}" fill="${c.accent}"/>
         <path d="${isSide ? "M -12,2 C -46,44 -68,108 -64,152 L -40,150 C -44,106 -28,48 -6,2 Z" : `M ${-28 * wMul},2 C ${-40 * wMul},48 ${-48 * wMul},106 ${-46 * wMul},152 L ${-58 * wMul},152 C ${-60 * wMul},106 ${-48 * wMul},48 ${-28 * wMul},2 Z`}" fill="${c.accentShadow}"/>
       </g>` : "";
 
-  // Velvet/Silk Gradient Pleated Gown with Lace Hem vs Tailored Trousers
+  // Velvet/Silk Gradient Pleated Gown with Secondary Follow-Through Hem Sway vs Tailored Trousers
   const lowerOutfitSvg = isGown
-    ? `<path d="M ${waistL},0 L ${waistR},0 C ${54 * wMul},38 ${68 * wMul},82 ${68 * wMul},108 Q 0,120 ${-68 * wMul},108 C ${-68 * wMul},82 ${-54 * wMul},38 ${waistL},0 Z" fill="url(#${uid}_bot)"/>
+    ? `<g transform="skewX(${(Number(hemLagX) * 0.35).toFixed(2)})">
+       <path d="M ${waistL},0 L ${waistR},0 C ${54 * wMul},38 ${68 * wMul},82 ${68 * wMul},108 Q 0,120 ${-68 * wMul},108 C ${-68 * wMul},82 ${-54 * wMul},38 ${waistL},0 Z" fill="url(#${uid}_bot)"/>
        <path d="M ${waistL},0 L ${waistL * 0.55},0 C ${-32 * wMul},38 ${-44 * wMul},80 ${-44 * wMul},112 L ${-68 * wMul},108 C ${-68 * wMul},82 ${-54 * wMul},38 ${waistL},0 Z" fill="${c.bottomShadow}" opacity="0.65"/>
        <path d="M ${-10 * wMul},2 C ${-16 * wMul},42 ${-22 * wMul},82 ${-20 * wMul},115" fill="none" stroke="${c.bottomShadow}" stroke-width="3.2" opacity="0.58" stroke-linecap="round"/>
        <path d="M ${8 * wMul},2 C ${12 * wMul},42 ${16 * wMul},82 ${16 * wMul},116" fill="none" stroke="${c.bottomShadow}" stroke-width="2.4" opacity="0.38" stroke-linecap="round"/>
        <path d="M ${20 * wMul},4 C ${32 * wMul},42 ${42 * wMul},82 ${44 * wMul},112" fill="none" stroke="#ffffff" stroke-width="2.6" opacity="0.28" stroke-linecap="round"/>
        <path d="M ${-66 * wMul},101 Q 0,113 ${66 * wMul},101" fill="none" stroke="#fff7dc" stroke-width="2.4" opacity="0.48"/>
-       <path d="M ${-67 * wMul},105 Q 0,117 ${67 * wMul},105" fill="none" stroke="${c.bottomShadow}" stroke-width="3.2" opacity="0.52"/>`
+       <path d="M ${-67 * wMul},105 Q 0,117 ${67 * wMul},105" fill="none" stroke="${c.bottomShadow}" stroke-width="3.2" opacity="0.52"/>
+       ${rimColor ? `<path d="M ${waistR},2 C ${54 * wMul},38 ${67 * wMul},82 ${67 * wMul},106" fill="none" stroke="${rimColor}" stroke-width="3.0" opacity="0.46" stroke-linecap="round"/>` : ""}
+      </g>`
     : `<rect x="${waistL - 2}" y="-4" width="${waistR - waistL + 4}" height="34" rx="13" fill="${c.bottom}"/>
        <g transform="rotate(${(-pose.torsoLean).toFixed(1)}) translate(0, 135)">${pose.leftLegLayer === "front" ? leftLegEl : ""}${pose.rightLegLayer === "front" ? rightLegEl : ""}</g>`;
 
@@ -913,25 +1220,35 @@ export function renderHighCraftActorSvg({
     ${spec.hasCape && spec.hasCollar ? `<circle cx="${isSide ? 6 : 0}" cy="-47" r="4.8" fill="#f2b82e"/><circle cx="${isSide ? 6 : 0}" cy="-47" r="2.3" fill="${c.accent}"/>` : ""}
     ${!isGown ? `<rect x="${isSide ? 6 : -6.5}" y="-6.5" width="13" height="12" rx="3" fill="#f0b429"/><rect x="${isSide ? 9 : -3.5}" y="-3.5" width="7" height="6" rx="1.5" fill="${c.accent}"/>` : ""}`;
 
-  const headNod = pose.mouthOpen > 0.1 ? Math.sin(t * 7.0) * 2.2 : isRun ? -4 : 0;
+  const headNod = (pose.headDeg || 0) + acting.headOffset + (pose.mouthOpen > 0.1 ? Math.sin(t * 7.0) * 2.2 : isRun ? -4 : 0);
+  const rimShoulderSvg = rimColor
+    ? `<path d="M ${bodiceR},-52 C ${bodiceR + 3},-32 ${waistR + 2},-14 ${waistR},0" fill="none" stroke="${rimColor}" stroke-width="2.6" opacity="0.55" stroke-linecap="round"/>`
+    : "";
+  const floorRimSvg = rimColor
+    ? `<ellipse cx="0" cy="2" rx="${isSide ? 42 : 48 * wMul}" ry="7" fill="${rimColor}" opacity="0.16"/>`
+    : "";
+  const babyPropSvg = activeProp === "baby_bundle" ? renderCradledBabyPropSvg(uid) : "";
 
   return `<g transform="translate(${safeX.toFixed(1)}, ${safeY.toFixed(1)}) scale(${(safeFacing * safeScale).toFixed(3)}, ${safeScale.toFixed(3)})">
     ${bodyDefs}
     <ellipse cx="0" cy="0" rx="${isSide ? 52 : 58 * wMul}" ry="10" fill="#091224" opacity="0.48"/>
+    ${floorRimSvg}
     <g transform="translate(0, ${pose.bobY.toFixed(2)})">
       ${capeSvg}
       ${pose.leftLegLayer === "back" ? leftLegEl : ""}${pose.rightLegLayer === "back" ? rightLegEl : ""}
       ${isGown ? ((pose.leftLegLayer === "front" ? leftLegEl : "") + (pose.rightLegLayer === "front" ? rightLegEl : "")) : ""}
-      <g transform="translate(0, -135) rotate(${pose.torsoLean.toFixed(1)})">
+      <g transform="translate(0, ${(-135 + chestBreathY).toFixed(2)}) rotate(${pose.torsoLean.toFixed(1)})">
         ${pose.leftArmLayer === "back" ? leftArmEl : ""}${pose.rightArmLayer === "back" ? rightArmEl : ""}
         ${lowerOutfitSvg}
         <rect x="${waistL - 1}" y="-5" width="${waistR - waistL + 2}" height="9" rx="4.5" fill="${c.accent}"/>
         ${bodiceSvg}
+        ${rimShoulderSvg}
         ${spec.hasCollar ? `<path d="${isSide ? "M -22,-54 L -30,-70 L -4,-54 Z" : `M ${bodiceL - 2},-54 L ${bodiceL - 8},-72 L -10,-54 Z M ${bodiceR + 2},-54 L ${bodiceR + 8},-72 L 10,-54 Z`}" fill="#fff9ec" stroke="${c.skinShadow}" stroke-width="0.9"/>` : ""}
         <rect x="-8.5" y="-82" width="17" height="32" rx="8" fill="${c.skin}"/>
         <ellipse cx="0" cy="-64" rx="9.5" ry="5.5" fill="${c.skinShadow}" opacity="0.68"/>
+        ${babyPropSvg}
         ${pose.leftArmLayer === "front" ? leftArmEl : ""}${pose.rightArmLayer === "front" ? rightArmEl : ""}
-        <g transform="translate(0, -102) rotate(${headNod.toFixed(1)})">${renderHighCraftHead(spec, view, t, pose.mouthOpen, expr, uid, gaze)}</g>
+        <g transform="translate(0, -102) rotate(${headNod.toFixed(1)})">${renderHighCraftHead(spec, view, t, pose.mouthOpen, activeExpr, uid, activeGaze, rimColor)}</g>
       </g>
     </g>
   </g>`;

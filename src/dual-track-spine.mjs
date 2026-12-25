@@ -178,8 +178,9 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
   if (!spine || !Array.isArray(spine.cues) || spine.cues.length === 0) {
     throw new Error("Invalid 01-audio-spine.json: cues[] is empty.");
   }
-  if (!visualPlan || !Array.isArray(visualPlan.cue_choreography)) {
-    throw new Error("Invalid 02-visual-choreography.json: missing cue_choreography[].");
+  const hasFreeTimeline = Array.isArray(visualPlan?.visual_timeline) && visualPlan.visual_timeline.length > 0;
+  if (!hasFreeTimeline && (!visualPlan || !Array.isArray(visualPlan.cue_choreography))) {
+    throw new Error("Invalid 02-visual-choreography.json: requires visual_timeline[] (v27) or cue_choreography[] (v26).");
   }
 
   const rawCast = castStages.cast || {};
@@ -192,7 +193,6 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
   const stages = castStages.stages || {};
   const defaultStageId = Object.keys(stages)[0] || "stage_main";
 
-  const choreoMap = new Map(visualPlan.cue_choreography.map((c) => [c.cue_id, c]));
   const shots = [];
   const voices = [];
   const sfx = [...(castStages.audio?.sfx || []), ...(visualPlan.global_foley || [])];
@@ -208,7 +208,8 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
       const defaultX = valid.length === 1 ? 560 : idx === 0 ? 430 : 850;
       const x = Number.isFinite(a.x) ? a.x : defaultX;
       const facing = a.facing === -1 || a.facing === "left" ? -1 : a.facing === 1 || a.facing === "right" ? 1 : (x <= 640 ? 1 : -1);
-      const action = normalizeAction(a.action || (cast_id === fallbackSpeaker ? "talk" : "idle"));
+      const firstBeat = Array.isArray(a.acting_beats) && a.acting_beats.length > 0 ? a.acting_beats[0] : null;
+      const action = normalizeAction(a.action || firstBeat?.action || (cast_id === fallbackSpeaker ? "talk" : "idle"));
       const out = {
         cast_id,
         x,
@@ -217,9 +218,21 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
         view: a.view || (action === "walk" || action === "run" ? "side" : "three_quarter"),
         facing,
         action,
-        expr: a.expr || "neutral",
-        gaze: a.gaze || "center",
+        expr: a.expr || firstBeat?.expr || "neutral",
+        gaze: a.gaze || firstBeat?.gaze || "center",
       };
+      if (a.prop) out.prop = a.prop;
+      if (Array.isArray(a.acting_beats) && a.acting_beats.length > 0) {
+        out.acting_beats = a.acting_beats.map((b) => ({
+          at: round2(Number(b.at || 0)),
+          action: normalizeAction(b.action || action),
+          ...(b.expr ? { expr: b.expr } : {}),
+          ...(b.gaze ? { gaze: b.gaze } : {}),
+          ...(b.prop !== undefined ? { prop: b.prop } : {}),
+          ...(Number.isFinite(b.headTilt) ? { headTilt: Number(b.headTilt) } : {}),
+          ...(Number.isFinite(b.blend) ? { blend: Number(b.blend) } : {}),
+        }));
+      }
       if (Number.isFinite(a.toX)) out.toX = a.toX;
       if (Number.isFinite(a.toY)) out.toY = a.toY;
       return out;
@@ -278,6 +291,8 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
       focus_x: Number.isFinite(spec.focus_x) ? spec.focus_x : (twoMidX ?? (focusActor ? focusActor.x : 640)),
       focus_y: Number.isFinite(spec.focus_y) ? spec.focus_y : (size === "CU" ? 368 : size === "OTS" ? 362 : 365),
       ...(spec.ots_actor ? { ots_actor: spec.ots_actor, ots_side: spec.ots_side || "left" } : {}),
+      ...(spec.fg_occluder ? { fg_occluder: spec.fg_occluder } : {}),
+      ...(spec.rim_color ? { rim_color: spec.rim_color } : {}),
       ...(spec.svg ? { svg: spec.svg } : {}),
       ...(spec.grade ? { grade: spec.grade } : {}),
       ...(spec.mirror_pulse ? { mirror_pulse: true } : {}),
@@ -294,6 +309,124 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
     return shotObj;
   };
 
+  if (hasFreeTimeline) {
+    // v27.0 Free-Floating Split-Edit NLE Timeline:
+    //   1. Schedule locked verbatim voice spine with dramatic silent pauses (`pause_before_cues` / `breath_after_cues`).
+    //   2. Cut `visual_timeline[]` completely independently across/inside cues (J-Cuts, L-Cuts, Long Takes, Cut-on-Action!).
+    const pauseMap = visualPlan.pause_before_cues || {};
+    const breathMap = visualPlan.breath_after_cues || {};
+    const defaultGap = Number.isFinite(visualPlan.default_cue_gap) ? Number(visualPlan.default_cue_gap) : 0.48;
+    const sceneGap = Number.isFinite(visualPlan.scene_transition_gap) ? Number(visualPlan.scene_transition_gap) : 1.15;
+    const tailHold = Number.isFinite(visualPlan.tail_hold_sec) ? Number(visualPlan.tail_hold_sec) : 2.6;
+
+    let audioCursor = 0;
+    const cueWin = new Map();
+    spine.cues.forEach((cue, cIdx) => {
+      const prevCue = cIdx > 0 ? spine.cues[cIdx - 1] : null;
+      const autoLead = prevCue && prevCue.scene !== cue.scene ? sceneGap : 0;
+      const explicitPause = Number(pauseMap[cue.id] ?? autoLead);
+      audioCursor = round2(audioCursor + Math.max(0, explicitPause));
+      const vStart = round2(audioCursor);
+      const vEnd = round2(vStart + cue.duration);
+      voices.push({
+        id: cue.id,
+        shot_id: "",
+        src: cue.src,
+        start: vStart,
+        duration: cue.duration,
+        speaker_cast_id: cue.speaker === "narrator" ? "" : cue.speaker,
+        line: cue.line,
+      });
+      cueWin.set(cue.id, { ...cue, start: vStart, end: vEnd });
+      const postGap = Number(breathMap[cue.id] ?? defaultGap);
+      audioCursor = round2(vEnd + Math.max(0.16, postGap));
+    });
+    const filmEnd = round2(audioCursor + Math.max(0.5, tailHold));
+
+    const vList = visualPlan.visual_timeline;
+    vList.forEach((vSpec, idx) => {
+      const isLast = idx === vList.length - 1;
+      const remainingMin = (vList.length - 1 - idx) * 0.9;
+      const maxAllowedEnd = round2(filmEnd - remainingMin);
+
+      let targetEnd = cursor + 3.0;
+      const cut = vSpec.cut_at;
+      if (isLast || cut === "film_end" || cut?.at === "film_end") {
+        targetEnd = filmEnd;
+      } else if (Number.isFinite(vSpec.dur)) {
+        targetEnd = cursor + Number(vSpec.dur);
+      } else if (cut && typeof cut === "object" && cut.cue) {
+        const w = cueWin.get(cut.cue);
+        if (!w) throw new Error(`visual_timeline shot ${idx + 1} references unknown cue '${cut.cue}'.`);
+        const base =
+          cut.at === "start" ? w.start :
+          typeof cut.at === "number" ? w.start + Math.max(0, Math.min(1, cut.at)) * w.duration :
+          w.end;
+        targetEnd = base + Number(cut.offset || 0);
+      }
+
+      const clampedEnd = isLast
+        ? filmEnd
+        : round2(Math.max(cursor + 0.9, Math.min(maxAllowedEnd, targetEnd)));
+      const dur = round2(Math.max(0.9, clampedEnd - cursor));
+
+      const mid = cursor + dur * 0.5;
+      const overlappingCues = spine.cues
+        .map((c) => cueWin.get(c.id))
+        .filter((w) => w && Math.min(cursor + dur, w.end) - Math.max(cursor, w.start) > 0.22);
+      const nearestCue = overlappingCues[0] || [...cueWin.values()].reduce((best, w) =>
+        Math.abs((w.start + w.end) * 0.5 - mid) < Math.abs((best.start + best.end) * 0.5 - mid) ? w : best
+      );
+      const sceneId = vSpec.scene || nearestCue?.scene || "sc01";
+      const subSummary = overlappingCues.map((w) => w.line).join(" / ");
+      const primarySpk = overlappingCues.find((w) => w.speaker !== "narrator")?.speaker || "";
+
+      const emitted = emitShot({ ...vSpec, speaker: primarySpk }, sceneId, dur, subSummary);
+      for (const f of vSpec.foley || []) {
+        sfx.push({
+          id: `sfx_${emitted.id}_${sfx.length + 1}`,
+          src: f.src,
+          start: round2(Math.max(0, emitted.start + Number(f.offset || 0))),
+          duration: Number(f.duration || Math.min(dur + 0.8, 3.5)),
+          volume: Number(f.volume ?? 0.52),
+        });
+      }
+    });
+
+    // Link each voice cue's primary shot_id to the shot active near its opening
+    for (const v of voices) {
+      const probeT = v.start + Math.min(0.45, v.duration * 0.4);
+      const host = shots.find((s) => probeT >= s.start && probeT < s.end) || shots[0];
+      if (host) v.shot_id = host.id;
+    }
+
+    return {
+      schema: "cinevec.director-plan/v2",
+      compiled_from: "cinevec.split-edit-v27",
+      verbatim_hash: spine.verbatim_hash,
+      project: spine.project,
+      title: spine.title,
+      fps: 24,
+      total_duration_sec: round2(cursor),
+      canvas: {
+        width: 1280,
+        height: 720,
+        full_bleed: true,
+        corner_badges: false,
+        subtitle_style: "borderless_shadow",
+      },
+      cast,
+      stages,
+      audio_tracks: {
+        bgm: castStages.audio?.bgm || null,
+        sfx,
+        voices,
+      },
+      shots,
+    };
+  }
+
+  const choreoMap = new Map(visualPlan.cue_choreography.map((c) => [c.cue_id, c]));
   for (const cue of spine.cues) {
     const ch = choreoMap.get(cue.id);
     if (!ch) {
@@ -421,13 +554,47 @@ export function gateDualTrackFidelity(spine, plan, availablePlates = []) {
   }
 
   const exprs = new Set();
+  let intraShotActingShots = 0;
+  let propShots = 0;
   for (const s of shots) {
+    let shotHasMultiBeat = false;
+    let shotHasProp = false;
     for (const a of s.actors || []) {
       if (a.expr && a.expr !== "neutral") exprs.add(a.expr);
+      if (a.prop) shotHasProp = true;
+      if (Array.isArray(a.acting_beats) && a.acting_beats.length >= 2) {
+        shotHasMultiBeat = true;
+      }
+      for (const b of a.acting_beats || []) {
+        if (b.expr && b.expr !== "neutral") exprs.add(b.expr);
+        if (b.prop) shotHasProp = true;
+      }
     }
+    if (shotHasMultiBeat) intraShotActingShots++;
+    if (shotHasProp) propShots++;
   }
   if (Object.keys(plan?.cast || {}).length >= 2 && exprs.size < 3) {
     violations.push(`Flat acting expressions: only ${exprs.size} non-neutral FACS expression(s) used (${[...exprs].join(", ") || "none"}). Expected >= 3.`);
+  }
+
+  // Count Split-Edit cuts (visual cuts decoupled from simple end-of-sentence boundaries!)
+  let splitEditCuts = 0;
+  for (let i = 0; i < Math.max(0, shots.length - 1); i++) {
+    const cutT = Number(shots[i].end);
+    const snapsToSentenceGap = voices.some((v) => {
+      const vEnd = Number(v.start) + Number(v.duration);
+      return cutT >= vEnd - 0.15 && cutT <= vEnd + 0.85;
+    });
+    if (!snapsToSentenceGap) splitEditCuts++;
+  }
+
+  if (plan?.compiled_from === "cinevec.split-edit-v27" && shots.length >= 12) {
+    if (intraShotActingShots < 4) {
+      violations.push(`Too few intra-shot acting breakdown shots (${intraShotActingShots} < 4) — characters hold single static poses instead of acting!`);
+    }
+    if (splitEditCuts < 5) {
+      violations.push(`Too few J/L-cut or intra-sentence split-edit cuts (${splitEditCuts} < 5) — editing snaps mechanically to sentence boundaries!`);
+    }
   }
 
   return {
@@ -439,6 +606,9 @@ export function gateDualTrackFidelity(spine, plan, availablePlates = []) {
       shots: shots.length,
       distinctPlatesOrGrammars: usedPlates.size,
       distinctExpressions: exprs.size,
+      intraShotActingShots,
+      propShots,
+      splitEditCuts,
     },
   };
 }

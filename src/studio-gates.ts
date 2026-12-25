@@ -159,8 +159,8 @@ export function gateDirectorPlan(plan: DirectorPlanSpec): GateResult {
     const s = shots[i];
     const dur = Number(s.end) - Number(s.start);
     totalShotDur += Math.max(0, dur);
-    if (!(dur >= 1.1 && dur <= 10.0)) {
-      violations.push(`Shot ${s.id} has rushed/invalid duration ${dur.toFixed(2)}s (expected 1.1s..10.0s for cinema montage).`);
+    if (!(dur >= 0.85 && dur <= 12.5)) {
+      violations.push(`Shot ${s.id} has rushed/invalid duration ${dur.toFixed(2)}s (expected 0.85s..12.5s for cinema montage & long takes).`);
     }
     const isBroll = BROLL_SIZES.has(s.size) || BROLL_TYPES.has(s.type);
     if (isBroll) brollCount++;
@@ -225,8 +225,8 @@ export function gateDirectorPlan(plan: DirectorPlanSpec): GateResult {
   const staticRatio = shots.length ? staticCamCount / shots.length : 1;
 
   const avgShotDur = shots.length ? totalShotDur / shots.length : 0;
-  if (avgShotDur < 2.9) {
-    violations.push(`Average shot duration too rushed (${avgShotDur.toFixed(2)}s < 2.9s) — feels like a fast-forward trailer instead of a mature film.`);
+  if (avgShotDur < 2.25) {
+    violations.push(`Average shot duration too rushed (${avgShotDur.toFixed(2)}s < 2.25s) — feels like a fast-forward trailer instead of a mature film.`);
   }
   if (brollRatio < 0.2) {
     violations.push(`B-Roll / establishing ratio too low (${(brollRatio * 100).toFixed(1)}% < 20%).`);

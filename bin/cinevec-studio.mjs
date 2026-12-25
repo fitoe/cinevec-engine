@@ -34,6 +34,8 @@ import {
   renderPortraitBokehBackdropSvg,
   renderOtsForegroundSilhouetteSvg,
   renderForegroundDepthFrameSvg,
+  renderVolumetricLightBeamsSvg,
+  resolveMoodRimColor,
   resolveMoodKey,
 } from "../src/shot-grammar-engine.mjs";
 import { compileStoryIrToDirectorPlan } from "../src/story-ir-compiler.mjs";
@@ -408,12 +410,12 @@ export function generateDirectorEntry(prodDir, outEntryPath) {
 
       if (s.grammar === "OTS_REVERSE" || s.size === "OTS") {
         // Depth-softened directional stage + darkened rim-lit foreground OTS shoulder silhouette!
-        stageSvgs[s.id] = `<g opacity="0.82">${baseStage}</g><rect width="1280" height="720" fill="#070c18" opacity="0.22"/>`;
+        stageSvgs[s.id] = `<g opacity="0.82">${baseStage}</g><rect width="1280" height="720" fill="#070c18" opacity="0.22"/>${renderVolumetricLightBeamsSvg(mood, s.id)}`;
         const otsSpec = (s.ots_actor && castMap[s.ots_actor]) || {};
         foreSvgs[s.id] = renderOtsForegroundSilhouetteSvg(otsSpec, s.ots_side || "left", s.id);
       } else {
-        stageSvgs[s.id] = baseStage;
-        foreSvgs[s.id] = isInsert ? "" : renderForegroundDepthFrameSvg(mood, s.id);
+        stageSvgs[s.id] = `${baseStage}${isInsert ? "" : renderVolumetricLightBeamsSvg(mood, s.id)}`;
+        foreSvgs[s.id] = isInsert ? "" : renderForegroundDepthFrameSvg(mood, s.id, s.fg_occluder || "");
       }
     }
   }
@@ -491,13 +493,16 @@ const StudioFilm: React.FC = () => {
       camKeyframes: shot.cam_keyframes,
     });
     const p = clamp01(localT / dur);
+    const shotWind = shot.atmosphere === "snow" ? 0.65 : shot.atmosphere === "fireflies" ? 0.38 : 0.22;
+    const shotRim = shot.rim_color || (shot.grade === "emerald_mirror" ? "#2ef2a8" : shot.grade === "crimson_rage" ? "#ff6b81" : shot.grade === "golden_bloom" || shot.grade === "winter_warm" ? "#ffe299" : shot.mood === "winter_palace" ? "#b5dcff" : shot.mood === "royal_hall" ? "#c89eff" : shot.mood === "enchanted_forest" ? "#7be6e0" : "#9ec5ff");
     const actorsMarkup = (shot.actors || []).map((a: any) => {
       const spec = a.spec || cast[a.cast_id];
       if (!spec) return "";
       const ax = a.toX !== undefined ? lerp(a.x, a.toX, easeOutCubic(p)) : a.x;
       const ay = a.toY !== undefined ? lerp(a.y, a.toY, easeOutCubic(p)) : a.y;
+      const velX = a.toX !== undefined ? (a.toX - a.x) / Math.max(0.4, dur) : 0;
       const sp = activeV && activeV.speaker_cast_id === a.cast_id ? 0.65 : (a.speechLevel ?? 0);
-      return renderHighCraftActorSvg({ x: ax, y: ay, scale: a.scale || 1, view: a.view || "three_quarter", facing: a.facing ?? 1, action: a.action || a.pose || "idle", t: localT, speechLevel: sp, expr: a.expr || "neutral", gaze: a.gaze || "center", spec });
+      return renderHighCraftActorSvg({ x: ax, y: ay, scale: a.scale || 1, view: a.view || "three_quarter", facing: a.facing ?? 1, action: a.action || a.pose || "idle", t: localT, speechLevel: sp, expr: a.expr || "neutral", gaze: a.gaze || "center", prop: a.prop || "", actingBeats: a.acting_beats, velocityX: velX, wind: shotWind, rimColor: shotRim, spec });
     }).join("");
     const fxMarkup = renderAtmosphereSvg(shot.atmosphere || "none", t);
     const isOts = shot.grammar === "OTS_REVERSE" || shot.size === "OTS" || Boolean(shot.ots_actor);

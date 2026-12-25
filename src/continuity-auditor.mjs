@@ -17,6 +17,8 @@ import {
   renderPortraitBokehBackdropSvg,
   renderOtsForegroundSilhouetteSvg,
   renderForegroundDepthFrameSvg,
+  renderVolumetricLightBeamsSvg,
+  resolveMoodRimColor,
   resolveMoodKey,
 } from "./shot-grammar-engine.mjs";
 
@@ -118,7 +120,7 @@ export function auditProductionContinuity(prodDir) {
     const mid = Number(v.start || 0) + Math.min(0.5, Number(v.duration || 1) * 0.5);
     const shot = shots.find((s) => mid >= Number(s.start) && mid < Number(s.end));
     if (!shot) continue;
-    if (shot.type === "broll" || shot.type === "establishing" || shot.type === "insert") continue;
+    if (shot.type === "broll" || shot.type === "establishing" || shot.type === "insert" || shot.type === "reaction") continue;
     const present = (shot.actors || []).some((a) => a.cast_id === spk);
     if (!present) {
       warnings.push(`Voice '${v.shot_id || v.id || spk}' speaks during narrative shot ${shot.id}, but '${spk}' is not in shot.actors[] (no lip-sync).`);
@@ -185,11 +187,11 @@ export function buildContactSheetHtml(prodDir, outHtmlPath, inlineRuntimeCode) {
           : `<rect width="1280" height="720" fill="#101a30"/>`;
       const scoped = scopeIds(raw, `cs_${s.id}`);
       if (s.grammar === "OTS_REVERSE" || s.size === "OTS") {
-        stageMarkupByShot[s.id] = `<g opacity="0.82">${scoped}</g><rect width="1280" height="720" fill="#070c18" opacity="0.22"/>`;
+        stageMarkupByShot[s.id] = `<g opacity="0.82">${scoped}</g><rect width="1280" height="720" fill="#070c18" opacity="0.22"/>${renderVolumetricLightBeamsSvg(mood, `cs_${s.id}`)}`;
         foreMarkupByShot[s.id] = renderOtsForegroundSilhouetteSvg((s.ots_actor && cast[s.ots_actor]) || {}, s.ots_side || "left", `cs_${s.id}`);
       } else {
-        stageMarkupByShot[s.id] = scoped;
-        foreMarkupByShot[s.id] = isInsert ? "" : renderForegroundDepthFrameSvg(mood, `cs_${s.id}`);
+        stageMarkupByShot[s.id] = `${scoped}${isInsert ? "" : renderVolumetricLightBeamsSvg(mood, `cs_${s.id}`)}`;
+        foreMarkupByShot[s.id] = isInsert ? "" : renderForegroundDepthFrameSvg(mood, `cs_${s.id}`, s.fg_occluder || "");
       }
     }
   }
@@ -235,15 +237,18 @@ export function buildContactSheetHtml(prodDir, outHtmlPath, inlineRuntimeCode) {
     for (const s of SHOTS) {
       const dur = Math.max(0.1, Number(s.end) - Number(s.start));
       const midT = dur * 0.45;
-      const cam = evaluateSnappyCamera(s.cam || "", midT, dur, { size: s.size, focusX: s.focus_x, focusY: s.focus_y });
+      const cam = evaluateSnappyCamera(s.cam || "", midT, dur, { size: s.size, focusX: s.focus_x, focusY: s.focus_y, camKeyframes: s.cam_keyframes });
+      const shotRim = s.grade === "emerald_mirror" ? "#2ef2a8" : s.grade === "crimson_rage" ? "#ff6b81" : s.grade === "golden_bloom" || s.grade === "winter_warm" ? "#ffe299" : s.mood === "winter_palace" ? "#b5dcff" : s.mood === "royal_hall" ? "#c89eff" : s.mood === "enchanted_forest" ? "#7be6e0" : "#9ec5ff";
       const actorsMarkup = (s.actors || []).map((a) => {
         const spec = a.spec || CAST[a.cast_id];
         if (!spec) return "";
         const ax = a.toX !== undefined ? lerp(a.x, a.toX, 0.45) : a.x;
+        const velX = a.toX !== undefined ? (a.toX - a.x) / Math.max(0.4, dur) : 0;
         return renderHighCraftActorSvg({
           x: ax, y: a.y, scale: a.scale || 1, view: a.view || "three_quarter",
-          facing: a.facing ?? 1, action: a.action || "idle", t: 0.35, speechLevel: a.action === "talk" ? 0.55 : 0,
-          expr: a.expr || "neutral", spec
+          facing: a.facing ?? 1, action: a.action || "idle", t: midT, speechLevel: a.action === "talk" ? 0.55 : 0,
+          expr: a.expr || "neutral", gaze: a.gaze || "center", prop: a.prop || "",
+          actingBeats: a.acting_beats, velocityX: velX, rimColor: shotRim, spec
         });
       }).join("");
       const cell = document.createElement("div");

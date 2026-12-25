@@ -75,6 +75,66 @@ export function resolveMoodKey(stagePreset = "", stageId = "", atmosphere = "") 
   return "neutral_cinema";
 }
 
+export function resolveMoodRimColor(moodKey = "neutral_cinema", grade = "") {
+  const g = String(grade || "").toLowerCase();
+  if (g === "emerald_mirror") return "#2ef2a8";
+  if (g === "crimson_rage") return "#ff6b81";
+  if (g === "golden_bloom" || g === "winter_warm") return "#ffe299";
+  if (g === "winter_cool") return "#b5dcff";
+  if (g === "gothic_violet") return "#c89eff";
+  if (g === "moonlit_teal") return "#7be6e0";
+  const p = MOOD_PALETTES[moodKey] || MOOD_PALETTES.neutral_cinema;
+  return p.rim || "#9ec5ff";
+}
+
+/**
+ * Volumetric Diagonal Cinema God-Rays / Light Shafts rendered across the mid/actor space
+ * so characters stand INSIDE the room's directional light rather than pasted on top of it.
+ */
+export function renderVolumetricLightBeamsSvg(moodKey = "neutral_cinema", uid = "beam") {
+  const p = MOOD_PALETTES[moodKey] || MOOD_PALETTES.neutral_cinema;
+  if (moodKey === "winter_palace") {
+    return `<g id="${uid}_vol_beams" opacity="0.78">
+      <defs>
+        <linearGradient id="${uid}_vbw" x1="0.8" y1="0" x2="0.2" y2="1">
+          <stop offset="0%" stop-color="${p.beam}" stop-opacity="0.22"/>
+          <stop offset="65%" stop-color="${p.beam}" stop-opacity="0.07"/>
+          <stop offset="100%" stop-color="${p.beam}" stop-opacity="0"/>
+        </linearGradient>
+      </defs>
+      <polygon points="740,0 1060,0 640,720 310,720" fill="url(#${uid}_vbw)"/>
+      <polygon points="1090,0 1260,0 910,720 710,720" fill="url(#${uid}_vbw)" opacity="0.68"/>
+    </g>`;
+  }
+  if (moodKey === "royal_hall") {
+    return `<g id="${uid}_vol_beams" opacity="0.72">
+      <defs>
+        <linearGradient id="${uid}_vbh" x1="0.2" y1="0" x2="0.7" y2="1">
+          <stop offset="0%" stop-color="${p.orbB}" stop-opacity="0.18"/>
+          <stop offset="55%" stop-color="${p.beam}" stop-opacity="0.08"/>
+          <stop offset="100%" stop-color="${p.beam}" stop-opacity="0"/>
+        </linearGradient>
+      </defs>
+      <polygon points="170,0 380,0 630,720 380,720" fill="url(#${uid}_vbh)"/>
+      <polygon points="760,0 960,0 1190,720 960,720" fill="url(#${uid}_vbh)" opacity="0.75"/>
+    </g>`;
+  }
+  if (moodKey === "enchanted_forest") {
+    return `<g id="${uid}_vol_beams" opacity="0.82">
+      <defs>
+        <linearGradient id="${uid}_vbf" x1="0.3" y1="0" x2="0.65" y2="1">
+          <stop offset="0%" stop-color="${p.beam}" stop-opacity="0.20"/>
+          <stop offset="62%" stop-color="${p.orbB}" stop-opacity="0.07"/>
+          <stop offset="100%" stop-color="${p.orbB}" stop-opacity="0"/>
+        </linearGradient>
+      </defs>
+      <polygon points="280,0 490,0 740,720 480,720" fill="url(#${uid}_vbf)"/>
+      <polygon points="810,0 980,0 1210,720 990,720" fill="url(#${uid}_vbf)" opacity="0.65"/>
+    </g>`;
+  }
+  return "";
+}
+
 /**
  * Dedicated 2D Anime Portrait Close-Up Bokeh & Light-Shaft Backdrop (1280x720).
  * Eliminates the "pasted giant character on 1.0x wide room" defect at the source!
@@ -148,22 +208,62 @@ export function renderOtsForegroundSilhouetteSvg(actorSpec = {}, side = "left", 
 }
 
 /**
- * Subtle foreground depth-framing elements for ESTABLISHING_WIDE / TWO_SHOT_STAGING.
- * Creates real 3-plane 2D multiplane depth when moving at 1.28x parallax.
+ * Multiplane Foreground Depth-Framing & Real Pass-Behind Occluders (`1.52x` parallax!).
+ * When `fgOccluder` is `"pass_trunks"`, `"hall_pillar"`, or `"window_mullion"`, characters
+ * physically walk/run BEHIND foreground columns, mullions, or tree trunks!
  */
-export function renderForegroundDepthFrameSvg(moodKey = "neutral_cinema", uid = "fg") {
+export function renderForegroundDepthFrameSvg(moodKey = "neutral_cinema", uid = "fg", fgOccluder = "") {
+  const occ = String(fgOccluder || "").toLowerCase();
   if (moodKey === "enchanted_forest") {
-    return `<g id="${uid}_depth_frame" opacity="0.72">
-      <path d="M -20,720 L -20,460 Q 45,515 110,595 Q 150,655 185,720 Z" fill="#060f14"/>
-      <path d="M 1300,720 L 1300,450 Q 1230,520 1165,600 Q 1120,660 1085,720 Z" fill="#060f14"/>
-      <path d="M -20,-10 L 210,-10 Q 120,45 48,110 L -20,165 Z" fill="#060f14" opacity="0.75"/>
-      <path d="M 1300,-10 L 1070,-10 Q 1160,45 1232,110 L 1300,165 Z" fill="#060f14" opacity="0.75"/>
+    const midTrunk = occ === "pass_trunks"
+      ? `<g opacity="0.95">
+          <path d="M 488,-20 C 498,190 482,460 462,740 L 558,740 C 540,465 548,195 562,-20 Z" fill="#040b0f"/>
+          <path d="M 556,-20 C 544,195 538,465 554,740" fill="none" stroke="#5ec4b6" stroke-width="2.6" opacity="0.34"/>
+          <path d="M 488,120 Q 410,165 350,145 Q 415,135 490,95 Z" fill="#040b0f"/>
+        </g>`
+      : "";
+    return `<g id="${uid}_depth_frame" opacity="0.90">
+      <path d="M -45,740 L -45,-20 L 118,-20 C 92,190 88,450 132,740 Z" fill="#040b0f"/>
+      <path d="M 116,-20 C 90,190 86,450 130,740" fill="none" stroke="#5ec4b6" stroke-width="2.4" opacity="0.30"/>
+      <path d="M 1325,740 L 1325,-20 L 1168,-20 C 1196,210 1194,460 1146,740 Z" fill="#040b0f"/>
+      <path d="M 1170,-20 C 1198,210 1196,460 1148,740" fill="none" stroke="#5ec4b6" stroke-width="2.2" opacity="0.26"/>
+      <path d="M -30,735 Q 85,630 225,735 Z M 1045,735 Q 1185,625 1315,735 Z" fill="#051116" opacity="0.88"/>
+      <path d="M -20,-15 L 280,-15 Q 165,55 82,132 L -20,185 Z" fill="#040b0f" opacity="0.82"/>
+      <path d="M 1300,-15 L 1010,-15 Q 1135,55 1212,132 L 1300,185 Z" fill="#040b0f" opacity="0.82"/>
+      ${midTrunk}
     </g>`;
   }
-  if (moodKey === "royal_hall" || moodKey === "winter_palace") {
-    return `<g id="${uid}_depth_frame" opacity="0.45">
-      <path d="M -15,0 L 82,0 Q 56,220 42,460 L 60,720 L -15,720 Z" fill="#060812"/>
-      <path d="M 1295,0 L 1198,0 Q 1224,220 1238,460 L 1220,720 L 1295,720 Z" fill="#060812"/>
+  if (moodKey === "royal_hall") {
+    const midPillar = occ === "hall_pillar"
+      ? `<g opacity="0.94">
+          <rect x="905" y="-20" width="76" height="760" fill="#06050d"/>
+          <line x1="905" y1="-20" x2="905" y2="740" stroke="#c89eff" stroke-width="2.4" opacity="0.34"/>
+          <rect x="895" y="655" width="96" height="85" rx="4" fill="#05040a"/>
+        </g>`
+      : "";
+    return `<g id="${uid}_depth_frame" opacity="0.82">
+      <path d="M -35,0 L 98,0 Q 76,220 72,480 L 92,720 L -35,720 Z" fill="#06050d"/>
+      <path d="M 96,0 Q 74,220 70,480 L 90,720" fill="none" stroke="#c89eff" stroke-width="2.0" opacity="0.28"/>
+      <path d="M 1315,0 L 1184,0 Q 1206,220 1210,480 L 1190,720 L 1315,720 Z" fill="#06050d"/>
+      <circle cx="96" cy="585" r="46" fill="#ffb86b" opacity="0.12"/>
+      <circle cx="1184" cy="585" r="46" fill="#ffb86b" opacity="0.12"/>
+      ${midPillar}
+    </g>`;
+  }
+  if (moodKey === "winter_palace") {
+    const mullion = occ === "window_mullion"
+      ? `<g opacity="0.88">
+          <rect x="862" y="-20" width="38" height="760" fill="#080c16"/>
+          <line x1="862" y1="-20" x2="862" y2="740" stroke="#b5dcff" stroke-width="2.2" opacity="0.36"/>
+        </g>`
+      : "";
+    return `<g id="${uid}_depth_frame" opacity="0.72">
+      <path d="M -30,0 L 94,0 C 78,210 68,460 88,720 L -30,720 Z" fill="#0a0e1a"/>
+      <path d="M 92,0 C 76,210 66,460 86,720" fill="none" stroke="#b5dcff" stroke-width="2.0" opacity="0.32"/>
+      <path d="M 1310,0 L 1192,0 C 1208,210 1216,460 1198,720 L 1310,720 Z" fill="#0a0e1a"/>
+      <circle cx="165" cy="145" r="34" fill="#e6f4ff" opacity="0.10"/>
+      <circle cx="1115" cy="560" r="44" fill="#e6f4ff" opacity="0.10"/>
+      ${mullion}
     </g>`;
   }
   return "";
