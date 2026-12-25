@@ -171,6 +171,9 @@ export function runDeterministicFactCheck(plan, spine = null) {
         if (dx < 20) {
           violations.push(`[FACT-LOCOMOTION] Shot ${s.id} actor '${a.cast_id}' has walk/run action with horizontal travel ${dx}px (< 20px) — causes treadmill moonwalking in place!`);
         }
+      } else if (a.toX !== undefined && Math.abs(Number(a.toX) - Number(a.x)) >= 5) {
+        locoChecked++;
+        violations.push(`[FACT-LOCOMOTION] Shot ${s.id} standing actor '${a.cast_id}' has horizontal toX (${a.x}->${a.toX}) without walk/run action — causes foot-sliding!`);
       }
     }
   }

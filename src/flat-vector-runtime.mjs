@@ -464,8 +464,10 @@ export function computeActorLocomotion(actor, localT, dur) {
     ? [...actor.acting_beats].sort((a, b) => Number(a.at || 0) - Number(b.at || 0))
     : null;
 
-  let moveFrac = clamp01(t / safeDur);
-  let activeSpeed = (endX - startX) / safeDur;
+  const baseAct = normalizeAction(actor?.action || "idle");
+  const baseIsLoc = baseAct === "walk" || baseAct === "run";
+  let moveFrac = baseIsLoc ? clamp01(t / safeDur) : 0;
+  let activeSpeed = baseIsLoc ? (endX - startX) / safeDur : 0;
 
   if (beats) {
     let totalMoveSec = 0;
@@ -485,6 +487,10 @@ export function computeActorLocomotion(actor, localT, dur) {
     if (totalMoveSec > 0.05) {
       moveFrac = clamp01(elapsedMoveSec / totalMoveSec);
       activeSpeed = movingNow ? (endX - startX) / totalMoveSec : 0;
+    } else {
+      // Standing/cowering/acting-only beats MUST NEVER slide horizontally!
+      moveFrac = 0;
+      activeSpeed = 0;
     }
   }
 

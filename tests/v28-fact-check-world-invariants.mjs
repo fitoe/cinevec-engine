@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {
   renderHighCraftActorSvg,
   PROP_SCALE_REGISTRY,
+  computeActorLocomotion,
 } from "../src/flat-vector-runtime.mjs";
 import {
   runDeterministicFactCheck,
@@ -90,4 +91,12 @@ assert.equal(stagePlayRes.passed, false);
 assert.ok(stagePlayRes.violations.some((v) => v.includes("FACT-POSTURE-CONTINUITY")), "Must catch seated->standing teleport across adjacent shots");
 assert.ok(stagePlayRes.violations.some((v) => v.includes("FACT-FOURTH-WALL")), "Must catch solo actor waving at camera");
 
-console.log(`[PASS] v28 12-Axis Physical World, Posture Continuity & Anti-Fourth-Wall Fact-Check Engine verified.`);
+// 7. Standing/cowering actor MUST NEVER slide horizontally even if toX is supplied!
+const cowerSlide = computeActorLocomotion(
+  { x: 810, toX: 860, y: 580, action: "idle", acting_beats: [{ at: 0, action: "idle" }, { at: 0.7, action: "cower" }] },
+  1.2, 1.8
+);
+assert.equal(cowerSlide.x, 810, "Standing/cowering actor must remain planted at x=810 (zero horizontal slide!)");
+assert.equal(cowerSlide.velX, 0);
+
+console.log(`[PASS] v28 12-Axis Physical World, Posture Continuity, Zero-Standing-Slide & Anti-Fourth-Wall Fact-Check Engine verified.`);
