@@ -462,9 +462,10 @@ export function computeActorLocomotion(actor, localT, dur) {
   const baseAct = normalizeAction(actor?.action || "idle");
   const baseIsLoc = baseAct === "walk" || baseAct === "run";
   const totalDist = Math.hypot(endX - startX, endY - startY);
-  const naturalSpeed = baseAct === "run" ? 360 : 180;
-  const naturalDur = baseIsLoc && totalDist > 5
-    ? Math.min(safeDur, Math.max(0.28, totalDist / naturalSpeed))
+  // Walk arrives at natural human speed (180 px/s) and stops gracefully at its mark;
+  // Run stays in continuous urgent flight across the shot (never freezes mid-chase!).
+  const naturalDur = baseAct === "walk" && totalDist > 5
+    ? Math.min(safeDur, Math.max(0.28, totalDist / 180))
     : safeDur;
   let moveFrac = baseIsLoc ? clamp01(t / naturalDur) : 0;
   let activeSpeed = baseIsLoc ? (t < naturalDur ? (endX - startX) / naturalDur : 0) : 0;
@@ -516,7 +517,7 @@ export function evaluateFlatVectorPose(view, action, t, speechLevel, loco = {}) 
 
   // Distance-locked stride phase: stance foot moves backward at the EXACT speed the hip moves forward!
   const stridePxPerRad = isRun
-    ? (isSide ? 43.5 : 35.5) * actorScale
+    ? (isSide ? 26.0 : 21.5) * actorScale
     : (isSide ? 28.5 : 22.2) * actorScale;
   const speedFreq = isRun ? 10.5 : 6.4;
   const pL = hasWalkDist ? (Number(loco.walkDistPx) / Math.max(8, stridePxPerRad)) : (t * speedFreq);
