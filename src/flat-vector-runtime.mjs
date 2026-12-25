@@ -279,9 +279,9 @@ export const MOTION_CLIPS = {
     duration: 3.0,
     footLocked: true,
     keyframes: [
-      { t: 0.0, bobY: 0, torsoLean: -0.8, headDeg: 11, lArmDeg: -10, lForearmDeg: -66, rArmDeg: -22, rForearmDeg: -68 },
-      { t: 1.5, bobY: 0, torsoLean: 1.2, headDeg: 12.5, lArmDeg: -13, lForearmDeg: -70, rArmDeg: -20, rForearmDeg: -64 },
-      { t: 3.0, bobY: 0, torsoLean: -0.8, headDeg: 11, lArmDeg: -10, lForearmDeg: -66, rArmDeg: -22, rForearmDeg: -68 },
+      { t: 0.0, bobY: 0, torsoLean: -0.6, headDeg: 4, lArmDeg: -8, lForearmDeg: -62, rArmDeg: -22, rForearmDeg: -66 },
+      { t: 1.5, bobY: 0, torsoLean: 1.0, headDeg: 5.5, lArmDeg: -11, lForearmDeg: -66, rArmDeg: -20, rForearmDeg: -62 },
+      { t: 3.0, bobY: 0, torsoLean: -0.6, headDeg: 4, lArmDeg: -8, lForearmDeg: -62, rArmDeg: -22, rForearmDeg: -66 },
     ],
   },
   plead: {
@@ -1107,26 +1107,26 @@ function renderHandSocketPropSvg(propKind, sideSign, uid) {
 }
 
 function renderCradledBabyPropSvg(uid, skinCol = "#fce8dc", skinShadow = "#e4c3b0") {
-  // High-contrast, clearly visible royal swaddled newborn Snow White cradled in foreground arms!
-  return `<g id="${uid}_baby_bundle" transform="translate(18, -24) rotate(-8)">
+  // High-contrast, completely unoccluded royal swaddled newborn Snow White cradled in foreground arms!
+  return `<g id="${uid}_baby_bundle" transform="translate(22, -10) rotate(-6)">
     <!-- Soft shadow separating royal swaddle from the Queen's light gown -->
-    <ellipse cx="4" cy="11" rx="34" ry="15" fill="#1b1424" opacity="0.26"/>
+    <ellipse cx="0" cy="12" rx="35" ry="14" fill="#1b1424" opacity="0.24"/>
     <!-- Royal crimson velvet outer blanket fold + ivory quilted inner wrap -->
-    <path d="M -32,0 C -34,-16 -12,-22 14,-18 C 36,-14 42,-2 38,10 C 34,20 10,23 -16,18 C -28,15 -32,8 -32,0 Z" fill="#a81c2e" stroke="#69101d" stroke-width="1.6"/>
-    <path d="M -25,-2 C -24,-13 -6,-18 14,-14 C 31,-11 36,-1 32,9 C 28,16 10,18 -12,14 C -22,12 -26,5 -25,-2 Z" fill="#fffaf0" stroke="#d4af37" stroke-width="1.8"/>
+    <path d="M -34,2 C -34,-12 -14,-19 14,-18 C 36,-17 42,-5 38,8 C 34,19 8,22 -18,17 C -30,14 -34,9 -34,2 Z" fill="#a81c2e" stroke="#69101d" stroke-width="1.6"/>
+    <path d="M -27,1 C -26,-10 -8,-15 14,-14 C 31,-13 36,-3 32,7 C 28,15 8,17 -14,13 C -24,11 -27,6 -27,1 Z" fill="#fffaf0" stroke="#d4af37" stroke-width="1.8"/>
     <!-- Golden royal brocade sash crossing the swaddle -->
-    <path d="M -8,-14 Q 6,2 14,15 M 4,-14 Q 17,0 24,12" fill="none" stroke="#d4af37" stroke-width="2.4" opacity="0.88" stroke-linecap="round"/>
-    <!-- Adorable sleeping newborn Snow White head (snow-white skin, ebony curl, tiny red bow) -->
-    <circle cx="-13" cy="-6" r="12.2" fill="#fff5f0" stroke="#d9bfb4" stroke-width="1.2"/>
-    <path d="M -24,-10 C -22,-20 -6,-21 -1,-12 C -6,-15 -14,-15 -24,-10 Z" fill="#12141c"/>
-    <circle cx="-11" cy="-16.5" r="2.6" fill="#d92638"/>
-    <circle cx="-17" cy="-4.5" r="2.6" fill="#f48ca3" opacity="0.48"/>
-    <circle cx="-8" cy="-4.5" r="2.4" fill="#f48ca3" opacity="0.48"/>
+    <path d="M -16,-11 Q -6,3 0,14 M -4,-13 Q 6,1 12,13" fill="none" stroke="#d4af37" stroke-width="2.4" opacity="0.88" stroke-linecap="round"/>
+    <!-- Adorable sleeping newborn Snow White head on outer right (completely clear of Mother's hair!) -->
+    <circle cx="17" cy="-6" r="12.5" fill="#fff5f0" stroke="#d9bfb4" stroke-width="1.2"/>
+    <path d="M 6,-11 C 9,-21 25,-21 29,-11 C 23,-15 14,-15 6,-11 Z" fill="#12141c"/>
+    <circle cx="18" cy="-17.5" r="2.8" fill="#d92638"/>
+    <circle cx="12.5" cy="-4.5" r="2.6" fill="#f48ca3" opacity="0.50"/>
+    <circle cx="22.0" cy="-4.5" r="2.4" fill="#f48ca3" opacity="0.50"/>
     <!-- Closed peaceful sleeping eyelashes & tiny red rosebud mouth -->
-    <path d="M -18,-7 Q -15.5,-5 -13.2,-7 M -11,-7 Q -8.8,-5 -6.5,-7" fill="none" stroke="#1e1b24" stroke-width="1.4" stroke-linecap="round"/>
-    <circle cx="-12.2" cy="-2.2" r="1.6" fill="#c81e2b"/>
+    <path d="M 11.5,-7 Q 14,-5 16.5,-7 M 18.5,-7 Q 20.8,-5 23.2,-7" fill="none" stroke="#1e1b24" stroke-width="1.45" stroke-linecap="round"/>
+    <circle cx="17.5" cy="-2.0" r="1.7" fill="#c81e2b"/>
     <!-- Gentle foreground cradling hand supporting the bottom edge of the royal swaddle -->
-    <ellipse cx="4" cy="14" rx="8.5" ry="5.5" fill="${skinCol}" stroke="${skinShadow}" stroke-width="1.1"/>
+    <ellipse cx="2" cy="14" rx="9" ry="5.5" fill="${skinCol}" stroke="${skinShadow}" stroke-width="1.1"/>
   </g>`;
 }
 
@@ -1337,8 +1337,8 @@ export function renderHighCraftActorSvg({
         <rect x="-8.5" y="-82" width="17" height="32" rx="8" fill="${c.skin}"/>
         <ellipse cx="0" cy="-64" rx="9.5" ry="5.5" fill="${c.skinShadow}" opacity="0.68"/>
         ${pose.leftArmLayer === "front" ? leftArmEl : ""}${pose.rightArmLayer === "front" ? rightArmEl : ""}
-        ${babyPropSvg}
         <g transform="translate(0, -102) rotate(${headNod.toFixed(1)})">${renderHighCraftHead(spec, view, t, pose.mouthOpen, activeExpr, uid, activeGaze, rimColor)}</g>
+        ${babyPropSvg}
       </g>
     </g>
   </g>`;
