@@ -5,20 +5,25 @@ import { gateDirectorPlan } from "../src/studio-gates.ts";
 
 console.log("=== Running v17 StoryIR Compiler & 4-Tier Model Routing Invariants ===");
 
-// 1. Antigravity Medium-tier defaults (Carbon / Neon / Helium / 0 LLM)
-assert.equal(resolveRoleModel("writers_room", { platform: "antigravity" }).model, "Gemini Carbon (Medium)");
-assert.equal(resolveRoleModel("director", { platform: "antigravity" }).model, "Gemini Carbon (Medium)");
+// 1. Antigravity Plan A 0-Carbon Economy defaults (Neon / Helium / 0 LLM, opt-in Carbon via env)
+assert.equal(resolveRoleModel("writers_room", { platform: "antigravity" }).model, "Gemini Neon (Medium)");
+assert.equal(resolveRoleModel("director", { platform: "antigravity" }).model, "Gemini Neon (Medium)");
 assert.equal(resolveRoleModel("stage_artist", { platform: "antigravity" }).model, "Gemini Neon (Medium)");
 assert.equal(resolveRoleModel("visual_critic", { platform: "antigravity" }).model, "Gemini Neon (Medium)");
+assert.equal(resolveRoleModel("verbatim_archivist", { platform: "antigravity" }).model, "Gemini Helium (Medium)");
 assert.equal(resolveRoleModel("micro_fixer", { platform: "antigravity" }).model, "Gemini Helium (Medium)");
 assert.equal(resolveRoleModel("asset_review_builder", { platform: "antigravity" }).model, "Gemini Helium (Medium)");
 assert.equal(resolveRoleModel("story_ir_compiler", { platform: "antigravity" }).deterministic, true);
 assert.equal(resolveRoleModel("story_ir_compiler", { platform: "antigravity" }).model, null);
 
-// 2. run_workflow abstract tier mapping & env override support
-assert.equal(resolveRoleModel("director", { platform: "workflow" }).model, "pro");
+// 2. run_workflow abstract tier mapping & env override support (opt-in Carbon escalation)
+assert.equal(resolveRoleModel("director", { platform: "workflow" }).model, "flash");
 assert.equal(resolveRoleModel("stage_artist", { platform: "workflow" }).model, "flash");
 assert.equal(resolveRoleModel("micro_fixer", { platform: "workflow" }).model, "flash_lite");
+assert.equal(
+  resolveRoleModel("director", { platform: "antigravity", env: { CINEVEC_MODEL_TIER1: "Gemini Carbon (Medium)" } }).model,
+  "Gemini Carbon (Medium)"
+);
 assert.equal(
   resolveRoleModel("director", { platform: "openai", env: { CINEVEC_MODEL_TIER1: "custom-tier1" } }).model,
   "custom-tier1"

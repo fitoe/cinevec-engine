@@ -19,15 +19,15 @@ export const STUDIO_MODEL_TIERS = {
   },
   tier1_creative: {
     id: "tier1_creative",
-    label: "Tier 1 · 深度思考与总控 (Carbon Medium)",
-    antigravityModel: "Gemini Carbon (Medium)",
-    workflowTier: "pro",
+    label: "Tier 1 · 分镜导演编排 (Neon Medium 省Token默认; 按需 CINEVEC_MODEL_TIER1 升配 Carbon)",
+    antigravityModel: "Gemini Neon (Medium)",
+    workflowTier: "flash",
     envVar: "CINEVEC_MODEL_TIER1",
     roles: ["writers_room", "showrunner", "director", "story_ir_author"],
   },
   tier2_visual: {
     id: "tier2_visual",
-    label: "Tier 2 · 场景美术与独立审片 (Neon Medium)",
+    label: "Tier 2 · 场景美术与视觉道具 (Neon Medium)",
     antigravityModel: "Gemini Neon (Medium)",
     workflowTier: "flash",
     envVar: "CINEVEC_MODEL_TIER2",
@@ -35,11 +35,11 @@ export const STUDIO_MODEL_TIERS = {
   },
   tier3_detail: {
     id: "tier3_detail",
-    label: "Tier 3 · 高速细节与制片胶水 (Helium Medium)",
+    label: "Tier 3 · 原著整理、细节与制片胶水 (Helium Medium)",
     antigravityModel: "Gemini Helium (Medium)",
     workflowTier: "flash_lite",
     envVar: "CINEVEC_MODEL_TIER3",
-    roles: ["micro_fixer", "asset_review_builder", "producer_runner", "subtitle_tuner", "cli_glue"],
+    roles: ["verbatim_archivist", "micro_fixer", "asset_review_builder", "producer_runner", "subtitle_tuner", "cli_glue"],
   },
 };
 
