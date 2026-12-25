@@ -247,6 +247,17 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
     const stage_id = spec.stage_id || defaultStageId;
     const stageSpec = stages[stage_id] || {};
     const atmosphere = spec.atmosphere || stageSpec.atmosphere || "none";
+    const isInterior = spec.interior !== undefined
+      ? Boolean(spec.interior)
+      : stageSpec.interior !== undefined
+        ? Boolean(stageSpec.interior)
+        : /(window|hall|room|cottage|study|palace|throne|chamber|tavern|office)/i.test(`${stage_id} ${stageSpec.preset || ""}`);
+    const defaultWindowClip = isInterior && /window/i.test(`${stage_id} ${stageSpec.preset || ""}`)
+      ? { kind: "arch", x: 345, y: 58, w: 590, h: 405 }
+      : null;
+    const weatherClip = spec.weather_clip !== undefined
+      ? spec.weather_clip
+      : (stageSpec.weather_clip !== undefined ? stageSpec.weather_clip : (isInterior && (atmosphere === "snow" || atmosphere === "rain" || atmosphere === "petals") ? defaultWindowClip : null));
     const size = spec.size || "MS";
     const grammar = spec.grammar || (
       size === "ECU" || spec.type === "insert" ? "INSERT_ECU" :
@@ -293,6 +304,8 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
       ...(spec.ots_actor ? { ots_actor: spec.ots_actor, ots_side: spec.ots_side || "left" } : {}),
       ...(spec.fg_occluder ? { fg_occluder: spec.fg_occluder } : {}),
       ...(spec.rim_color ? { rim_color: spec.rim_color } : {}),
+      ...(isInterior ? { interior: true } : {}),
+      ...(weatherClip ? { weather_clip: weatherClip } : {}),
       ...(spec.svg ? { svg: spec.svg } : {}),
       ...(spec.grade ? { grade: spec.grade } : {}),
       ...(spec.mirror_pulse ? { mirror_pulse: true } : {}),

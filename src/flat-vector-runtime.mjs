@@ -326,6 +326,76 @@ export const MOTION_CLIPS = {
       { t: 1.4, bobY: 0, torsoLean: -5.2, headDeg: -4, lArmDeg: -32, lForearmDeg: -74, rArmDeg: -38, rForearmDeg: -80 },
     ],
   },
+  sit: {
+    loop: true,
+    duration: 3.6,
+    footLocked: true,
+    seated: true,
+    keyframes: [
+      { t: 0.0, bobY: 0, pelvisDrop: 40, torsoLean: 1.5, headDeg: 0, lThighDeg: -78, lKneeDeg: 82, rThighDeg: -74, rKneeDeg: 78, lArmDeg: 10, lForearmDeg: -42, rArmDeg: -10, rForearmDeg: -44 },
+      { t: 1.8, bobY: 0, pelvisDrop: 40, torsoLean: 2.2, headDeg: 1.5, lThighDeg: -78, lKneeDeg: 82, rThighDeg: -74, rKneeDeg: 78, lArmDeg: 11, lForearmDeg: -44, rArmDeg: -11, rForearmDeg: -46 },
+      { t: 3.6, bobY: 0, pelvisDrop: 40, torsoLean: 1.5, headDeg: 0, lThighDeg: -78, lKneeDeg: 82, rThighDeg: -74, rKneeDeg: 78, lArmDeg: 10, lForearmDeg: -42, rArmDeg: -10, rForearmDeg: -44 },
+    ],
+  },
+  sit_sew: {
+    loop: true,
+    duration: 2.2,
+    footLocked: true,
+    seated: true,
+    keyframes: [
+      { t: 0.0, bobY: 0, pelvisDrop: 40, torsoLean: 3.0, headDeg: 9, lThighDeg: -78, lKneeDeg: 82, rThighDeg: -74, rKneeDeg: 78, lArmDeg: -24, lForearmDeg: -66, rArmDeg: -20, rForearmDeg: -54 },
+      { t: 0.55, bobY: 0, pelvisDrop: 40, torsoLean: 3.6, headDeg: 10.5, lThighDeg: -78, lKneeDeg: 82, rThighDeg: -74, rKneeDeg: 78, lArmDeg: -25, lForearmDeg: -68, rArmDeg: -40, rForearmDeg: -78 },
+      { t: 1.1, bobY: 0, pelvisDrop: 40, torsoLean: 2.8, headDeg: 8.5, lThighDeg: -78, lKneeDeg: 82, rThighDeg: -74, rKneeDeg: 78, lArmDeg: -24, lForearmDeg: -65, rArmDeg: -16, rForearmDeg: -46 },
+      { t: 1.65, bobY: 0, pelvisDrop: 40, torsoLean: 3.4, headDeg: 10, lThighDeg: -78, lKneeDeg: 82, rThighDeg: -74, rKneeDeg: 78, lArmDeg: -25, lForearmDeg: -67, rArmDeg: -36, rForearmDeg: -74 },
+      { t: 2.2, bobY: 0, pelvisDrop: 40, torsoLean: 3.0, headDeg: 9, lThighDeg: -78, lKneeDeg: 82, rThighDeg: -74, rKneeDeg: 78, lArmDeg: -24, lForearmDeg: -66, rArmDeg: -20, rForearmDeg: -54 },
+    ],
+  },
+  sit_prick: {
+    loop: false,
+    duration: 1.3,
+    footLocked: true,
+    seated: true,
+    keyframes: [
+      { t: 0.0, bobY: 0, pelvisDrop: 40, torsoLean: 3.0, headDeg: 9, lThighDeg: -78, lKneeDeg: 82, rThighDeg: -74, rKneeDeg: 78, lArmDeg: -24, lForearmDeg: -66, rArmDeg: -28, rForearmDeg: -62 },
+      { t: 0.18, bobY: 0, pelvisDrop: 40, torsoLean: -3.8, headDeg: 5, lThighDeg: -78, lKneeDeg: 82, rThighDeg: -74, rKneeDeg: 78, lArmDeg: -10, lForearmDeg: -52, rArmDeg: -44, rForearmDeg: -92 },
+      { t: 0.7, bobY: 0, pelvisDrop: 40, torsoLean: -1.8, headDeg: 8, lThighDeg: -78, lKneeDeg: 82, rThighDeg: -74, rKneeDeg: 78, lArmDeg: -14, lForearmDeg: -56, rArmDeg: -38, rForearmDeg: -86 },
+      { t: 1.3, bobY: 0, pelvisDrop: 40, torsoLean: -1.4, headDeg: 8.5, lThighDeg: -78, lKneeDeg: 82, rThighDeg: -74, rKneeDeg: 78, lArmDeg: -14, lForearmDeg: -56, rArmDeg: -36, rForearmDeg: -84 },
+    ],
+  },
+  sit_wish: {
+    loop: true,
+    duration: 3.2,
+    footLocked: true,
+    seated: true,
+    keyframes: [
+      { t: 0.0, bobY: 0, pelvisDrop: 40, torsoLean: -0.8, headDeg: -7, lThighDeg: -78, lKneeDeg: 82, rThighDeg: -74, rKneeDeg: 78, lArmDeg: -26, lForearmDeg: -82, rArmDeg: -30, rForearmDeg: -86 },
+      { t: 1.6, bobY: 0, pelvisDrop: 40, torsoLean: -1.5, headDeg: -9.5, lThighDeg: -78, lKneeDeg: 82, rThighDeg: -74, rKneeDeg: 78, lArmDeg: -29, lForearmDeg: -86, rArmDeg: -33, rForearmDeg: -90 },
+      { t: 3.2, bobY: 0, pelvisDrop: 40, torsoLean: -0.8, headDeg: -7, lThighDeg: -78, lKneeDeg: 82, rThighDeg: -74, rKneeDeg: 78, lArmDeg: -26, lForearmDeg: -82, rArmDeg: -30, rForearmDeg: -86 },
+    ],
+  },
+  kneel: {
+    loop: true,
+    duration: 2.4,
+    footLocked: true,
+    keyframes: [
+      { t: 0.0, bobY: 0, pelvisDrop: 46, torsoLean: 6.5, headDeg: -5, lThighDeg: -28, lKneeDeg: 108, rThighDeg: 12, rKneeDeg: 95, lArmDeg: -42, lForearmDeg: -54, rArmDeg: -48, rForearmDeg: -58 },
+      { t: 1.2, bobY: 0, pelvisDrop: 46, torsoLean: 8.0, headDeg: -7, lThighDeg: -28, lKneeDeg: 108, rThighDeg: 12, rKneeDeg: 95, lArmDeg: -46, lForearmDeg: -58, rArmDeg: -52, rForearmDeg: -62 },
+      { t: 2.4, bobY: 0, pelvisDrop: 46, torsoLean: 6.5, headDeg: -5, lThighDeg: -28, lKneeDeg: 108, rThighDeg: 12, rKneeDeg: 95, lArmDeg: -42, lForearmDeg: -54, rArmDeg: -48, rForearmDeg: -58 },
+    ],
+  },
+};
+
+/**
+ * Physical Head-Unit Prop Scale Registry (`1H = 72px` character head width).
+ * Enforces real-world physical proportions so containers (like `heart_box`) are never tiny cards!
+ */
+export const PROP_SCALE_REGISTRY = {
+  embroidery: { scaleInHeads: 0.58, minH: 0.45, maxH: 0.75, label: "Wooden embroidery hoop & silver needle" },
+  baby_bundle: { scaleInHeads: 1.05, minH: 0.85, maxH: 1.25, label: "Royal swaddled newborn infant" },
+  heart_box: { scaleInHeads: 0.88, minH: 0.75, maxH: 1.15, label: "3D carved royal wooden chest for heart & lungs" },
+  dagger: { scaleInHeads: 0.82, minH: 0.65, maxH: 1.10, label: "Forged steel hunting dagger" },
+  lantern: { scaleInHeads: 0.55, minH: 0.40, maxH: 0.75, label: "Iron & glass lantern" },
+  apple: { scaleInHeads: 0.26, minH: 0.20, maxH: 0.35, label: "Apple" },
 };
 
 export function registerMotionClip(name, clip) {
@@ -357,6 +427,8 @@ export function sampleMotionClip(clipName, t = 0) {
 
   return {
     bobY: mix("bobY", 0),
+    pelvisDrop: mix("pelvisDrop", 0),
+    seated: Boolean(clip.seated),
     torsoLean: mix("torsoLean", 0),
     headDeg: mix("headDeg", 0),
     lLegDeg: mix("lThighDeg", -3),
@@ -468,6 +540,13 @@ export function evaluateFlatVectorPose(view, action, t, speechLevel, loco = {}) 
       rKneeDeg = baseKnee + Math.max(0, Math.cos(pR)) * swingKneeAmp;
       lAnkleDeg = -(lLegDeg + lKneeDeg) * (isRun ? 0.55 : 0.85);
       rAnkleDeg = -(rLegDeg + rKneeDeg) * (isRun ? 0.55 : 0.85);
+    } else if (clipSample && (clipSample.pelvisDrop || 0) > 5) {
+      lLegDeg = clipSample.lLegDeg;
+      rLegDeg = clipSample.rLegDeg;
+      lKneeDeg = clipSample.lKneeDeg;
+      rKneeDeg = clipSample.rKneeDeg;
+      lAnkleDeg = -(lLegDeg + lKneeDeg) * 0.8;
+      rAnkleDeg = -(rLegDeg + rKneeDeg) * 0.8;
     } else {
       lLegDeg = isSide ? -4 : -3; rLegDeg = isSide ? 4 : 3;
       lKneeDeg = 4;
@@ -516,7 +595,10 @@ export function evaluateFlatVectorPose(view, action, t, speechLevel, loco = {}) 
   }
 
   return {
-    bobY, torsoLean,
+    bobY,
+    pelvisDrop: clipSample ? (clipSample.pelvisDrop || 0) : 0,
+    seated: Boolean(clipSample?.seated),
+    torsoLean,
     headDeg: clipSample ? clipSample.headDeg : 0,
     lLegDeg, rLegDeg, lKneeDeg, rKneeDeg, lAnkleDeg, rAnkleDeg,
     lLegLiftY: isFrontOrBack && isMoving ? -Math.max(0, Math.sin(pL)) * (isRun ? 16 : 11) : 0,
@@ -789,11 +871,24 @@ function renderHighCraftHead(spec, view, t, mouthOpen, expr, uid, gaze = "center
       : `<path d="M -42,-16 C -42,-54 -14,-64 0,-64 C 14,-64 42,-54 42,-16 C 28,-30 12,-36 0,-24 C -12,-36 -28,-30 -42,-16 Z" fill="url(#${uid}_hair)"/>
          <path d="M -42,-16 C -46,0 -42,18 -34,26 C -36,12 -36,-2 -34,-14 Z M 42,-16 C 46,0 42,18 34,26 C 36,12 36,-2 34,-14 Z" fill="${hair}"/>
          <path d="M -26,-42 Q -8,-54 14,-46" fill="none" stroke="#ffffff" stroke-width="2.8" stroke-linecap="round" opacity="0.26"/>`;
-  } else if (hk === "prince" || hk === "short_hero") {
+  } else if (hk === "queen" || hk === "royal_hood") {
+    // Gothic dark-velvet cowl & widow's-peak ebony hairline framing forehead & temples (NEVER bald!)
+    bangs = isSide
+      ? `<path d="M -36,-22 C -26,-56 18,-62 35,-34 C 22,-36 10,-28 2,-10 C -4,4 -16,12 -32,6 Z" fill="#23103c"/>
+         <path d="M -26,-42 Q 4,-54 28,-36" fill="none" stroke="#6c3fa8" stroke-width="2.6" stroke-linecap="round" opacity="0.55"/>
+         <path d="M 32,-32 C 26,-34 18,-26 12,-14" fill="none" stroke="#d4af37" stroke-width="1.8" opacity="0.65"/>`
+      : `<path d="M -42,-16 C -44,-56 -18,-68 0,-68 C 18,-68 44,-56 42,-16 C 32,-32 16,-38 0,-22 C -16,-38 -32,-32 -42,-16 Z" fill="#23103c"/>
+         <path d="M -42,-16 C -45,2 -40,22 -30,32 C -34,14 -34,-2 -32,-16 Z M 42,-16 C 45,2 40,22 30,32 C 34,14 34,-2 32,-16 Z" fill="#170a29"/>
+         <path d="M -32,-26 C -18,-36 -8,-34 0,-21 C 8,-34 18,-36 32,-26" fill="none" stroke="#d4af37" stroke-width="2.0" opacity="0.72" stroke-linecap="round"/>
+         <path d="M -26,-46 Q -6,-58 18,-48" fill="none" stroke="#7c4cc2" stroke-width="2.6" stroke-linecap="round" opacity="0.45"/>`;
+  } else if (hk === "prince" || hk === "short_hero" || hk === "huntsman" || hk === "bearded_ranger") {
     bangs = isSide
       ? `<path d="M -36,-20 C -26,-54 18,-60 36,-32 C 20,-34 6,-30 -4,-18 Z" fill="url(#${uid}_hair)"/>`
       : `<path d="M -40,-16 C -40,-52 -16,-62 4,-62 C 26,-62 40,-48 40,-18 C 28,-32 14,-38 -6,-34 C -22,-30 -32,-24 -40,-16 Z" fill="url(#${uid}_hair)"/>
          <path d="M -24,-44 Q 0,-54 22,-42" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" opacity="0.24"/>`;
+  } else {
+    // Guaranteed hairline fallback for ponytail / bun / custom headKinds (prevents bald regression!)
+    bangs = `<path d="M -40,-16 C -40,-52 -16,-62 0,-62 C 16,-62 40,-52 40,-16 C 26,-30 12,-35 0,-24 C -12,-35 -26,-30 -40,-16 Z" fill="url(#${uid}_hair)"/>`;
   }
 
   const browCol = isAngry || hk === "queen" ? "#1c1129" : hair;
@@ -924,7 +1019,13 @@ export function normalizeAction(action) {
   if ([
     "idle", "walk", "run", "wave", "talk", "bow", "command", "shock",
     "sew", "prick_recoil", "wish_clasp", "cradle", "plead", "draw_blade", "lower_blade", "cower",
+    "sit", "sit_sew", "sit_prick", "sit_wish", "kneel",
   ].includes(s)) return s;
+  if (/sit_sew|seated_sew/.test(s)) return "sit_sew";
+  if (/sit_prick|seated_prick/.test(s)) return "sit_prick";
+  if (/sit_wish|seated_wish/.test(s)) return "sit_wish";
+  if (/\bsit\b|seated|chair|bench/.test(s)) return "sit";
+  if (/kneel/.test(s)) return "kneel";
   if (/sew|stitch|needle|embroider/.test(s)) return "sew";
   if (/prick|flinch/.test(s)) return "prick_recoil";
   if (/wish|pray|clasp/.test(s)) return "wish_clasp";
@@ -964,6 +1065,8 @@ function blendFlatPoseStates(pA, pB, alpha) {
   return {
     ...pick,
     bobY: lerp(pA.bobY, pB.bobY, w),
+    pelvisDrop: lerp(pA.pelvisDrop || 0, pB.pelvisDrop || 0, w),
+    seated: w < 0.5 ? Boolean(pA.seated) : Boolean(pB.seated),
     torsoLean: lerp(pA.torsoLean, pB.torsoLean, w),
     headDeg: lerp(pA.headDeg || 0, pB.headDeg || 0, w),
     lLegDeg: lerp(pA.lLegDeg, pB.lLegDeg, w),
@@ -1083,10 +1186,23 @@ function renderHandSocketPropSvg(propKind, sideSign, uid) {
     </g>`;
   }
   if (p === "heart_box" && sideSign > 0) {
-    return `<g transform="translate(-6, 6) rotate(-10)">
-      <rect x="-15" y="-8" width="30" height="20" rx="3" fill="#3b2014" stroke="#d4af37" stroke-width="1.8"/>
-      <rect x="-15" y="-1" width="30" height="2.4" fill="#d4af37"/>
-      <circle cx="0" cy="0" r="3.2" fill="#c81e2b" stroke="#ffd98a" stroke-width="1"/>
+    // 0.88H (64x46px) 3D perspective carved dark-walnut royal chest large enough to hold a heart & lungs!
+    return `<g id="${uid}_heart_box" transform="translate(-8, -4) rotate(-6)">
+      <!-- Drop shadow -->
+      <ellipse cx="4" cy="24" rx="34" ry="8" fill="#09070f" opacity="0.35"/>
+      <!-- 3D Raised Bevel Lid (Top face) -->
+      <polygon points="-28,-16 26,-16 36,-25 -16,-25" fill="#59321e" stroke="#d4af37" stroke-width="1.8"/>
+      <!-- 3D Right Side Panel (Depth thickness) -->
+      <polygon points="26,-16 36,-25 36,12 26,22" fill="#2a150b" stroke="#b58d24" stroke-width="1.5"/>
+      <!-- Front Chest Face -->
+      <rect x="-28" y="-16" width="54" height="38" rx="3" fill="#3f2113" stroke="#d4af37" stroke-width="2.1"/>
+      <!-- Carved Gold Corner Brackets & Lid Seam -->
+      <line x1="-28" y1="-3" x2="26" y2="-3" stroke="#d4af37" stroke-width="2.6"/>
+      <line x1="26" y1="-3" x2="36" y2="-11" stroke="#b58d24" stroke-width="2.2"/>
+      <path d="M -26,-14 L -18,-14 M -26,-14 L -26,-7 M 24,-14 L 16,-14 M 24,-14 L 24,-7 M -26,20 L -18,20 M -26,20 L -26,13 M 24,20 L 16,20 M 24,20 L 24,13" stroke="#f5d57a" stroke-width="2.2" stroke-linecap="round"/>
+      <!-- Ornate Gold Heart-Clasp & Crimson Ruby Lock -->
+      <rect x="-7" y="-8" width="14" height="15" rx="2.5" fill="#d4af37" stroke="#876312" stroke-width="1.2"/>
+      <circle cx="0" cy="-1" r="3.4" fill="#c81e2b" stroke="#fff3cc" stroke-width="0.9"/>
     </g>`;
   }
   if (p === "apple" && sideSign > 0) {
@@ -1317,13 +1433,27 @@ export function renderHighCraftActorSvg({
   const floorRimSvg = rimColor
     ? `<ellipse cx="0" cy="2" rx="${isSide ? 42 : 48 * wMul}" ry="7" fill="${rimColor}" opacity="0.16"/>`
     : "";
+  const pelvisDrop = Number(pose.pelvisDrop || 0);
+  const isSeated = Boolean(pose.seated || pelvisDrop >= 30);
+  // Grounded carved ebony bench / cushioned chair rendered cleanly behind any seated actor (ZERO floating air-chair!)
+  const seatFurnitureSvg = isSeated
+    ? `<g id="${uid}_seat_furniture">
+        <rect x="-46" y="-86" width="92" height="14" rx="4" fill="#1c1412" stroke="#4a3428" stroke-width="1.5"/>
+        <rect x="-40" y="-92" width="80" height="8" rx="4" fill="#7a1c28" stroke="#d4af37" stroke-width="1.2"/>
+        <rect x="-40" y="-72" width="11" height="72" rx="2" fill="#17100e"/>
+        <rect x="29" y="-72" width="11" height="72" rx="2" fill="#17100e"/>
+        <rect x="-32" y="-32" width="64" height="7" rx="2" fill="#261b18"/>
+      </g>`
+    : "";
+
   const babyPropSvg = activeProp === "baby_bundle" ? renderCradledBabyPropSvg(uid, c.skin, c.skinShadow) : "";
 
   return `<g transform="translate(${safeX.toFixed(1)}, ${safeY.toFixed(1)}) scale(${(safeFacing * safeScale).toFixed(3)}, ${safeScale.toFixed(3)})">
     ${bodyDefs}
     <ellipse cx="0" cy="0" rx="${isSide ? 52 : 58 * wMul}" ry="10" fill="#091224" opacity="0.48"/>
     ${floorRimSvg}
-    <g transform="translate(0, ${pose.bobY.toFixed(2)})">
+    ${seatFurnitureSvg}
+    <g transform="translate(0, ${(pose.bobY + pelvisDrop).toFixed(2)})">
       ${capeSvg}
       ${pose.leftLegLayer === "back" ? leftLegEl : ""}${pose.rightLegLayer === "back" ? rightLegEl : ""}
       ${isGown ? ((pose.leftLegLayer === "front" ? leftLegEl : "") + (pose.rightLegLayer === "front" ? rightLegEl : "")) : ""}

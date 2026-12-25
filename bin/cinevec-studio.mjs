@@ -60,6 +60,7 @@ import {
   compileVisualChoreographyToDirectorPlan,
   gateDualTrackFidelity,
 } from "../src/dual-track-spine.mjs";
+import { runFactCheckOnDir, runDeterministicFactCheck } from "../src/fact-check-engine.mjs";
 
 const [, , cmd, target, ...rest] = process.argv;
 
@@ -559,7 +560,12 @@ const StudioFilm: React.FC = () => {
       }
       return renderHighCraftActorSvg({ x: loco.x, y: loco.y, scale: a.scale || 1, view: a.view || "three_quarter", facing: a.facing ?? 1, action: a.action || a.pose || "idle", t: localT, speechLevel: sp, expr: a.expr || "neutral", gaze: a.gaze || "center", prop: a.prop || "", actingBeats: a.acting_beats, velocityX: loco.velX, walkDistPx: loco.walkDistPx, wind: shotWind, rimColor: shotRim, spec });
     }).join("");
-    const fxMarkup = renderAtmosphereSvg(shot.atmosphere || "none", t);
+    const isInteriorWeather = Boolean(shot.interior && (shot.atmosphere === "snow" || shot.atmosphere === "rain" || shot.atmosphere === "petals"));
+    const clip = shot.weather_clip;
+    const fxMarkup = isInteriorWeather
+      ? (clip ? renderAtmosphereSvg(shot.atmosphere || "none", t) : renderAtmosphereSvg("none", t))
+      : renderAtmosphereSvg(shot.atmosphere || "none", t);
+    const clipId = \`wclip_\${shot.id}\`;
     const isOts = shot.grammar === "OTS_REVERSE" || shot.size === "OTS" || Boolean(shot.ots_actor);
     const otsForeTransform = \`translate(\${(-cam.tx * 0.45).toFixed(1)},\${(-cam.ty * 0.35).toFixed(1)})\`;
     const grade = shot.grade ? GRADE_TINTS[shot.grade] : null;
@@ -571,9 +577,19 @@ const StudioFilm: React.FC = () => {
 
     return (
       <g key={shot.id} opacity={opacity}>
+        {isInteriorWeather && clip && (
+          <defs>
+            <clipPath id={clipId}>
+              <rect x={clip.x} y={clip.y} width={clip.w} height={clip.h} rx={clip.kind === "arch" ? Math.round(clip.w * 0.36) : 0} />
+            </clipPath>
+          </defs>
+        )}
         <g transform={cam.bgTransform} dangerouslySetInnerHTML={{ __html: STAGE_SVGS[shot.id] || "" }} />
+        {isInteriorWeather && clip && (
+          <g transform={cam.bgTransform} clipPath={\`url(#\${clipId})\`} dangerouslySetInnerHTML={{ __html: fxMarkup }} />
+        )}
         <g transform={cam.fgTransform} dangerouslySetInnerHTML={{ __html: actorsMarkup }} />
-        <g transform={isOts ? otsForeTransform : cam.foreTransform} dangerouslySetInnerHTML={{ __html: (FORE_SVGS[shot.id] || "") + fxMarkup }} />
+        <g transform={isOts ? otsForeTransform : cam.foreTransform} dangerouslySetInnerHTML={{ __html: (FORE_SVGS[shot.id] || "") + (isInteriorWeather && clip ? "" : fxMarkup) }} />
         {grade && <rect width="1280" height="720" fill={grade.color} opacity={grade.opacity} />}
         {mirrorPulseOp > 0 && <rect width="1280" height="720" fill="#18d49c" opacity={mirrorPulseOp * 0.85} />}
         {flashOp > 0 && <rect width="1280" height="720" fill={shot.flash_color} opacity={flashOp} />}
@@ -922,6 +938,10 @@ function cmdCheck(prodDir) {
         metrics: { checked: (plan.audio_tracks.bgm ? 1 : 0) + (plan.audio_tracks.sfx?.length || 0) + (plan.audio_tracks.voices?.length || 0) },
       });
     }
+    const factSpine = fs.existsSync(path.join(abs, "01-audio-spine.json"))
+      ? JSON.parse(fs.readFileSync(path.join(abs, "01-audio-spine.json"), "utf8"))
+      : null;
+    results.push(runDeterministicFactCheck(plan, factSpine));
   }
 
   const assetsDir = path.join(abs, "assets");
@@ -1208,6 +1228,10 @@ if (isMain) {
       global_note: flags.note || "",
     });
     console.log(`[CINEVEC-STUDIO APPROVE] ${record.status} -> ${fp}`);
+  } else if (cmd === "fact-check" && target) {
+    const res = runFactCheckOnDir(target);
+    console.log(JSON.stringify(res, null, 2));
+    if (!res.passed) process.exit(1);
   } else if (cmd === "check" && target) cmdCheck(target);
   else if (cmd === "status" && target) cmdStatus(target);
   else if (cmd === "asset-review" && target) {

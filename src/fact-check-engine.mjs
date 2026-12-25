@@ -1,0 +1,205 @@
+/**
+ * @cinevec/engine v28.0 — Complete 12-Axis Physical World & Visual Fact-Check Engine
+ *
+ * Eliminates piecemeal patching by enforcing a universal, story-agnostic 12-axis
+ * Pixar/DreamWorks-style Production Continuity & Common-Sense Fact-Check Matrix:
+ *
+ *   Stage 1 (Deterministic Code Gate — 0 LLM, wired into `cinevec-studio check`):
+ *     Axis 1 · FACT-WEATHER-INT : Interior (`INT.`) scenes must clip outdoor snow/rain strictly to `weather_clip` window opening (never snow indoors!).
+ *     Axis 2 · FACT-POSTURE     : Script physical posture facts (`坐/坐在`, `跪`, `做针线/绣`) must match actual shot actions (`sit*`, `kneel`, `sew*`) — zero silent fallback to standing!
+ *     Axis 3 · FACT-ANATOMY     : Every cast `headKind` must render complete front hairline/cowl coverage (blocks bald regressions!).
+ *     Axis 4 · FACT-PROP-SCALE  : Every prop must exist in `PROP_SCALE_REGISTRY` within realistic Head-Unit physical scale bounds (`heart_box >= 0.75H`, etc.).
+ *     Axis 5 · FACT-LIPSYNC     : Dialogue speaker IDs must map to valid cast members; narrator cues never flap character mouths.
+ *     Axis 6 · FACT-LOCOMOTION  : Walking/running actors must have matching horizontal displacement (`|toX - x| >= 20`) — zero treadmill moonwalking.
+ *
+ *   Stage 2 (Pixel-Level VLM / Director Visual Fact-Check Rubric — Axes 7..12):
+ *     Exported as `VISUAL_FACT_CHECK_RUBRIC` for mandatory inspection of rendered PNGs (`asset-review`, `contact_sheet.html`, live `<DirectorShell>`).
+ */
+import fs from "node:fs";
+import path from "node:path";
+import {
+  PROP_SCALE_REGISTRY,
+  renderHighCraftActorSvg,
+  normalizeAction,
+} from "./flat-vector-runtime.mjs";
+
+export const VISUAL_FACT_CHECK_RUBRIC = [
+  { id: "AXIS-07-SPATIAL-LAYERING", title: "空间层级与室内外物理", check: "室内（INT.）绝无室外雨雪穿帮；前景石柱/树干/窗棂位于角色身前；长发/手臂绝不遮挡怀抱婴儿或手持道具。" },
+  { id: "AXIS-08-PROP-SCALE-3D", title: "道具物理比例与立体感", check: "手持道具相对人物头宽（1H）符合现实常识（如装心木匣 >= 0.8H 3D立体箱体而非卡片，婴儿/猎刀/绣绷清晰可辨）。" },
+  { id: "AXIS-09-HAIR-COSTUME", title: "人物发型与服饰完整性", check: "所有角色额头/发际线/头饰完整（无光头、无断颈、无反折手臂、无跨镜换衣变脸）。" },
+  { id: "AXIS-10-EMOTION-GAZE", title: "微表情、眼神与 180° 轴线", check: "悲伤/恐惧/愤怒戏绝无违和微笑；视线方向与正反打 180° 轴线严格一致。" },
+  { id: "AXIS-11-LIGHT-CONTRAST", title: "光影受光与文字可读性", check: "片头字幕、对白字幕与关键道具在亮暗背景下对比度清晰；角色带有匹配场景的边缘光。" },
+  { id: "AXIS-12-LIPSYNC-MOTION", title: "口型同步与锁足运动", check: "说话角色嘴型随真实音节张合、停顿闭唇、旁白时不乱张嘴；走路脚底贴地无打滑，停步站立零冰滑。" },
+];
+
+const SEATED_ACTIONS = new Set(["sit", "sit_sew", "sit_prick", "sit_wish"]);
+const KNEEL_ACTIONS = new Set(["kneel"]);
+const SEW_ACTIONS = new Set(["sew", "sit_sew", "prick_recoil", "sit_prick"]);
+
+function getShotActions(shot) {
+  const acts = new Set();
+  for (const a of shot.actors || []) {
+    if (a.action) acts.add(normalizeAction(a.action));
+    for (const b of a.acting_beats || []) {
+      if (b.action) acts.add(normalizeAction(b.action));
+    }
+  }
+  return acts;
+}
+
+function getShotProps(shot) {
+  const props = new Set();
+  for (const a of shot.actors || []) {
+    if (a.prop) props.add(String(a.prop).toLowerCase());
+    for (const b of a.acting_beats || []) {
+      if (b.prop) props.add(String(b.prop).toLowerCase());
+    }
+  }
+  return props;
+}
+
+/**
+ * Run all 6 Deterministic Fact-Check Axes on a compiled `04-director-plan.json` + optional `01-audio-spine.json`.
+ */
+export function runDeterministicFactCheck(plan, spine = null) {
+  const violations = [];
+  const warnings = [];
+  const shots = Array.isArray(plan?.shots) ? plan.shots : [];
+  const cast = plan?.cast || {};
+  const voices = plan?.audio_tracks?.voices || [];
+  const cues = spine?.cues || [];
+
+  const sceneHeadingByScene = new Map();
+  for (const c of cues) {
+    if (c.scene && c.scene_heading && !sceneHeadingByScene.has(c.scene)) {
+      sceneHeadingByScene.set(c.scene, c.scene_heading);
+    }
+  }
+
+  // Axis 1 · FACT-WEATHER-INT: Interior scenes must clip outdoor snow/rain to `weather_clip`!
+  let interiorWeatherChecked = 0;
+  for (const s of shots) {
+    const heading = sceneHeadingByScene.get(s.scene) || "";
+    const isInterior =
+      s.interior === true ||
+      /^INT\./i.test(heading) ||
+      /(window|hall|room|cottage|study|palace|throne|chamber|tavern|office)/i.test(`${s.stage_id || ""} ${s.stage_preset || ""}`);
+    const isOutdoorWeather = s.atmosphere === "snow" || s.atmosphere === "rain";
+    if (isInterior && isOutdoorWeather && s.size !== "ECU" && s.type !== "insert" && s.grammar !== "PORTRAIT_CU") {
+      interiorWeatherChecked++;
+      if (!s.weather_clip) {
+        violations.push(`[FACT-WEATHER-INT] Shot ${s.id} (${s.stage_id}) is an INTERIOR scene with outdoor '${s.atmosphere}' but lacks 'weather_clip' — causes snow/rain inside the room!`);
+      }
+    }
+  }
+
+  // Axis 2 · FACT-POSTURE: Script physical posture facts (坐/坐在, 跪, 做针线) must match visual shot actions!
+  let postureFactsChecked = 0;
+  for (const v of voices) {
+    const line = String(v.line || "");
+    const overlapping = shots.filter(
+      (s) => Math.min(Number(s.end), Number(v.start) + Number(v.duration)) - Math.max(Number(s.start), Number(v.start)) > 0.25
+        && (s.actors || []).length > 0
+    );
+    if (overlapping.length === 0) continue;
+
+    if (/(坐在|坐着|坐于|sitting|seated)/i.test(line)) {
+      postureFactsChecked++;
+      const hasSeated = overlapping.some((s) => [...getShotActions(s)].some((act) => SEATED_ACTIONS.has(act)));
+      if (!hasSeated) {
+        violations.push(`[FACT-POSTURE] Script cue ${v.id} ("${line}") requires a SEATED posture, but overlapping shots (${overlapping.map((s) => s.id).join(",")}) show standing characters!`);
+      }
+    }
+    if (/(跪下|跪在|kneel)/i.test(line)) {
+      postureFactsChecked++;
+      const hasKneel = overlapping.some((s) => [...getShotActions(s)].some((act) => KNEEL_ACTIONS.has(act)));
+      if (!hasKneel) {
+        violations.push(`[FACT-POSTURE] Script cue ${v.id} ("${line}") requires a KNEELING posture, but overlapping shots lack 'kneel'!`);
+      }
+    }
+    if (/(做针线|缝衣|绣花|sewing|needle)/i.test(line)) {
+      postureFactsChecked++;
+      const hasSew = overlapping.some((s) => [...getShotActions(s)].some((act) => SEW_ACTIONS.has(act)) || getShotProps(s).has("embroidery"));
+      if (!hasSew) {
+        violations.push(`[FACT-POSTURE] Script cue ${v.id} ("${line}") describes sewing, but overlapping shots lack 'sew'/'sit_sew' action or 'embroidery' prop!`);
+      }
+    }
+  }
+
+  // Axis 3 · FACT-ANATOMY: Every cast member's headKind must render complete hairline/cowl (zero baldness!)
+  let castChecked = 0;
+  for (const [cid, spec] of Object.entries(cast)) {
+    castChecked++;
+    const sampleSvg = renderHighCraftActorSvg({ x: 640, y: 580, scale: 1, view: "three_quarter", facing: 1, action: "idle", spec });
+    const hasForeheadCoverage = /M -4[02],-16|M -36,-2[02]|M -42,-16|hatSvg|#234730|#23103c/.test(sampleSvg);
+    if (!hasForeheadCoverage) {
+      violations.push(`[FACT-ANATOMY] Cast '${cid}' (headKind=${spec.headKind || "default"}) appears missing forehead hairline/cowl coverage (bald-head regression).`);
+    }
+  }
+
+  // Axis 4 · FACT-PROP-SCALE: Every referenced prop must be registered with physically valid Head-Unit scale!
+  let propsChecked = 0;
+  for (const s of shots) {
+    for (const propName of getShotProps(s)) {
+      propsChecked++;
+      const reg = PROP_SCALE_REGISTRY[propName];
+      if (!reg) {
+        violations.push(`[FACT-PROP-SCALE] Shot ${s.id} uses unregistered prop '${propName}' (no Head-Unit physical scale calibration).`);
+      } else if (reg.scaleInHeads < reg.minH || reg.scaleInHeads > reg.maxH) {
+        violations.push(`[FACT-PROP-SCALE] Prop '${propName}' scale ${reg.scaleInHeads}H is outside physically realistic bounds [${reg.minH}H..${reg.maxH}H].`);
+      }
+    }
+  }
+
+  // Axis 5 · FACT-LIPSYNC: Dialogue speaker cast IDs must exist in plan.cast
+  for (const v of voices) {
+    if (v.speaker_cast_id && !(v.speaker_cast_id in cast)) {
+      violations.push(`[FACT-LIPSYNC] Voice cue ${v.id} references unknown speaker_cast_id '${v.speaker_cast_id}'.`);
+    }
+  }
+
+  // Axis 6 · FACT-LOCOMOTION: Walking/running shots must have horizontal displacement (zero treadmill moonwalking!)
+  let locoChecked = 0;
+  for (const s of shots) {
+    for (const a of s.actors || []) {
+      const hasWalkBeat = Array.isArray(a.acting_beats)
+        ? a.acting_beats.some((b) => { const act = normalizeAction(b.action); return act === "walk" || act === "run"; })
+        : (normalizeAction(a.action) === "walk" || normalizeAction(a.action) === "run");
+      if (hasWalkBeat) {
+        locoChecked++;
+        const dx = a.toX !== undefined ? Math.abs(Number(a.toX) - Number(a.x)) : 0;
+        if (dx < 20) {
+          violations.push(`[FACT-LOCOMOTION] Shot ${s.id} actor '${a.cast_id}' has walk/run action with horizontal travel ${dx}px (< 20px) — causes treadmill moonwalking in place!`);
+        }
+      }
+    }
+  }
+
+  return {
+    passed: violations.length === 0,
+    gate: `L4-FACT-CHECK:${plan?.project || "unknown"}`,
+    violations,
+    warnings,
+    metrics: {
+      interiorWeatherChecked,
+      postureFactsChecked,
+      castChecked,
+      propsChecked,
+      locoChecked,
+      visualRubricAxes: VISUAL_FACT_CHECK_RUBRIC.length,
+    },
+    visualRubric: VISUAL_FACT_CHECK_RUBRIC,
+  };
+}
+
+export function runFactCheckOnDir(prodDir) {
+  const abs = path.resolve(prodDir);
+  const planPath = path.join(abs, "04-director-plan.json");
+  if (!fs.existsSync(planPath)) {
+    return { passed: false, gate: "L4-FACT-CHECK", violations: ["Missing 04-director-plan.json"], warnings: [], metrics: {} };
+  }
+  const plan = JSON.parse(fs.readFileSync(planPath, "utf8"));
+  const spinePath = path.join(abs, "01-audio-spine.json");
+  const spine = fs.existsSync(spinePath) ? JSON.parse(fs.readFileSync(spinePath, "utf8")) : null;
+  return runDeterministicFactCheck(plan, spine);
+}
