@@ -171,6 +171,20 @@ export function runDeterministicFactCheck(plan, spine = null) {
         const dx = a.toX !== undefined ? Math.abs(Number(a.toX) - Number(a.x)) : 0;
         if (dx < 20) {
           violations.push(`[FACT-LOCOMOTION] Shot ${s.id} actor '${a.cast_id}' has walk/run action with horizontal travel ${dx}px (< 20px) — causes treadmill moonwalking in place!`);
+        } else {
+          const shotDur = Math.max(0.5, Number(s.end || 0) - Number(s.start || 0));
+          const isPureWalkOrRun = !Array.isArray(a.acting_beats) || a.acting_beats.every((b) => {
+            const act = normalizeAction(b.action);
+            return act === "walk" || act === "run";
+          });
+          if (isPureWalkOrRun && s.start !== undefined && s.end !== undefined) {
+            const speed = dx / shotDur;
+            const normAct = normalizeAction(a.action);
+            const minSpd = normAct === "run" ? 100 : 45;
+            if (speed < minSpd) {
+              violations.push(`[FACT-LOCOMOTION] Shot ${s.id} actor '${a.cast_id}' ${normAct} speed ${Math.round(speed)}px/s (< ${minSpd}px/s) — distance-locked cycle looks like slow-motion!`);
+            }
+          }
         }
       } else if (a.toX !== undefined && Math.abs(Number(a.toX) - Number(a.x)) >= 5) {
         locoChecked++;
