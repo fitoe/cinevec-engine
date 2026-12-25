@@ -304,7 +304,7 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
       ...(spec.ots_actor ? { ots_actor: spec.ots_actor, ots_side: spec.ots_side || "left" } : {}),
       ...(spec.fg_occluder ? { fg_occluder: spec.fg_occluder } : {}),
       ...(spec.rim_color ? { rim_color: spec.rim_color } : {}),
-      ...(isInterior ? { interior: true } : {}),
+      ...(spec.interior !== undefined ? { interior: Boolean(spec.interior) } : isInterior ? { interior: true } : {}),
       ...(weatherClip ? { weather_clip: weatherClip } : {}),
       ...(spec.svg ? { svg: spec.svg } : {}),
       ...(spec.grade ? { grade: spec.grade } : {}),

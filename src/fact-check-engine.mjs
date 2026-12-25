@@ -80,10 +80,11 @@ export function runDeterministicFactCheck(plan, spine = null) {
   let interiorWeatherChecked = 0;
   for (const s of shots) {
     const heading = sceneHeadingByScene.get(s.scene) || "";
-    const isInterior =
-      s.interior === true ||
-      /^INT\./i.test(heading) ||
-      /(window|hall|room|cottage|study|palace|throne|chamber|tavern|office)/i.test(`${s.stage_id || ""} ${s.stage_preset || ""}`);
+    const isInterior = s.interior === false
+      ? false
+      : (s.interior === true ||
+         /^INT\./i.test(heading) ||
+         /(window|hall|room|cottage|study|palace|throne|chamber|tavern|office)/i.test(`${s.stage_id || ""} ${s.stage_preset || ""}`));
     const isOutdoorWeather = s.atmosphere === "snow" || s.atmosphere === "rain";
     if (isInterior && isOutdoorWeather && s.size !== "ECU" && s.type !== "insert" && s.grammar !== "PORTRAIT_CU") {
       interiorWeatherChecked++;
