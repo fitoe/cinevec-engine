@@ -11,6 +11,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { Fountain } from "fountain-js";
 import { PROP_SCALE_REGISTRY } from "./flat-vector-runtime.mjs";
+import { SHOTCRAFT_RECIPES, SHOTCRAFT_RECIPE_COUNT } from "./shotcraft-recipes.mjs";
+export { SHOTCRAFT_RECIPES, SHOTCRAFT_RECIPE_COUNT };
 
 export const SHOT_RECIPES = {
   WINDOW_DOORWAY_STANDOFF: {

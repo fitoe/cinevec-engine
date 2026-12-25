@@ -56,6 +56,7 @@
     "./fountain-script-engine": "./src/fountain-script-engine.mjs",
     "./dual-track-spine": "./src/dual-track-spine.mjs",
     "./preprod-breakdown": "./src/preprod-breakdown.mjs",
+    "./shotcraft-recipes": "./src/shotcraft-recipes.mjs",
     "./broll-library": "./src/broll-library.tsx",
     "./exposition-montage": "./src/exposition-montage.tsx",
     "./crowd-layer": "./src/crowd-layer.tsx",

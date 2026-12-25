@@ -64,7 +64,7 @@ import {
   gateDualTrackFidelity,
 } from "../src/dual-track-spine.mjs";
 import { runFactCheckOnDir, runDeterministicFactCheck } from "../src/fact-check-engine.mjs";
-import { SHOT_RECIPES, runBreakdownOnDir, gateShotListCoverage } from "../src/preprod-breakdown.mjs";
+import { SHOT_RECIPES, SHOTCRAFT_RECIPES, runBreakdownOnDir, gateShotListCoverage } from "../src/preprod-breakdown.mjs";
 
 const [, , cmd, target, ...rest] = process.argv;
 
@@ -1157,7 +1157,7 @@ if (isMain) {
   if (cmd === "models") {
     console.log(JSON.stringify(describeModelRoutingTable(), null, 2));
   } else if (cmd === "recipes") {
-    console.log(JSON.stringify(SHOT_RECIPES, null, 2));
+    console.log(JSON.stringify({ narrative: SHOT_RECIPES, cinematic_shotcraft: SHOTCRAFT_RECIPES }, null, 2));
   } else if (cmd === "breakdown" && target) {
     const { outPath, breakdown } = runBreakdownOnDir(target, { fountain: flags.fountain });
     console.log(`[CINEVEC-STUDIO BREAKDOWN] ${breakdown.summary.reuseCount} REUSE / ${breakdown.summary.deltaP0Count} DELTA_P0 / ${breakdown.summary.deltaP1Count} DELTA_P1 (reuse ${breakdown.summary.reusePct}%) -> ${outPath}`);
