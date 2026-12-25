@@ -159,8 +159,9 @@ export function gateDirectorPlan(plan: DirectorPlanSpec): GateResult {
     const s = shots[i];
     const dur = Number(s.end) - Number(s.start);
     totalShotDur += Math.max(0, dur);
-    if (!(dur >= 0.85 && dur <= 12.5)) {
-      violations.push(`Shot ${s.id} has rushed/invalid duration ${dur.toFixed(2)}s (expected 0.85s..12.5s for cinema montage & long takes).`);
+    const minDur = (s.size === "ECU" || s.grammar === "INSERT_ECU" || s.grammar === "EYES_ECU") ? 0.55 : 0.85;
+    if (!(dur >= minDur && dur <= 12.5)) {
+      violations.push(`Shot ${s.id} has rushed/invalid duration ${dur.toFixed(2)}s (expected ${minDur}s..12.5s for cinema montage & long takes).`);
     }
     const isBroll = BROLL_SIZES.has(s.size) || BROLL_TYPES.has(s.type);
     if (isBroll) brollCount++;
