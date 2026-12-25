@@ -1473,6 +1473,9 @@ export function renderHighCraftActorSvg({
         <path d="M -62,-84 L -66,-250 C -66,-270 -38,-282 -14,-282 C 10,-282 32,-270 33,-250 L 28,-84 Z" fill="#7a1628" stroke="#c99b2e" stroke-width="2.0"/>
         <path d="M -50,-238 L -14,-196 L 18,-238 M -52,-176 L -14,-136 L 20,-176" fill="none" stroke="#520c18" stroke-width="2.2" opacity="0.65"/>
         <circle cx="-14" cy="-244" r="3.0" fill="#e8c35a"/><circle cx="-14" cy="-196" r="3.0" fill="#e8c35a"/><circle cx="-14" cy="-136" r="3.0" fill="#e8c35a"/>
+        <!-- Far-side (right) Carved Armrest tucked cleanly BEHIND the Queen's right hip -->
+        <path d="M 14,-98 C 34,-100 50,-98 58,-92 C 62,-88 60,-82 54,-82 L 16,-84 Z" fill="#3a1c14" stroke="#b58d24" stroke-width="1.8"/>
+        <path d="M 42,-84 L 42,-64 L 50,-64 L 50,-84 Z" fill="#2c140e" stroke="#b58d24" stroke-width="1.2"/>
         <!-- Plush Crimson Velvet Seat Cushion & Gilded Carved Apron -->
         <rect x="-66" y="-86" width="122" height="20" rx="8" fill="#8c1a2e" stroke="#d4af37" stroke-width="2.2"/>
         <rect x="-68" y="-70" width="126" height="14" rx="4" fill="#3a1c14" stroke="#d4af37" stroke-width="2.0"/>
@@ -1484,11 +1487,11 @@ export function renderHighCraftActorSvg({
     : "";
   const seatFrontArmrestSvg = isSeated
     ? `<g id="${uid}_seat_armrest_fg">
-        <!-- Foreground Carved Scroll Armrest positioned cleanly at HIP/LAP level (y=-94..-78) -->
-        <path d="M -68,-94 C -38,-96 2,-94 24,-89 C 34,-86 38,-78 31,-75 C 22,-72 14,-79 8,-79 L -64,-80 Z" fill="#4a2419" stroke="#d4af37" stroke-width="2.2"/>
-        <circle cx="28" cy="-82" r="5.5" fill="#d4af37" stroke="#7d5910" stroke-width="1.2"/>
-        <!-- Front Armrest Support Post down to cushion apron -->
-        <path d="M 12,-79 C 10,-69 11,-62 14,-56 L 24,-56 C 22,-62 22,-69 22,-79 Z" fill="#3a1c14" stroke="#d4af37" stroke-width="1.5"/>
+        <!-- Near-side (left) Carved Scroll Armrest tucked cleanly beside the left hip ONLY (x=-74..-22, NEVER crossing her front lap!) -->
+        <path d="M -72,-96 C -54,-98 -36,-97 -24,-92 C -18,-89 -18,-82 -24,-80 C -30,-79 -36,-83 -42,-83 L -70,-84 Z" fill="#4a2419" stroke="#d4af37" stroke-width="2.2"/>
+        <circle cx="-24" cy="-86" r="4.8" fill="#d4af37" stroke="#7d5910" stroke-width="1.2"/>
+        <!-- Turned Front Armrest Support Post down to left cushion frame -->
+        <path d="M -36,-83 C -38,-73 -37,-66 -35,-58 L -26,-58 C -27,-66 -27,-73 -27,-83 Z" fill="#3a1c14" stroke="#d4af37" stroke-width="1.5"/>
       </g>`
     : "";
 
