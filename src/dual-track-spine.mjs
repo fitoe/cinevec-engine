@@ -398,9 +398,10 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
     const filmEnd = round2(audioCursor + Math.max(0.5, tailHold));
 
     const vList = visualPlan.visual_timeline;
+    const MIN_IMPACT_CUT_SEC = 0.55;
     vList.forEach((vSpec, idx) => {
       const isLast = idx === vList.length - 1;
-      const remainingMin = (vList.length - 1 - idx) * 0.9;
+      const remainingMin = (vList.length - 1 - idx) * MIN_IMPACT_CUT_SEC;
       const maxAllowedEnd = round2(filmEnd - remainingMin);
 
       let targetEnd = cursor + 3.0;
@@ -421,8 +422,8 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
 
       const clampedEnd = isLast
         ? filmEnd
-        : round2(Math.max(cursor + 0.9, Math.min(maxAllowedEnd, targetEnd)));
-      const dur = round2(Math.max(0.9, clampedEnd - cursor));
+        : round2(Math.max(cursor + MIN_IMPACT_CUT_SEC, Math.min(maxAllowedEnd, targetEnd)));
+      const dur = round2(Math.max(MIN_IMPACT_CUT_SEC, clampedEnd - cursor));
 
       const mid = cursor + dur * 0.5;
       const overlappingCues = spine.cues

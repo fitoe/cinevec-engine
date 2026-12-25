@@ -271,6 +271,65 @@ export function runDeterministicFactCheck(plan, spine = null) {
     }
   }
 
+  // Axis 6F · FACT-NO-ZOOM-PINGPONG: Prevent lazy fake-camera "zoom in / zoom out" ping-pong on identical stage_plate + actor + view!
+  let zoomPingPongCount = 0;
+  const pingPongByScene = new Map();
+  for (let i = 1; i < shots.length; i++) {
+    const prev = shots[i - 1];
+    const cur = shots[i];
+    if (prev.scene !== cur.scene) continue;
+    if (prev.svg || cur.svg) continue;
+    const pa = prev.actors || [];
+    const ca = cur.actors || [];
+    if (pa.length === 1 && ca.length === 1) {
+      const samePlate = (prev.stage_plate || prev.stage_id) === (cur.stage_plate || cur.stage_id);
+      const sameActor = pa[0].cast_id === ca[0].cast_id;
+      const sameAngle = (pa[0].view || "three_quarter") === (ca[0].view || "three_quarter")
+        && (pa[0].facing ?? 1) === (ca[0].facing ?? 1);
+      const isSpecialAngle = prev.grammar === "MIRROR_POV" || cur.grammar === "MIRROR_POV" || cur.allow_zoom_cut;
+      if (samePlate && sameActor && sameAngle && !isSpecialAngle) {
+        zoomPingPongCount++;
+        const sc = cur.scene || "sc01";
+        pingPongByScene.set(sc, (pingPongByScene.get(sc) || 0) + 1);
+      }
+    }
+  }
+  for (const [sc, cnt] of pingPongByScene.entries()) {
+    if (cnt >= 3) {
+      violations.push(`[FACT-NO-ZOOM-PINGPONG] Scene '${sc}' has ${cnt} same-angle zoom ping-pong cuts on the same plate & actor view — use multi-angle coverage, cutaways, or reverse angles instead of zooming in/out!`);
+    } else if (cnt > 0) {
+      warnings.push(`[FACT-NO-ZOOM-PINGPONG] Scene '${sc}' has ${cnt} same-angle zoom cut(s); consider alternating camera perspective.`);
+    }
+  }
+
+  // Axis 6G · FACT-SCENE-BEAT-SYNC: Voice cues from scene X must NOT play over shots belonging to a different scene Y (> 1.2s overlap)!
+  let sceneSyncChecked = 0;
+  if (cues.length > 0 && voices.length > 0) {
+    const cueSceneById = new Map(cues.map((c) => [c.id, c.scene]));
+    for (const v of voices) {
+      const cueScene = cueSceneById.get(v.id);
+      if (!cueScene) continue;
+      const vStart = Number(v.start || 0);
+      const vEnd = vStart + Number(v.duration || 0);
+      for (const s of shots) {
+        if (!s.scene || s.scene === cueScene) continue;
+        const overlap = Math.min(Number(s.end || 0), vEnd) - Math.max(Number(s.start || 0), vStart);
+        if (overlap > 1.2) {
+          sceneSyncChecked++;
+          violations.push(`[FACT-SCENE-BEAT-SYNC] Voice cue ${v.id} (scene '${cueScene}': "${String(v.line || "").slice(0, 18)}...") drifts ${overlap.toFixed(1)}s onto shot ${s.id} (scene '${s.scene}') — bind shot cut_at to the cue's own scene!`);
+        }
+      }
+    }
+  }
+
+  // Axis 6H · FACT-MONTAGE-RHYTHM: Measure pacing contrast (min/max shot duration spread)
+  const durs = shots.map((s) => Number(s.end || 0) - Number(s.start || 0)).filter((d) => d > 0);
+  const minShotDur = durs.length ? Math.round(Math.min(...durs) * 100) / 100 : 0;
+  const maxShotDur = durs.length ? Math.round(Math.max(...durs) * 100) / 100 : 0;
+  if (shots.length >= 15 && (maxShotDur - minShotDur) < 1.5) {
+    warnings.push(`[FACT-MONTAGE-RHYTHM] Shot durations are metronomic (${minShotDur}s..${maxShotDur}s); vary pacing with long takes (4.5-6s) and fast impact cuts (0.6-1.2s).`);
+  }
+
   return {
     passed: violations.length === 0,
     gate: `L4-FACT-CHECK:${plan?.project || "unknown"}`,
@@ -282,6 +341,9 @@ export function runDeterministicFactCheck(plan, spine = null) {
       castChecked,
       propsChecked,
       locoChecked,
+      zoomPingPongCount,
+      sceneSyncChecked,
+      pacingRangeSec: `${minShotDur}..${maxShotDur}`,
       visualRubricAxes: VISUAL_FACT_CHECK_RUBRIC.length,
     },
     visualRubric: VISUAL_FACT_CHECK_RUBRIC,
