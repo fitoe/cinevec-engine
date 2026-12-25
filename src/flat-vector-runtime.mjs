@@ -1164,9 +1164,10 @@ export function evaluateIntraShotActing(beats, localT, view, speechLevel, fallba
 /**
  * Hand-Socket Prop Library (`embroidery`, `baby_bundle`, `dagger`, `heart_box`, `lantern`, `apple`)
  */
-function renderHandSocketPropSvg(propKind, sideSign, uid) {
+function renderHandSocketPropSvg(propKind, sideSign, uid, worldArmDeg = 0) {
   const p = String(propKind || "").toLowerCase();
   if (!p || p === "none") return "";
+  const levelRot = (-Number(worldArmDeg || 0)).toFixed(1);
   if (p === "embroidery") {
     if (sideSign < 0) {
       // Left hand holds wooden embroidery hoop with white linen & 3 crimson stitched drops
@@ -1192,8 +1193,8 @@ function renderHandSocketPropSvg(propKind, sideSign, uid) {
     </g>`;
   }
   if (p === "heart_box" && sideSign > 0) {
-    // 0.88H (64x46px) 3D perspective carved dark-walnut royal chest large enough to hold a heart & lungs!
-    return `<g id="${uid}_heart_box" transform="translate(-8, -4) rotate(-6)">
+    // 0.88H (64x46px) 3D perspective carved dark-walnut royal chest, GRAVITY-LEVELED (`levelRot`) so it never tilts sideways!
+    return `<g id="${uid}_heart_box" transform="translate(0, 6) rotate(${levelRot}) translate(4, -6)">
       <!-- Drop shadow -->
       <ellipse cx="4" cy="24" rx="34" ry="8" fill="#09070f" opacity="0.35"/>
       <!-- 3D Raised Bevel Lid (Top face) -->
@@ -1212,14 +1213,14 @@ function renderHandSocketPropSvg(propKind, sideSign, uid) {
     </g>`;
   }
   if (p === "apple" && sideSign > 0) {
-    return `<g transform="translate(0, 8)">
+    return `<g transform="translate(0, 8) rotate(${levelRot})">
       <circle cx="0" cy="2" r="8.5" fill="#c81e2b"/>
       <circle cx="-2.8" cy="-0.8" r="2.6" fill="#ff8a93" opacity="0.65"/>
       <path d="M 0,-6.5 Q 2,-11 5,-10" fill="none" stroke="#4a2e1b" stroke-width="1.6"/>
     </g>`;
   }
   if (p === "lantern" && sideSign > 0) {
-    return `<g transform="translate(0, 9)">
+    return `<g transform="translate(0, 9) rotate(${levelRot})">
       <circle cx="0" cy="14" r="16" fill="#ffd98a" opacity="0.24"/>
       <rect x="-7" y="4" width="14" height="20" rx="3" fill="#232938" stroke="#d4af37" stroke-width="1.6"/>
       <rect x="-4.5" y="7" width="9" height="14" rx="2" fill="#ffe699"/>
@@ -1352,12 +1353,12 @@ export function renderHighCraftActorSvg({
     </g>`;
   };
 
-  const renderHand = (skinFill, sideSign) => {
+  const renderHand = (skinFill, sideSign, worldArmDeg) => {
     const tx = sideSign * 6.4;
     return `<g transform="translate(0, 35)">
       <path d="M -5.5,-2 C -7.5,3 -6.8,10 -1,11.5 C 4.5,12 7.5,7 6.5,1 C 6,-2 3,-3 -5.5,-2 Z" fill="${skinFill}" stroke="${c.skinShadow}" stroke-width="1.0"/>
       <ellipse cx="${tx.toFixed(1)}" cy="2.5" rx="3.1" ry="5.0" fill="${skinFill}" stroke="${c.skinShadow}" stroke-width="0.9" transform="rotate(${sideSign * -28} ${tx.toFixed(1)} 2.5)"/>
-      ${renderHandSocketPropSvg(activeProp, sideSign, uid)}
+      ${renderHandSocketPropSvg(activeProp, sideSign, uid, worldArmDeg)}
     </g>`;
   };
 
@@ -1365,6 +1366,7 @@ export function renderHighCraftActorSvg({
     const skinFill = isDark ? c.skinShadow : c.skin;
     const armTopFill = isLongSleeve ? (isDark ? c.topShadow : c.top) : skinFill;
     const cuffCol = isDark ? c.accentShadow : c.accent;
+    const worldArmDeg = (pose.torsoLean || 0) + armDeg + forearmDeg;
     const sleeveCap = spec.hasPuffSleeves
       ? `<ellipse cx="0" cy="8" rx="16.8" ry="18.8" fill="${isDark ? c.topShadow : c.top}"/>
          <path d="M ${-5 * sideSign},2 Q ${-9 * sideSign},10 ${-5 * sideSign},18" fill="none" stroke="${cuffCol}" stroke-width="3.6" stroke-linecap="round"/>
@@ -1377,7 +1379,7 @@ export function renderHighCraftActorSvg({
       <g transform="translate(0, 48) rotate(${forearmDeg.toFixed(1)})">
         <path d="M -5.4,0 L -4.3,34 A 4.3,4.3 0 0,0 4.3,34 L 5.4,0 Z" fill="${armTopFill}"/>
         ${isLongSleeve ? `<rect x="-5.2" y="29" width="10.4" height="5" rx="2" fill="${cuffCol}"/>` : ""}
-        ${renderHand(skinFill, sideSign)}
+        ${renderHand(skinFill, sideSign, worldArmDeg)}
       </g>
     </g>`;
   };

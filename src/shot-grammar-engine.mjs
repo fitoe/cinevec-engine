@@ -216,35 +216,38 @@ export function renderForegroundDepthFrameSvg(moodKey = "neutral_cinema", uid = 
   const occ = String(fgOccluder || "").toLowerCase();
   if (moodKey === "enchanted_forest") {
     const midTrunk = occ === "pass_trunks"
-      ? `<g opacity="0.95">
+      ? `<g>
           <path d="M 488,-20 C 498,190 482,460 462,740 L 558,740 C 540,465 548,195 562,-20 Z" fill="#040b0f"/>
           <path d="M 556,-20 C 544,195 538,465 554,740" fill="none" stroke="#5ec4b6" stroke-width="2.6" opacity="0.34"/>
           <path d="M 488,120 Q 410,165 350,145 Q 415,135 490,95 Z" fill="#040b0f"/>
         </g>`
       : "";
-    return `<g id="${uid}_depth_frame" opacity="0.90">
+    return `<g id="${uid}_depth_frame">
       <path d="M -45,740 L -45,-20 L 118,-20 C 92,190 88,450 132,740 Z" fill="#040b0f"/>
       <path d="M 116,-20 C 90,190 86,450 130,740" fill="none" stroke="#5ec4b6" stroke-width="2.4" opacity="0.30"/>
       <path d="M 1325,740 L 1325,-20 L 1168,-20 C 1196,210 1194,460 1146,740 Z" fill="#040b0f"/>
       <path d="M 1170,-20 C 1198,210 1196,460 1148,740" fill="none" stroke="#5ec4b6" stroke-width="2.2" opacity="0.26"/>
-      <path d="M -30,735 Q 85,630 225,735 Z M 1045,735 Q 1185,625 1315,735 Z" fill="#051116" opacity="0.88"/>
-      <path d="M -20,-15 L 280,-15 Q 165,55 82,132 L -20,185 Z" fill="#040b0f" opacity="0.82"/>
-      <path d="M 1300,-15 L 1010,-15 Q 1135,55 1212,132 L 1300,185 Z" fill="#040b0f" opacity="0.82"/>
+      <path d="M -30,735 Q 85,630 225,735 Z M 1045,735 Q 1185,625 1315,735 Z" fill="#051116"/>
+      <path d="M -20,-15 L 280,-15 Q 165,55 82,132 L -20,185 Z" fill="#040b0f"/>
+      <path d="M 1300,-15 L 1010,-15 Q 1135,55 1212,132 L 1300,185 Z" fill="#040b0f"/>
       ${midTrunk}
     </g>`;
   }
   if (moodKey === "royal_hall") {
     const midPillar = occ === "hall_pillar"
-      ? `<g opacity="0.94">
-          <rect x="905" y="-20" width="76" height="760" fill="#06050d"/>
-          <line x1="905" y1="-20" x2="905" y2="740" stroke="#c89eff" stroke-width="2.4" opacity="0.34"/>
-          <rect x="895" y="655" width="96" height="85" rx="4" fill="#05040a"/>
+      ? `<g>
+          <!-- 100% opaque solid sculpted Gothic stone column (never semi-transparent!) -->
+          <rect x="905" y="-20" width="76" height="760" fill="#090714"/>
+          <rect x="916" y="-20" width="16" height="760" fill="#130e24"/>
+          <rect x="946" y="-20" width="10" height="760" fill="#05040c"/>
+          <line x1="905" y1="-20" x2="905" y2="740" stroke="#c89eff" stroke-width="2.4" opacity="0.36"/>
+          <rect x="895" y="655" width="96" height="85" rx="4" fill="#07050f" stroke="#2c1d45" stroke-width="1.6"/>
         </g>`
       : "";
-    return `<g id="${uid}_depth_frame" opacity="0.82">
-      <path d="M -35,0 L 98,0 Q 76,220 72,480 L 92,720 L -35,720 Z" fill="#06050d"/>
+    return `<g id="${uid}_depth_frame">
+      <path d="M -35,0 L 98,0 Q 76,220 72,480 L 92,720 L -35,720 Z" fill="#07050f"/>
       <path d="M 96,0 Q 74,220 70,480 L 90,720" fill="none" stroke="#c89eff" stroke-width="2.0" opacity="0.28"/>
-      <path d="M 1315,0 L 1184,0 Q 1206,220 1210,480 L 1190,720 L 1315,720 Z" fill="#06050d"/>
+      <path d="M 1315,0 L 1184,0 Q 1206,220 1210,480 L 1190,720 L 1315,720 Z" fill="#07050f"/>
       <circle cx="96" cy="585" r="46" fill="#ffb86b" opacity="0.12"/>
       <circle cx="1184" cy="585" r="46" fill="#ffb86b" opacity="0.12"/>
       ${midPillar}
@@ -252,12 +255,14 @@ export function renderForegroundDepthFrameSvg(moodKey = "neutral_cinema", uid = 
   }
   if (moodKey === "winter_palace") {
     const mullion = occ === "window_mullion"
-      ? `<g opacity="0.88">
-          <rect x="862" y="-20" width="38" height="760" fill="#080c16"/>
+      ? `<g>
+          <!-- 100% opaque solid carved ebony window mullion -->
+          <rect x="862" y="-20" width="38" height="760" fill="#0a0d17"/>
+          <rect x="870" y="-20" width="8" height="760" fill="#181f33"/>
           <line x1="862" y1="-20" x2="862" y2="740" stroke="#b5dcff" stroke-width="2.2" opacity="0.36"/>
         </g>`
       : "";
-    return `<g id="${uid}_depth_frame" opacity="0.72">
+    return `<g id="${uid}_depth_frame">
       <path d="M -30,0 L 94,0 C 78,210 68,460 88,720 L -30,720 Z" fill="#0a0e1a"/>
       <path d="M 92,0 C 76,210 66,460 86,720" fill="none" stroke="#b5dcff" stroke-width="2.0" opacity="0.32"/>
       <path d="M 1310,0 L 1192,0 C 1208,210 1216,460 1198,720 L 1310,720 Z" fill="#0a0e1a"/>
