@@ -712,35 +712,139 @@ export function normalizeActorSpec(raw = {}) {
   };
 }
 
+export const ACTOR_STYLE_PACKS = {
+  classic: {
+    id: "classic",
+    label: "经典圆润绘本风",
+    propScaleX: 1.0,
+    propScaleY: 1.0,
+    headScale: 1.0,
+    lineCol: "none",
+    lineW: "0",
+    eyeRxMul: 1.0,
+    eyeRyMul: 1.0,
+  },
+  storybook_cinema: {
+    id: "storybook_cinema",
+    label: "欧美电影绘本风",
+    propScaleX: 0.90,
+    propScaleY: 1.07,
+    headScale: 0.85,
+    lineCol: "#241720",
+    lineW: "1.65",
+    eyeRxMul: 1.02,
+    eyeRyMul: 1.04,
+  },
+  anime_cel: {
+    id: "anime_cel",
+    label: "日系赛璐璐动漫风（大眼高光 + 尖下巴 + 天使光环发丝）",
+    propScaleX: 0.86,
+    propScaleY: 1.10,
+    headScale: 0.82,
+    lineCol: "#1B1424",
+    lineW: "1.55",
+    eyeRxMul: 1.24,
+    eyeRyMul: 1.32,
+  },
+  gothic_woodcut: {
+    id: "gothic_woodcut",
+    label: "暗黑哥特木刻风（削瘦修长 + 烟熏深眼眶 + 粗墨刻线）",
+    propScaleX: 0.80,
+    propScaleY: 1.14,
+    headScale: 0.84,
+    lineCol: "#0D0812",
+    lineW: "2.45",
+    eyeRxMul: 1.14,
+    eyeRyMul: 0.88,
+  },
+  paper_cutout: {
+    id: "paper_cutout",
+    label: "民族剪纸绘本风（几何装饰眼 + 圆形腮红 + 纸艺边线）",
+    propScaleX: 0.94,
+    propScaleY: 1.05,
+    headScale: 0.90,
+    lineCol: "#3B261C",
+    lineW: "1.2",
+    eyeRxMul: 1.16,
+    eyeRyMul: 0.96,
+  },
+};
+
+export function resolveActorStylePack(styleId) {
+  return ACTOR_STYLE_PACKS[styleId] || ACTOR_STYLE_PACKS.classic;
+}
+
 /**
- * Commercial Storybook Eye with FACS Eyelid Mood & Directional Gaze (gazeX/gazeY)
+ * Commercial Storybook Eye with FACS Eyelid Mood, Directional Gaze & Style-Pack Renderer
  */
-function renderIllustratedEye(cx, cy, rx, ry, irisCol, lashCol, skinShadow, blink, isShock, isFemale, wingDir = 1, gazeX = 0, gazeY = 0, lidDrop = 0, hasTear = false) {
+function renderIllustratedEye(cx, cy, rx, ry, irisCol, lashCol, skinShadow, blink, isShock, isFemale, wingDir = 1, gazeX = 0, gazeY = 0, lidDrop = 0, hasTear = false, styleId = "classic") {
+  const pack = resolveActorStylePack(styleId);
+  const erx = rx * pack.eyeRxMul;
+  const ery = ry * pack.eyeRyMul;
   if (blink) {
-    return `<path d="M ${(cx - rx).toFixed(1)},${cy} Q ${cx},${(cy + 3.4).toFixed(1)} ${(cx + rx).toFixed(1)},${cy}" fill="none" stroke="${lashCol}" stroke-width="2.4" stroke-linecap="round"/>`;
+    return `<path d="M ${(cx - erx).toFixed(1)},${cy} Q ${cx},${(cy + 3.4).toFixed(1)} ${(cx + erx).toFixed(1)},${cy}" fill="none" stroke="${lashCol}" stroke-width="${styleId === "gothic_woodcut" ? "3.0" : "2.4"}" stroke-linecap="round"/>`;
   }
-  const pScale = isShock ? 0.44 : 0.66;
-  const ix = cx + gazeX * rx * 0.34;
-  const iy = cy + 0.4 + gazeY * ry * 0.28;
-  const crease = `<path d="M ${(cx - rx * 0.9).toFixed(1)},${(cy - ry - 3.0).toFixed(1)} Q ${cx.toFixed(1)},${(cy - ry - 5.2).toFixed(1)} ${(cx + rx * 0.9).toFixed(1)},${(cy - ry - 2.6).toFixed(1)}" fill="none" stroke="${skinShadow}" stroke-width="1.25" opacity="0.72" stroke-linecap="round"/>`;
-  const lashPath = isFemale
-    ? `<path d="M ${(cx - rx - 1.0).toFixed(1)},${(cy - 0.8 + lidDrop * 2.5).toFixed(1)} Q ${cx.toFixed(1)},${(cy - ry - 2.6 + lidDrop * 4.5).toFixed(1)} ${(cx + rx + 2.6 * wingDir).toFixed(1)},${(cy - 3.0 + lidDrop * 2.0).toFixed(1)}" fill="none" stroke="${lashCol}" stroke-width="2.7" stroke-linecap="round"/>`
-    : `<path d="M ${(cx - rx - 0.5).toFixed(1)},${(cy - 0.8 + lidDrop * 2.0).toFixed(1)} Q ${cx.toFixed(1)},${(cy - ry - 1.9 + lidDrop * 4.0).toFixed(1)} ${(cx + rx + 0.5).toFixed(1)},${(cy - 0.8 + lidDrop * 2.0).toFixed(1)}" fill="none" stroke="${lashCol}" stroke-width="2.3" stroke-linecap="round"/>`;
-  const heavyLid = lidDrop > 0.05
-    ? `<path d="M ${(cx - rx * 1.25).toFixed(1)},${(cy - ry * 1.2).toFixed(1)} L ${(cx + rx * 1.25).toFixed(1)},${(cy - ry * 1.2).toFixed(1)} L ${(cx + rx * 1.25).toFixed(1)},${(cy - ry * (1.0 - lidDrop * 0.95)).toFixed(1)} Q ${cx.toFixed(1)},${(cy - ry * (0.75 - lidDrop * 1.05)).toFixed(1)} ${(cx - rx * 1.25).toFixed(1)},${(cy - ry * (1.0 - lidDrop * 0.95)).toFixed(1)} Z" fill="${skinShadow}" opacity="0.92"/>`
-    : "";
+  const pScale = isShock ? 0.42 : styleId === "gothic_woodcut" ? 0.48 : 0.66;
+  const ix = cx + gazeX * erx * 0.32;
+  const iy = cy + 0.4 + gazeY * ery * 0.26;
   const tearSvg = hasTear
-    ? `<path d="M ${(cx + wingDir * rx * 0.65).toFixed(1)},${(cy + ry * 0.85).toFixed(1)} Q ${(cx + wingDir * rx * 0.95).toFixed(1)},${(cy + ry * 1.85).toFixed(1)} ${(cx + wingDir * rx * 0.55).toFixed(1)},${(cy + ry * 2.25).toFixed(1)} Q ${(cx + wingDir * rx * 0.25).toFixed(1)},${(cy + ry * 1.75).toFixed(1)} ${(cx + wingDir * rx * 0.65).toFixed(1)},${(cy + ry * 0.85).toFixed(1)} Z" fill="#cdeeff" opacity="0.88"/>`
+    ? `<path d="M ${(cx + wingDir * erx * 0.65).toFixed(1)},${(cy + ery * 0.85).toFixed(1)} Q ${(cx + wingDir * erx * 0.95).toFixed(1)},${(cy + ery * 1.85).toFixed(1)} ${(cx + wingDir * erx * 0.55).toFixed(1)},${(cy + ery * 2.25).toFixed(1)} Q ${(cx + wingDir * erx * 0.25).toFixed(1)},${(cy + ery * 1.75).toFixed(1)} ${(cx + wingDir * erx * 0.65).toFixed(1)},${(cy + ery * 0.85).toFixed(1)} Z" fill="#cdeeff" opacity="0.88"/>`
+    : "";
+
+  if (styleId === "anime_cel") {
+    // Large luminous Japanese cel-anime eye: tall glossy iris, lower-crescent bounce light, crisp winged upper lash, dual star catchlights
+    const topLash = `<path d="M ${(cx - erx * 1.25).toFixed(1)},${(cy - ery * 0.2 + lidDrop * 3).toFixed(1)} Q ${cx.toFixed(1)},${(cy - ery * 1.32 + lidDrop * 4.5).toFixed(1)} ${(cx + erx * 1.32 * wingDir + (wingDir < 0 ? 0 : 1.5)).toFixed(1)},${(cy - ery * 0.35 + lidDrop * 2).toFixed(1)}" fill="none" stroke="#140f1d" stroke-width="${isFemale ? "3.2" : "2.6"}" stroke-linecap="round"/>`;
+    const doubleCrease = `<path d="M ${(cx - erx * 0.82).toFixed(1)},${(cy - ery * 1.48).toFixed(1)} Q ${cx.toFixed(1)},${(cy - ery * 1.72).toFixed(1)} ${(cx + erx * 0.82).toFixed(1)},${(cy - ery * 1.42).toFixed(1)}" fill="none" stroke="${skinShadow}" stroke-width="1.2" opacity="0.78" stroke-linecap="round"/>`;
+    return `
+      ${doubleCrease}
+      <path d="M ${(cx - erx * 1.15).toFixed(1)},${(cy + ery * 0.1).toFixed(1)} Q ${cx.toFixed(1)},${(cy - ery * 1.2).toFixed(1)} ${(cx + erx * 1.15).toFixed(1)},${(cy + ery * 0.1).toFixed(1)} Q ${cx.toFixed(1)},${(cy + ery * 1.15).toFixed(1)} ${(cx - erx * 1.15).toFixed(1)},${(cy + ery * 0.1).toFixed(1)} Z" fill="#ffffff"/>
+      <ellipse cx="${ix.toFixed(1)}" cy="${(iy + 0.5).toFixed(1)}" rx="${(erx * 0.78).toFixed(1)}" ry="${(ery * 0.94).toFixed(1)}" fill="${irisCol}"/>
+      <path d="M ${(ix - erx * 0.75).toFixed(1)},${(iy - ery * 0.12).toFixed(1)} Q ${ix.toFixed(1)},${(iy - ery * 0.95).toFixed(1)} ${(ix + erx * 0.75).toFixed(1)},${(iy - ery * 0.12).toFixed(1)} Z" fill="#0e0b1a" opacity="0.46"/>
+      <ellipse cx="${ix.toFixed(1)}" cy="${(iy + ery * 0.38).toFixed(1)}" rx="${(erx * 0.52).toFixed(1)}" ry="${(ery * 0.30).toFixed(1)}" fill="#ffffff" opacity="0.48"/>
+      <ellipse cx="${ix.toFixed(1)}" cy="${iy.toFixed(1)}" rx="${(erx * pScale * 0.55).toFixed(1)}" ry="${(ery * pScale * 0.65).toFixed(1)}" fill="#100d1c"/>
+      <circle cx="${(ix + erx * 0.34).toFixed(1)}" cy="${(iy - ery * 0.38).toFixed(1)}" r="${(erx * 0.34).toFixed(1)}" fill="#ffffff"/>
+      <circle cx="${(ix - erx * 0.30).toFixed(1)}" cy="${(iy + ery * 0.36).toFixed(1)}" r="${(erx * 0.18).toFixed(1)}" fill="#ffffff" opacity="0.9"/>
+      ${topLash}${tearSvg}`;
+  }
+
+  if (styleId === "gothic_woodcut") {
+    // Dramatic Tim Burton / Nordic woodcut smoky eye socket + intense small iris + bold dark liner
+    return `
+      <ellipse cx="${cx.toFixed(1)}" cy="${(cy + 0.8).toFixed(1)}" rx="${(erx * 1.48).toFixed(1)}" ry="${(ery * 1.42).toFixed(1)}" fill="#2a1d36" opacity="0.34"/>
+      <path d="M ${(cx - erx * 1.25).toFixed(1)},${(cy + 0.8).toFixed(1)} L ${cx.toFixed(1)},${(cy - ery * 1.15).toFixed(1)} L ${(cx + erx * 1.28).toFixed(1)},${(cy - 0.8).toFixed(1)} L ${cx.toFixed(1)},${(cy + ery * 1.05).toFixed(1)} Z" fill="#f5f0ea" stroke="#0d0812" stroke-width="2.4" stroke-linejoin="round"/>
+      <circle cx="${ix.toFixed(1)}" cy="${iy.toFixed(1)}" r="${(Math.min(erx, ery) * 0.68).toFixed(1)}" fill="${irisCol}" stroke="#0d0812" stroke-width="1.2"/>
+      <circle cx="${ix.toFixed(1)}" cy="${iy.toFixed(1)}" r="${(Math.min(erx, ery) * 0.34).toFixed(1)}" fill="#08050c"/>
+      <circle cx="${(ix + erx * 0.22).toFixed(1)}" cy="${(iy - ery * 0.24).toFixed(1)}" r="${(erx * 0.18).toFixed(1)}" fill="#ffffff"/>
+      ${tearSvg}`;
+  }
+
+  if (styleId === "paper_cutout") {
+    // Song-of-the-Sea geometric decorative almond eye with clean concentric iris ring
+    return `
+      <path d="M ${(cx - erx * 1.22).toFixed(1)},${cy.toFixed(1)} Q ${cx.toFixed(1)},${(cy - ery * 1.28).toFixed(1)} ${(cx + erx * 1.22).toFixed(1)},${cy.toFixed(1)} Q ${cx.toFixed(1)},${(cy + ery * 1.18).toFixed(1)} ${(cx - erx * 1.22).toFixed(1)},${cy.toFixed(1)} Z" fill="#fffdf8" stroke="#3b261c" stroke-width="1.6"/>
+      <circle cx="${ix.toFixed(1)}" cy="${iy.toFixed(1)}" r="${(Math.min(erx, ery) * 0.86).toFixed(1)}" fill="${irisCol}"/>
+      <circle cx="${ix.toFixed(1)}" cy="${iy.toFixed(1)}" r="${(Math.min(erx, ery) * 0.56).toFixed(1)}" fill="none" stroke="#fffdf8" stroke-width="1.1" opacity="0.55"/>
+      <circle cx="${ix.toFixed(1)}" cy="${iy.toFixed(1)}" r="${(Math.min(erx, ery) * 0.42).toFixed(1)}" fill="#1c120d"/>
+      <circle cx="${(ix + erx * 0.24).toFixed(1)}" cy="${(iy - ery * 0.26).toFixed(1)}" r="${(erx * 0.22).toFixed(1)}" fill="#fffdf8"/>
+      ${tearSvg}`;
+  }
+
+  const crease = `<path d="M ${(cx - erx * 0.9).toFixed(1)},${(cy - ery - 3.0).toFixed(1)} Q ${cx.toFixed(1)},${(cy - ery - 5.2).toFixed(1)} ${(cx + erx * 0.9).toFixed(1)},${(cy - ery - 2.6).toFixed(1)}" fill="none" stroke="${skinShadow}" stroke-width="1.25" opacity="0.72" stroke-linecap="round"/>`;
+  const lashPath = isFemale
+    ? `<path d="M ${(cx - erx - 1.0).toFixed(1)},${(cy - 0.8 + lidDrop * 2.5).toFixed(1)} Q ${cx.toFixed(1)},${(cy - ery - 2.6 + lidDrop * 4.5).toFixed(1)} ${(cx + erx + 2.6 * wingDir).toFixed(1)},${(cy - 3.0 + lidDrop * 2.0).toFixed(1)}" fill="none" stroke="${lashCol}" stroke-width="2.7" stroke-linecap="round"/>`
+    : `<path d="M ${(cx - erx - 0.5).toFixed(1)},${(cy - 0.8 + lidDrop * 2.0).toFixed(1)} Q ${cx.toFixed(1)},${(cy - ery - 1.9 + lidDrop * 4.0).toFixed(1)} ${(cx + erx + 0.5).toFixed(1)},${(cy - 0.8 + lidDrop * 2.0).toFixed(1)}" fill="none" stroke="${lashCol}" stroke-width="2.3" stroke-linecap="round"/>`;
+  const heavyLid = lidDrop > 0.05
+    ? `<path d="M ${(cx - erx * 1.25).toFixed(1)},${(cy - ery * 1.2).toFixed(1)} L ${(cx + erx * 1.25).toFixed(1)},${(cy - ery * 1.2).toFixed(1)} L ${(cx + erx * 1.25).toFixed(1)},${(cy - ery * (1.0 - lidDrop * 0.95)).toFixed(1)} Q ${cx.toFixed(1)},${(cy - ery * (0.75 - lidDrop * 1.05)).toFixed(1)} ${(cx - erx * 1.25).toFixed(1)},${(cy - ery * (1.0 - lidDrop * 0.95)).toFixed(1)} Z" fill="${skinShadow}" opacity="0.92"/>`
     : "";
   return `
     ${crease}
-    <ellipse cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" rx="${(rx * 1.2).toFixed(1)}" ry="${(ry * 1.1).toFixed(1)}" fill="#fffaf7"/>
-    <ellipse cx="${ix.toFixed(1)}" cy="${iy.toFixed(1)}" rx="${(rx * 0.86).toFixed(1)}" ry="${(ry * 0.92).toFixed(1)}" fill="${irisCol}"/>
-    <path d="M ${(ix - rx * 0.62).toFixed(1)},${(iy + ry * 0.22).toFixed(1)} Q ${ix.toFixed(1)},${(iy + ry * 0.84).toFixed(1)} ${(ix + rx * 0.62).toFixed(1)},${(iy + ry * 0.22).toFixed(1)} Q ${ix.toFixed(1)},${(iy + ry * 0.50).toFixed(1)} ${(ix - rx * 0.62).toFixed(1)},${(iy + ry * 0.22).toFixed(1)} Z" fill="#ffffff" opacity="0.34"/>
-    <ellipse cx="${ix.toFixed(1)}" cy="${iy.toFixed(1)}" rx="${(rx * pScale * 0.72).toFixed(1)}" ry="${(ry * pScale * 0.76).toFixed(1)}" fill="#121624"/>
-    <path d="M ${(cx - rx * 1.12).toFixed(1)},${(cy - ry * 0.4).toFixed(1)} Q ${cx.toFixed(1)},${(cy - ry * 1.05).toFixed(1)} ${(cx + rx * 1.12).toFixed(1)},${(cy - ry * 0.4).toFixed(1)} Q ${cx.toFixed(1)},${(cy - ry * 0.65).toFixed(1)} ${(cx - rx * 1.12).toFixed(1)},${(cy - ry * 0.4).toFixed(1)} Z" fill="#181c2e" opacity="0.22"/>
-    <circle cx="${(ix + rx * 0.30).toFixed(1)}" cy="${(iy - ry * 0.34).toFixed(1)}" r="${(rx * 0.28).toFixed(1)}" fill="#ffffff"/>
-    <circle cx="${(ix - rx * 0.26).toFixed(1)}" cy="${(iy + ry * 0.34).toFixed(1)}" r="${(rx * 0.14).toFixed(1)}" fill="#ffffff" opacity="0.78"/>
+    <ellipse cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" rx="${(erx * 1.2).toFixed(1)}" ry="${(ery * 1.1).toFixed(1)}" fill="#fffaf7"/>
+    <ellipse cx="${ix.toFixed(1)}" cy="${iy.toFixed(1)}" rx="${(erx * 0.86).toFixed(1)}" ry="${(ery * 0.92).toFixed(1)}" fill="${irisCol}"/>
+    <path d="M ${(ix - erx * 0.62).toFixed(1)},${(iy + ery * 0.22).toFixed(1)} Q ${ix.toFixed(1)},${(iy + ery * 0.84).toFixed(1)} ${(ix + erx * 0.62).toFixed(1)},${(iy + ery * 0.22).toFixed(1)} Q ${ix.toFixed(1)},${(iy + ery * 0.50).toFixed(1)} ${(ix - erx * 0.62).toFixed(1)},${(iy + ery * 0.22).toFixed(1)} Z" fill="#ffffff" opacity="0.34"/>
+    <ellipse cx="${ix.toFixed(1)}" cy="${iy.toFixed(1)}" rx="${(erx * pScale * 0.72).toFixed(1)}" ry="${(ery * pScale * 0.76).toFixed(1)}" fill="#121624"/>
+    <path d="M ${(cx - erx * 1.12).toFixed(1)},${(cy - ery * 0.4).toFixed(1)} Q ${cx.toFixed(1)},${(cy - ery * 1.05).toFixed(1)} ${(cx + erx * 1.12).toFixed(1)},${(cy - ery * 0.4).toFixed(1)} Q ${cx.toFixed(1)},${(cy - ery * 0.65).toFixed(1)} ${(cx - erx * 1.12).toFixed(1)},${(cy - ery * 0.4).toFixed(1)} Z" fill="#181c2e" opacity="0.22"/>
+    <circle cx="${(ix + erx * 0.30).toFixed(1)}" cy="${(iy - ery * 0.34).toFixed(1)}" r="${(erx * 0.28).toFixed(1)}" fill="#ffffff"/>
+    <circle cx="${(ix - erx * 0.26).toFixed(1)}" cy="${(iy + ery * 0.34).toFixed(1)}" r="${(erx * 0.14).toFixed(1)}" fill="#ffffff" opacity="0.78"/>
     ${heavyLid}${lashPath}${tearSvg}`;
 }
 
@@ -863,12 +967,23 @@ function renderHighCraftHead(spec, view, t, mouthOpen, expr, uid, gaze = "center
     backHair = `<path d="M -44,-8 C -46,-50 -20,-62 0,-62 C 20,-62 46,-50 44,-8 C 44,18 28,32 16,32 L -16,32 C -28,32 -44,18 -44,-8 Z" fill="url(#${uid}_hair)"/>`;
   }
 
-  // Soft Gradient Face + Subtle Tinted Ink Jawline + Cheek Rim-Light
-  const face = isSide
-    ? `<path d="M -18,-34 C 14,-38 35,-24 34,2 C 33,22 16,35 -6,34 C -24,32 -30,14 -28,-6 Z" fill="url(#${uid}_skin)" stroke="${c.skinShadow}" stroke-width="1.3"/>
-       <path d="M 28,-22 C 34,-12 34,8 26,20" fill="none" stroke="#ffffff" stroke-width="1.8" opacity="0.45" stroke-linecap="round"/>`
-    : `<path d="M -36,-14 C -36,-38 -18,-46 ${(fx * 0.3).toFixed(1)},-46 C ${(20 + fx * 0.3).toFixed(1)},-46 36,-38 36,-14 C 36,12 22,35 0,36 C -22,35 -36,12 -36,-14 Z" fill="url(#${uid}_skin)" stroke="${c.skinShadow}" stroke-width="1.3"/>
-       <path d="M 31,-14 C 32,4 24,22 12,30" fill="none" stroke="#ffffff" stroke-width="1.8" opacity="0.38" stroke-linecap="round"/>`;
+  const styleId = spec.artStyle || "classic";
+  // Style-specific Face Jaw Silhouette (delicate V-chin for anime_cel, sharp angular cheekbones for gothic_woodcut, clean oval for paper_cutout)
+  const faceStrokeCol = styleId === "gothic_woodcut" ? "#0d0812" : styleId === "anime_cel" ? "#261a2e" : styleId === "paper_cutout" ? "#3b261c" : c.skinShadow;
+  const faceStrokeW = styleId === "gothic_woodcut" ? "2.2" : styleId === "anime_cel" ? "1.45" : "1.3";
+  const face = styleId === "anime_cel"
+    ? (isSide
+      ? `<path d="M -18,-34 C 14,-38 34,-24 33,-2 L 36,6 L 29,14 C 24,26 12,37 -6,35 C -24,33 -30,14 -28,-6 Z" fill="url(#${uid}_skin)" stroke="${faceStrokeCol}" stroke-width="${faceStrokeW}"/>`
+      : `<path d="M -35,-16 C -35,-38 -18,-46 ${(fx * 0.3).toFixed(1)},-46 C ${(20 + fx * 0.3).toFixed(1)},-46 35,-38 35,-16 C 34,8 21,25 0,38 C -21,25 -34,8 -35,-16 Z" fill="url(#${uid}_skin)" stroke="${faceStrokeCol}" stroke-width="${faceStrokeW}"/>`)
+    : styleId === "gothic_woodcut"
+    ? (isSide
+      ? `<path d="M -18,-35 L 33,-24 L 35,4 L 22,28 L -4,38 L -28,14 Z" fill="url(#${uid}_skin)" stroke="${faceStrokeCol}" stroke-width="${faceStrokeW}" stroke-linejoin="round"/>`
+      : `<path d="M -34,-18 L -28,-42 L ${(fx * 0.3).toFixed(1)},-46 L 28,-42 L 34,-18 L 28,12 L 0,39 L -28,12 Z" fill="url(#${uid}_skin)" stroke="${faceStrokeCol}" stroke-width="${faceStrokeW}" stroke-linejoin="round"/>`)
+    : (isSide
+      ? `<path d="M -18,-34 C 14,-38 35,-24 34,2 C 33,22 16,35 -6,34 C -24,32 -30,14 -28,-6 Z" fill="url(#${uid}_skin)" stroke="${faceStrokeCol}" stroke-width="${faceStrokeW}"/>
+         <path d="M 28,-22 C 34,-12 34,8 26,20" fill="none" stroke="#ffffff" stroke-width="1.8" opacity="0.45" stroke-linecap="round"/>`
+      : `<path d="M -36,-14 C -36,-38 -18,-46 ${(fx * 0.3).toFixed(1)},-46 C ${(20 + fx * 0.3).toFixed(1)},-46 36,-38 36,-14 C 36,12 22,35 0,36 C -22,35 -36,12 -36,-14 Z" fill="url(#${uid}_skin)" stroke="${faceStrokeCol}" stroke-width="${faceStrokeW}"/>
+         <path d="M 31,-14 C 32,4 24,22 12,30" fill="none" stroke="#ffffff" stroke-width="1.8" opacity="0.38" stroke-linecap="round"/>`);
 
   // Layered Front Hair + Cheek-Framing Side Locks + Crown Gloss Ribbon
   let bangs = "";
@@ -935,9 +1050,9 @@ function renderHighCraftHead(spec, view, t, mouthOpen, expr, uid, gaze = "center
   };
 
   const eyes = (isSide
-    ? renderIllustratedEye(20, -2, 4.8, 6.2, iris, lash, c.skinShadow, blink, isShock, isFemale, 1, gazeX, gazeY, lidDrop, hasTear)
-    : renderIllustratedEye(-13 + fx, -2, 5.2, 6.4, iris, lash, c.skinShadow, blink, isShock, isFemale, -1, gazeX, gazeY, lidDrop, hasTear)
-      + renderIllustratedEye(14 + fx * 0.7, -2, isThreeQ ? 4.3 : 5.2, 6.2, iris, lash, c.skinShadow, blink, isShock, isFemale, 1, gazeX, gazeY, lidDrop, hasTear))
+    ? renderIllustratedEye(20, -2, 4.8, 6.2, iris, lash, c.skinShadow, blink, isShock, isFemale, 1, gazeX, gazeY, lidDrop, hasTear, styleId)
+    : renderIllustratedEye(-13 + fx, -2, 5.2, 6.4, iris, lash, c.skinShadow, blink, isShock, isFemale, -1, gazeX, gazeY, lidDrop, hasTear, styleId)
+      + renderIllustratedEye(14 + fx * 0.7, -2, isThreeQ ? 4.3 : 5.2, 6.2, iris, lash, c.skinShadow, blink, isShock, isFemale, 1, gazeX, gazeY, lidDrop, hasTear, styleId))
     + renderBrows();
 
   let extras = "";
@@ -992,9 +1107,17 @@ function renderHighCraftHead(spec, view, t, mouthOpen, expr, uid, gaze = "center
       : `<rect x="${(-26 + fx * 0.6).toFixed(1)}" y="-13" width="54" height="20" rx="8" fill="#42e8ff" opacity="0.40" stroke="#9cf5ff" stroke-width="2"/>`;
   }
 
-  // Soft radial blush (never hard pink oval!)
-  const blush = hk === "huntsman" || hk === "bearded_ranger"
+  // Style-specific Cheek Blush (anime diagonal hatch, folk cutout circles, gothic none, soft radial default)
+  const blush = (hk === "huntsman" || hk === "bearded_ranger" || styleId === "gothic_woodcut")
     ? ""
+    : styleId === "anime_cel"
+    ? (isSide
+      ? `<ellipse cx="14" cy="11" rx="9" ry="5" fill="url(#${uid}_blush)"/><path d="M 10,13 L 13,9 M 14,13 L 17,9" stroke="#f06d8e" stroke-width="1.1" opacity="0.55" stroke-linecap="round"/>`
+      : `<ellipse cx="${(-20 + fx).toFixed(1)}" cy="11" rx="9.5" ry="5" fill="url(#${uid}_blush)"/><ellipse cx="${(20 + fx * 0.6).toFixed(1)}" cy="11" rx="8.5" ry="4.8" fill="url(#${uid}_blush)"/><path d="M ${(-23 + fx).toFixed(1)},13 L ${(-20 + fx).toFixed(1)},9 M ${(-19 + fx).toFixed(1)},13 L ${(-16 + fx).toFixed(1)},9 M ${(17 + fx * 0.6).toFixed(1)},13 L ${(20 + fx * 0.6).toFixed(1)},9 M ${(21 + fx * 0.6).toFixed(1)},13 L ${(24 + fx * 0.6).toFixed(1)},9" stroke="#f06d8e" stroke-width="1.1" opacity="0.52" stroke-linecap="round"/>`)
+    : styleId === "paper_cutout"
+    ? (isSide
+      ? `<circle cx="14" cy="11" r="7.5" fill="#e87a7a" opacity="0.42"/>`
+      : `<circle cx="${(-21 + fx).toFixed(1)}" cy="11" r="7.8" fill="#e87a7a" opacity="0.42"/><circle cx="${(21 + fx * 0.6).toFixed(1)}" cy="11" r="7.2" fill="#e87a7a" opacity="0.42"/>`)
     : isSide
     ? `<ellipse cx="14" cy="10" rx="10" ry="6" fill="url(#${uid}_blush)"/>`
     : `<ellipse cx="${(-21 + fx).toFixed(1)}" cy="10" rx="10.5" ry="6.2" fill="url(#${uid}_blush)"/><ellipse cx="${(21 + fx * 0.6).toFixed(1)}" cy="10" rx="9.2" ry="5.5" fill="url(#${uid}_blush)"/>`;
@@ -1008,13 +1131,19 @@ function renderHighCraftHead(spec, view, t, mouthOpen, expr, uid, gaze = "center
   const headRim = rimColor
     ? `<path d="${isSide ? "M 10,-52 C 34,-46 42,-22 36,6" : "M 16,-58 C 38,-48 46,-22 40,12"}" fill="none" stroke="${rimColor}" stroke-width="2.6" opacity="0.58" stroke-linecap="round"/>`
     : "";
-  const isCinemaStyle = spec.artStyle === "storybook_cinema";
-  const cinemaHeadPolish = isCinemaStyle
+  const styleHeadPolish = styleId === "anime_cel"
+    ? `<path d="${isSide ? "M -24,-34 L -10,-40 L -4,-34 L 12,-41 L 24,-33" : "M -30,-34 L -16,-43 L -8,-35 L 0,-44 L 8,-35 L 18,-43 L 30,-34"}" fill="none" stroke="#ffffff" stroke-width="4.2" opacity="0.48" stroke-linecap="round" stroke-linejoin="round"/>
+       <path d="${isSide ? "M -14,26 Q 12,37 26,22" : "M -20,24 L 0,38 L 20,24"}" fill="none" stroke="#1b1424" stroke-width="1.4" opacity="0.45" stroke-linecap="round"/>`
+    : styleId === "gothic_woodcut"
+    ? `<path d="${isSide ? "M -22,12 L -10,20 M -20,18 L -8,25" : "M -26,10 L -18,18 M 26,10 L 18,18 M -14,24 L 0,38 L 14,24"}" fill="none" stroke="#0d0812" stroke-width="1.8" opacity="0.65" stroke-linecap="round"/>`
+    : styleId === "paper_cutout"
+    ? `<path d="${isSide ? "M -20,-38 Q 6,-50 28,-34" : "M -28,-38 Q 0,-54 28,-38"}" fill="none" stroke="#f5d57a" stroke-width="2.2" opacity="0.52" stroke-dasharray="6 4" stroke-linecap="round"/>`
+    : styleId === "storybook_cinema"
     ? `<path d="${isSide ? "M -18,-36 Q 8,-48 28,-32" : "M -28,-34 Q 0,-52 28,-34"}" fill="none" stroke="#ffffff" stroke-width="3.6" opacity="0.34" stroke-linecap="round"/>
        <path d="${isSide ? "M -12,-28 Q 10,-39 24,-25" : "M -20,-26 Q 0,-42 20,-26"}" fill="none" stroke="#ffffff" stroke-width="1.6" opacity="0.22" stroke-linecap="round"/>
        <path d="${isSide ? "M -12,24 Q 14,34 30,22" : "M -22,22 Q 0,34 22,22"}" fill="none" stroke="#2c1824" stroke-width="1.6" opacity="0.52" stroke-linecap="round"/>`
     : "";
-  return `${headDefs}${backHair}${earsSvg}${face}${bangs}${cinemaHeadPolish}${headRim}${eyes}${noseSvg}${blush}${extras}${mouth}`;
+  return `${headDefs}${backHair}${earsSvg}${face}${bangs}${styleHeadPolish}${headRim}${eyes}${noseSvg}${blush}${extras}${mouth}`;
 }
 
 /**
@@ -1439,14 +1568,15 @@ export function renderHighCraftActorSvg({
 
   const babyPropSvg = activeProp === "baby_bundle" ? renderCradledBabyPropSvg(uid, c.skin, c.skinShadow) : "";
 
-  const isCinemaStyle = spec.artStyle === "storybook_cinema";
-  const lineCol = isCinemaStyle ? "#241720" : "none";
-  const lineW = isCinemaStyle ? "1.65" : "0";
-  const propScaleX = isCinemaStyle ? 0.90 : 1.0;
-  const propScaleY = isCinemaStyle ? 1.07 : 1.0;
-  const headScaleFactor = isCinemaStyle ? 0.85 : 1.0;
+  const stylePack = resolveActorStylePack(spec.artStyle);
+  const lineCol = stylePack.lineCol;
+  const lineW = stylePack.lineW;
+  const hasLine = lineCol !== "none";
+  const propScaleX = stylePack.propScaleX;
+  const propScaleY = stylePack.propScaleY;
+  const headScaleFactor = stylePack.headScale;
 
-  return `<g transform="translate(${safeX.toFixed(1)}, ${safeY.toFixed(1)}) scale(${(safeFacing * safeScale * propScaleX).toFixed(3)}, ${(safeScale * propScaleY).toFixed(3)})"${isCinemaStyle ? ` stroke="${lineCol}" stroke-width="${lineW}" stroke-linejoin="round"` : ""}>
+  return `<g transform="translate(${safeX.toFixed(1)}, ${safeY.toFixed(1)}) scale(${(safeFacing * safeScale * propScaleX).toFixed(3)}, ${(safeScale * propScaleY).toFixed(3)})"${hasLine ? ` stroke="${lineCol}" stroke-width="${lineW}" stroke-linejoin="round"` : ""}>
     ${bodyDefs}
     <ellipse cx="0" cy="0" rx="${isSeated ? 64 : isSide ? 52 : 58 * wMul}" ry="10" fill="#091224" opacity="0.48" stroke="none"/>
     ${floorRimSvg}
