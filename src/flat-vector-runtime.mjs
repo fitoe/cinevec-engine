@@ -684,6 +684,7 @@ export function normalizeActorSpec(raw = {}) {
     headKind,
     outfit,
     accessory,
+    artStyle: raw.artStyle || "classic",
     build: raw.build || (/huntsman|ranger|rugged|stocky/.test(hint) ? "stocky" : /princess|queen|mother|slim/.test(hint) ? "slim" : "average"),
     hasCape: raw.hasCape !== undefined ? raw.hasCape : /cloak|cape|queen|princess|prince|huntsman|mother|royal/.test(hint),
     hasCollar: raw.hasCollar !== undefined ? raw.hasCollar : /collar|queen|princess|prince|mother|royal/.test(hint),
@@ -999,7 +1000,13 @@ function renderHighCraftHead(spec, view, t, mouthOpen, expr, uid, gaze = "center
   const headRim = rimColor
     ? `<path d="${isSide ? "M 10,-52 C 34,-46 42,-22 36,6" : "M 16,-58 C 38,-48 46,-22 40,12"}" fill="none" stroke="${rimColor}" stroke-width="2.6" opacity="0.58" stroke-linecap="round"/>`
     : "";
-  return `${headDefs}${backHair}${earsSvg}${face}${bangs}${headRim}${eyes}${noseSvg}${blush}${extras}${mouth}`;
+  const isCinemaStyle = spec.artStyle === "storybook_cinema";
+  const cinemaHeadPolish = isCinemaStyle
+    ? `<path d="${isSide ? "M -18,-36 Q 8,-48 28,-32" : "M -28,-34 Q 0,-52 28,-34"}" fill="none" stroke="#ffffff" stroke-width="3.6" opacity="0.34" stroke-linecap="round"/>
+       <path d="${isSide ? "M -12,-28 Q 10,-39 24,-25" : "M -20,-26 Q 0,-42 20,-26"}" fill="none" stroke="#ffffff" stroke-width="1.6" opacity="0.22" stroke-linecap="round"/>
+       <path d="${isSide ? "M -12,24 Q 14,34 30,22" : "M -22,22 Q 0,34 22,22"}" fill="none" stroke="#2c1824" stroke-width="1.6" opacity="0.52" stroke-linecap="round"/>`
+    : "";
+  return `${headDefs}${backHair}${earsSvg}${face}${bangs}${cinemaHeadPolish}${headRim}${eyes}${noseSvg}${blush}${extras}${mouth}`;
 }
 
 /**
@@ -1424,9 +1431,16 @@ export function renderHighCraftActorSvg({
 
   const babyPropSvg = activeProp === "baby_bundle" ? renderCradledBabyPropSvg(uid, c.skin, c.skinShadow) : "";
 
-  return `<g transform="translate(${safeX.toFixed(1)}, ${safeY.toFixed(1)}) scale(${(safeFacing * safeScale).toFixed(3)}, ${safeScale.toFixed(3)})">
+  const isCinemaStyle = spec.artStyle === "storybook_cinema";
+  const lineCol = isCinemaStyle ? "#241720" : "none";
+  const lineW = isCinemaStyle ? "1.65" : "0";
+  const propScaleX = isCinemaStyle ? 0.90 : 1.0;
+  const propScaleY = isCinemaStyle ? 1.07 : 1.0;
+  const headScaleFactor = isCinemaStyle ? 0.85 : 1.0;
+
+  return `<g transform="translate(${safeX.toFixed(1)}, ${safeY.toFixed(1)}) scale(${(safeFacing * safeScale * propScaleX).toFixed(3)}, ${(safeScale * propScaleY).toFixed(3)})"${isCinemaStyle ? ` stroke="${lineCol}" stroke-width="${lineW}" stroke-linejoin="round"` : ""}>
     ${bodyDefs}
-    <ellipse cx="0" cy="0" rx="${isSeated ? 64 : isSide ? 52 : 58 * wMul}" ry="10" fill="#091224" opacity="0.48"/>
+    <ellipse cx="0" cy="0" rx="${isSeated ? 64 : isSide ? 52 : 58 * wMul}" ry="10" fill="#091224" opacity="0.48" stroke="none"/>
     ${floorRimSvg}
     ${seatBackSvg}
     <g transform="translate(0, ${(pose.bobY + pelvisDrop).toFixed(2)})">
@@ -1441,9 +1455,9 @@ export function renderHighCraftActorSvg({
         ${rimShoulderSvg}
         ${spec.hasCollar ? `<path d="${isSide ? "M -22,-54 L -30,-70 L -4,-54 Z" : `M ${bodiceL - 2},-54 L ${bodiceL - 8},-72 L -10,-54 Z M ${bodiceR + 2},-54 L ${bodiceR + 8},-72 L 10,-54 Z`}" fill="#fff9ec" stroke="${c.skinShadow}" stroke-width="0.9"/>` : ""}
         <rect x="-8.5" y="-82" width="17" height="32" rx="8" fill="${c.skin}"/>
-        <ellipse cx="0" cy="-64" rx="9.5" ry="5.5" fill="${c.skinShadow}" opacity="0.68"/>
+        <ellipse cx="0" cy="-64" rx="9.5" ry="5.5" fill="${c.skinShadow}" opacity="0.68" stroke="none"/>
         ${pose.leftArmLayer === "front" ? leftArmEl : ""}${pose.rightArmLayer === "front" ? rightArmEl : ""}
-        <g transform="translate(0, -102) rotate(${headNod.toFixed(1)})">${renderHighCraftHead(spec, view, t, pose.mouthOpen, activeExpr, uid, activeGaze, rimColor)}</g>
+        <g transform="translate(0, -102) rotate(${headNod.toFixed(1)}) scale(${headScaleFactor.toFixed(2)})" stroke="none">${renderHighCraftHead(spec, view, t, pose.mouthOpen, activeExpr, uid, activeGaze, rimColor)}</g>
         ${babyPropSvg}
       </g>
     </g>
