@@ -47,6 +47,12 @@ const { build } = await import(pathToFileURL(esbuildPkg).href);
 const bundlePath = path.join(DIST_DIR, "director-app.js");
 
 const t0 = Date.now();
+const sharedNm = path.join(CWD, "node_modules");
+const dedupeAlias = {};
+for (const pkg of ["react", "react-dom", "remotion"]) {
+  const candidate = path.join(sharedNm, pkg);
+  if (fs.existsSync(candidate)) dedupeAlias[pkg] = candidate;
+}
 await build({
   entryPoints: [ENTRY],
   bundle: true,
@@ -54,7 +60,8 @@ await build({
   platform: "browser",
   outfile: bundlePath,
   jsx: "automatic",
-  nodePaths: [path.join(CWD, "node_modules")],
+  alias: dedupeAlias,
+  nodePaths: [sharedNm],
   define: { "process.env.NODE_ENV": '"production"' },
   minify: true,
 });
