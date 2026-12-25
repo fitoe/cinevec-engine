@@ -240,8 +240,10 @@ function loadInlineHighCraftRuntime() {
 export function buildAssetReviewHtml(prodDir, outHtmlPath) {
   const abs = path.resolve(prodDir);
   const planPath = path.join(abs, "04-director-plan.json");
-  if (!fs.existsSync(planPath)) throw new Error(`Missing 04-director-plan.json in ${abs}`);
-  const plan = JSON.parse(fs.readFileSync(planPath, "utf8"));
+  const cfgPath = path.join(abs, "cast-stages.json");
+  const sourcePath = fs.existsSync(planPath) ? planPath : cfgPath;
+  if (!fs.existsSync(sourcePath)) throw new Error(`Missing 04-director-plan.json or cast-stages.json in ${abs}`);
+  const plan = JSON.parse(fs.readFileSync(sourcePath, "utf8"));
   const cast = plan.cast || {};
   const inlineRuntime = loadInlineHighCraftRuntime();
 
