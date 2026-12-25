@@ -638,7 +638,7 @@ const StudioFilm: React.FC = () => {
   const subText = activeV?.line || "";
   return (
     <AbsoluteFill style={{ backgroundColor: "#060a14" }}>
-      {PLAN.audio_tracks?.bgm?.src && <Audio src={PLAN.audio_tracks.bgm.src} volume={bgmVol} />}
+      {PLAN.audio_tracks?.bgm?.src && <Audio loop src={PLAN.audio_tracks.bgm.src} volume={bgmVol} />}
       {sfxList.map((sf: any, si: number) => sf.src ? (
         <Sequence key={sf.id || si} from={Math.round((sf.start || 0) * fps)} durationInFrames={Math.max(1, Math.round((sf.duration || 2) * fps))}>
           <Audio src={sf.src} volume={sf.volume ?? 0.6} />
@@ -1189,6 +1189,76 @@ if (isMain) {
   } else if (cmd === "contact-sheet" && target) {
     const out = buildContactSheetHtml(target, flags.out, loadInlineHighCraftRuntime());
     console.log(`[CINEVEC-STUDIO CONTACT-SHEET] Built -> ${out}`);
+  } else if (cmd === "bundle-series" && target) {
+    const rootDir = path.resolve(target);
+    const actList = flags.acts
+      ? String(flags.acts).split(",").map((s) => s.trim()).filter(Boolean)
+      : fs.readdirSync(rootDir, { withFileTypes: true })
+          .filter((d) => d.isDirectory() && fs.existsSync(path.join(rootDir, d.name, "src", "director-entry.tsx")))
+          .map((d) => d.name)
+          .sort();
+    if (actList.length === 0) {
+      console.error(`[CINEVEC-STUDIO BUNDLE-SERIES] No child acts with src/director-entry.tsx found in ${rootDir}`);
+      process.exit(1);
+    }
+    fs.mkdirSync(path.join(rootDir, "src"), { recursive: true });
+    fs.mkdirSync(path.join(rootDir, "previews", "media"), { recursive: true });
+    let totalFrames = 0;
+    const eps = [];
+    actList.forEach((dirName, idx) => {
+      const actDir = path.join(rootDir, dirName);
+      const mediaSrc = path.join(actDir, "previews", "media");
+      const mediaDst = path.join(rootDir, "previews", "media", dirName);
+      if (fs.existsSync(mediaSrc)) {
+        fs.mkdirSync(mediaDst, { recursive: true });
+        for (const f of fs.readdirSync(mediaSrc)) {
+          fs.copyFileSync(path.join(mediaSrc, f), path.join(mediaDst, f));
+        }
+      }
+      const planFp = path.join(actDir, "04-director-plan.json");
+      const planMeta = fs.existsSync(planFp) ? JSON.parse(fs.readFileSync(planFp, "utf8")) : {};
+      let src = fs.readFileSync(path.join(actDir, "src", "director-entry.tsx"), "utf8");
+      const m = src.match(/frames:\s*(\d+)/);
+      const frames = m ? Number(m[1]) : 0;
+      totalFrames += frames;
+      const compName = `SeriesEp${idx + 1}Film`;
+      src = src.replaceAll('"/media/', `"/media/${dirName}/`);
+      src = src.replace(/import\s+\{\s*mountDirectorShell\s*\}\s+from\s+["']@cinevec\/engine\/director-shell["'];?\r?\n?/, "");
+      src = src.replace(/mountDirectorShell\([\s\S]*?\);\s*$/, `export { StudioFilm as ${compName} };\nexport const ${compName}Frames = ${frames};\n`);
+      fs.writeFileSync(path.join(rootDir, "src", `${compName}.tsx`), src, "utf8");
+      const rawTitle = String(planMeta.title || dirName);
+      const shortLabel = rawTitle.includes("·") ? rawTitle.split("·").pop().replace(/[（(].*$/, "").trim() : dirName;
+      eps.push({
+        id: dirName.replace(/[^a-zA-Z0-9-]/g, "-"),
+        label: shortLabel || `第${idx + 1}部分`,
+        subtitle: rawTitle,
+        compName,
+        frames,
+      });
+    });
+    const projectTitle = flags.title || path.basename(rootDir);
+    const entryCode = `import React from "react";
+import { Series } from "remotion";
+import { mountDirectorShell } from "@cinevec/engine/director-shell";
+${eps.map((e) => `import { ${e.compName}, ${e.compName}Frames } from "./${e.compName}";`).join("\n")}
+
+const FullFilm: React.FC = () => (
+  <Series>
+${eps.map((e) => `    <Series.Sequence durationInFrames={${e.compName}Frames}><${e.compName} /></Series.Sequence>`).join("\n")}
+  </Series>
+);
+
+mountDirectorShell({
+  projectTitle: ${JSON.stringify(projectTitle)},
+  episodes: [
+    { id: "full", label: "全片连播", subtitle: ${JSON.stringify(eps.map((e) => e.label).join(" → "))}, frames: ${totalFrames}, fps: 24, width: 1280, height: 720, component: FullFilm },
+${eps.map((e) => `    { id: ${JSON.stringify(e.id)}, label: ${JSON.stringify(e.label)}, subtitle: ${JSON.stringify(e.subtitle)}, frames: ${e.compName}Frames, fps: 24, width: 1280, height: 720, component: ${e.compName} },`).join("\n")}
+  ],
+});
+`;
+    const outEntry = path.join(rootDir, "src", "director-entry.tsx");
+    fs.writeFileSync(outEntry, entryCode, "utf8");
+    console.log(`[CINEVEC-STUDIO BUNDLE-SERIES] Bundled ${eps.length} acts (${(totalFrames / 24).toFixed(1)}s) -> ${outEntry}`);
   } else if (cmd === "series-init" && target) {
     const res = initSeriesProject(target, { title: flags.title, slug: flags.slug, episodes: flags.episodes });
     console.log(JSON.stringify(res, null, 2));
@@ -1214,6 +1284,7 @@ if (isMain) {
       fountainPath: flags.fountain,
       castConfigPath: flags.config,
       dryRun: Boolean(flags["dry-run"]),
+      tts: flags.tts || "edge",
       maxSubtitleChars: flags["max-chars"] ? Number(flags["max-chars"]) : 26,
     });
     console.log(`[CINEVEC-STUDIO LOCK-SPINE] Locked ${res.spine.cue_count} verbatim cues (${res.spine.total_spoken_sec}s, hash=${res.spine.verbatim_hash}) -> ${res.spinePath}`);

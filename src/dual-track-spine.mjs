@@ -27,12 +27,34 @@ const stripWs = (s) => String(s || "").replace(/\s+/g, "");
 const sha1 = (s) => crypto.createHash("sha1").update(String(s || ""), "utf8").digest("hex").slice(0, 12);
 
 function runEdgeTts(text, voice, outPath) {
-  const res = spawnSync(
-    "edge-tts",
-    ["--voice", voice, "--text", text, "--write-media", outPath],
-    { encoding: "utf8", timeout: 30000 }
-  );
-  return res.status === 0 && fs.existsSync(outPath);
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const res = spawnSync(
+      "edge-tts",
+      ["--voice", voice, "--text", text, "--write-media", outPath],
+      { encoding: "utf8", timeout: 30000 }
+    );
+    if (res.status === 0 && fs.existsSync(outPath) && fs.statSync(outPath).size >= 512) return true;
+  }
+  return false;
+}
+
+function runCosyVoiceBatch(items, opts = {}) {
+  if (!items.length) return false;
+  const cosyRoot = opts.cosyVoiceRoot || process.env.COSYVOICE_ROOT || "X:\\CosyVoice";
+  const pyExe = path.join(cosyRoot, ".venv", "Scripts", "python.exe");
+  const scriptPath = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "../bin/cosyvoice-synth.py");
+  if (!fs.existsSync(pyExe) || !fs.existsSync(scriptPath)) {
+    throw new Error(`CosyVoice local venv not found at ${pyExe}. Set COSYVOICE_ROOT or use --tts edge.`);
+  }
+  const tmpManifest = path.join(path.dirname(items[0].out_mp3), "_cosy_manifest.json");
+  fs.writeFileSync(tmpManifest, JSON.stringify({
+    model_dir: path.join(cosyRoot, "pretrained_models", "Fun-CosyVoice3-0.5B"),
+    voice_bank: path.join(cosyRoot, "voice_bank"),
+    items,
+  }, null, 2), "utf8");
+  const res = spawnSync(pyExe, [scriptPath, tmpManifest], { stdio: "inherit", timeout: 3600000 });
+  try { fs.unlinkSync(tmpManifest); } catch {}
+  return res.status === 0;
 }
 
 /**
@@ -53,6 +75,7 @@ export function buildLockedAudioSpine(prodDir, opts = {}) {
   const cfg = fs.existsSync(cfgPath) ? JSON.parse(fs.readFileSync(cfgPath, "utf8")) : {};
   const cast = cfg.cast || {};
   const dryRun = Boolean(opts.dryRun);
+  const ttsEngine = String(opts.tts || "edge").toLowerCase();
   const maxChars = Number(opts.maxSubtitleChars || 26);
 
   const fountainText = fs.readFileSync(fountainPath, "utf8");
@@ -78,6 +101,7 @@ export function buildLockedAudioSpine(prodDir, opts = {}) {
   }
 
   const cues = [];
+  const pendingCosyItems = [];
   let rawConcat = "";
   let cueSeq = 1;
 
@@ -108,16 +132,19 @@ export function buildLockedAudioSpine(prodDir, opts = {}) {
         }
 
         let duration = null;
-        if (fs.existsSync(absMp3)) {
-          // Verify existing file matches hash if spine had different text at this ID
+        const needsSynth = !fs.existsSync(absMp3) || fs.statSync(absMp3).size < 512 || (() => {
           const prevSameId = (prevSpine?.cues || []).find((x) => x.id === id);
-          if (prevSameId && prevSameId.text_hash && prevSameId.text_hash !== text_hash && !dryRun) {
-            runEdgeTts(line, voice, absMp3);
-          }
+          return Boolean(prevSameId && prevSameId.text_hash && prevSameId.text_hash !== text_hash);
+        })();
+        if (!needsSynth) {
           duration = probeAudioDurationSec(absMp3);
         } else if (!dryRun) {
-          const ok = runEdgeTts(line, voice, absMp3);
-          if (ok) duration = probeAudioDurationSec(absMp3);
+          if (ttsEngine === "cosyvoice") {
+            pendingCosyItems.push({ id, speaker: speakerId, speaker_label: el.speaker, text: line, out_mp3: absMp3 });
+          } else {
+            const ok = runEdgeTts(line, voice, absMp3);
+            if (ok) duration = probeAudioDurationSec(absMp3);
+          }
         }
 
         if (!duration || duration <= 0) {
@@ -143,6 +170,20 @@ export function buildLockedAudioSpine(prodDir, opts = {}) {
       }
     }
   });
+
+  if (pendingCosyItems.length > 0 && !dryRun) {
+    const ok = runCosyVoiceBatch(pendingCosyItems, opts);
+    if (ok) {
+      for (const it of pendingCosyItems) {
+        const d = probeAudioDurationSec(it.out_mp3);
+        const targetCue = cues.find((c) => c.id === it.id);
+        if (targetCue && d && d > 0) {
+          targetCue.duration = round2(d);
+          targetCue.voice = "Fun-CosyVoice3-0.5B";
+        }
+      }
+    }
+  }
 
   // HARD VERBATIM IDENTITY INVARIANT: 0 dropped/altered characters allowed!
   const cueConcat = cues.map((c) => stripWs(c.line)).join("");

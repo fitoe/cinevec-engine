@@ -251,6 +251,26 @@ export function runDeterministicFactCheck(plan, spine = null) {
     }
   }
 
+  // Axis 6E · FACT-COLOR-SCRIPT: Prevent jarring intra-scene color-grade flickering (excluding inserts/EYES_ECU/MIRROR_POV)
+  const sceneGradeFlips = new Map();
+  for (let i = 1; i < shots.length; i++) {
+    const prev = shots[i - 1];
+    const cur = shots[i];
+    if (prev.scene !== cur.scene) continue;
+    const isAccent = (s) => Boolean(s.svg) || s.grammar === "EYES_ECU" || s.grammar === "MIRROR_POV";
+    if (!isAccent(prev) && !isAccent(cur) && prev.grade && cur.grade && prev.grade !== cur.grade) {
+      const k = cur.scene || "sc01";
+      sceneGradeFlips.set(k, (sceneGradeFlips.get(k) || 0) + 1);
+    }
+  }
+  for (const [sc, flips] of sceneGradeFlips.entries()) {
+    if (flips > 4) {
+      violations.push(`[FACT-COLOR-SCRIPT] Scene '${sc}' flips color grade ${flips} times (> 4) on standard shots — lock a unified scene color script!`);
+    } else if (flips > 2) {
+      warnings.push(`[FACT-COLOR-SCRIPT] Scene '${sc}' flips color grade ${flips} times; consider locking a steadier primary grade.`);
+    }
+  }
+
   return {
     passed: violations.length === 0,
     gate: `L4-FACT-CHECK:${plan?.project || "unknown"}`,
