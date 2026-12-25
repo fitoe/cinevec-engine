@@ -1452,34 +1452,34 @@ export function renderHighCraftActorSvg({
   const floorRimSvg = rimColor
     ? `<ellipse cx="0" cy="2" rx="${isSide ? 42 : 48 * wMul}" ry="7" fill="${rimColor}" opacity="0.16"/>`
     : "";
-  // Ornate Carved Royal High-Back Armchair (Backrest + Velvet Cushion BEHIND actor, Carved Foreground Armrest IN FRONT of hip!)
+  // Ornate Carved Royal High-Back Armchair (Backrest rises majestically above head, Carved Foreground Armrest rests at hip/lap level!)
   const seatBackSvg = isSeated
     ? `<g id="${uid}_seat_furniture">
-        <!-- Tall Carved Mahogany & Gold High-Back Royal Throne Chair -->
-        <path d="M -54,-82 L -58,-204 C -58,-228 -36,-244 -14,-244 C 8,-244 26,-230 28,-206 L 24,-82 Z" fill="#3a1c14" stroke="#d4af37" stroke-width="3.2"/>
-        <!-- Ornate Golden Crown Crest Finial at top of chair back -->
-        <path d="M -30,-242 L -20,-260 L -14,-248 L -6,-262 L 2,-242 Z" fill="#d4af37" stroke="#8a6510" stroke-width="1.4"/>
-        <circle cx="-14" cy="-248" r="3.4" fill="#c81e2b"/>
+        <!-- Tall Carved Mahogany & Gold High-Back Royal Throne Chair framing head & shoulders -->
+        <path d="M -72,-78 L -78,-258 C -78,-282 -44,-296 -14,-296 C 16,-296 42,-282 44,-258 L 38,-78 Z" fill="#3a1c14" stroke="#d4af37" stroke-width="3.6"/>
+        <!-- Ornate Golden Baroque Crest Finial rising cleanly ABOVE the Queen's crown -->
+        <path d="M -38,-294 L -26,-314 L -14,-300 L -2,-316 L 10,-294 Z" fill="#d4af37" stroke="#8a6510" stroke-width="1.6"/>
+        <circle cx="-14" cy="-301" r="4.2" fill="#c81e2b" stroke="#fff3cc" stroke-width="0.9"/>
         <!-- Crimson Velvet Tufted Backrest Cushion -->
-        <path d="M -46,-88 L -49,-198 C -49,-216 -32,-230 -14,-230 C 4,-230 18,-216 19,-198 L 16,-88 Z" fill="#7a1628" stroke="#c99b2e" stroke-width="1.8"/>
-        <path d="M -36,-195 L -14,-160 L 6,-195 M -38,-145 L -14,-115 L 8,-145" fill="none" stroke="#520c18" stroke-width="2.0" opacity="0.65"/>
-        <circle cx="-14" cy="-196" r="2.6" fill="#e8c35a"/><circle cx="-14" cy="-160" r="2.6" fill="#e8c35a"/><circle cx="-14" cy="-115" r="2.6" fill="#e8c35a"/>
+        <path d="M -62,-84 L -66,-250 C -66,-270 -38,-282 -14,-282 C 10,-282 32,-270 33,-250 L 28,-84 Z" fill="#7a1628" stroke="#c99b2e" stroke-width="2.0"/>
+        <path d="M -50,-238 L -14,-196 L 18,-238 M -52,-176 L -14,-136 L 20,-176" fill="none" stroke="#520c18" stroke-width="2.2" opacity="0.65"/>
+        <circle cx="-14" cy="-244" r="3.0" fill="#e8c35a"/><circle cx="-14" cy="-196" r="3.0" fill="#e8c35a"/><circle cx="-14" cy="-136" r="3.0" fill="#e8c35a"/>
         <!-- Plush Crimson Velvet Seat Cushion & Gilded Carved Apron -->
-        <rect x="-52" y="-92" width="106" height="20" rx="8" fill="#8c1a2e" stroke="#d4af37" stroke-width="2.2"/>
-        <rect x="-54" y="-76" width="110" height="14" rx="4" fill="#3a1c14" stroke="#d4af37" stroke-width="2.0"/>
+        <rect x="-66" y="-86" width="122" height="20" rx="8" fill="#8c1a2e" stroke="#d4af37" stroke-width="2.2"/>
+        <rect x="-68" y="-70" width="126" height="14" rx="4" fill="#3a1c14" stroke="#d4af37" stroke-width="2.0"/>
         <!-- Curved Carved Cabriole Legs grounded at y=0 -->
-        <path d="M -48,-62 C -54,-40 -48,-18 -54,0 L -42,0 C -38,-18 -40,-40 -36,-62 Z" fill="#2c140e" stroke="#b58d24" stroke-width="1.3"/>
-        <path d="M 38,-62 C 44,-40 42,-18 48,0 L 36,0 C 32,-18 32,-40 26,-62 Z" fill="#2c140e" stroke="#b58d24" stroke-width="1.3"/>
-        <rect x="-44" y="-26" width="84" height="6" rx="3" fill="#3a1c14" stroke="#b58d24" stroke-width="1.0"/>
+        <path d="M -60,-56 C -66,-36 -60,-16 -66,0 L -52,0 C -48,-16 -50,-36 -46,-56 Z" fill="#2c140e" stroke="#b58d24" stroke-width="1.4"/>
+        <path d="M 42,-56 C 48,-36 46,-16 52,0 L 38,0 C 34,-16 34,-36 28,-56 Z" fill="#2c140e" stroke="#b58d24" stroke-width="1.4"/>
+        <rect x="-54" y="-24" width="96" height="6" rx="3" fill="#3a1c14" stroke="#b58d24" stroke-width="1.1"/>
       </g>`
     : "";
   const seatFrontArmrestSvg = isSeated
     ? `<g id="${uid}_seat_armrest_fg">
-        <!-- Foreground Carved Scroll Armrest physically overlapping the Queen's hip/skirt so she sits INSIDE the chair! -->
-        <path d="M -52,-124 C -28,-126 10,-124 30,-118 C 40,-115 44,-106 38,-102 C 28,-98 20,-106 14,-106 L -48,-108 Z" fill="#4a2419" stroke="#d4af37" stroke-width="2.2"/>
-        <circle cx="34" cy="-109" r="5.5" fill="#d4af37" stroke="#7d5910" stroke-width="1.2"/>
-        <!-- Front Armrest Support Post down to cushion frame -->
-        <path d="M 18,-105 C 14,-90 16,-78 20,-68 L 30,-68 C 28,-78 28,-90 28,-105 Z" fill="#3a1c14" stroke="#d4af37" stroke-width="1.5"/>
+        <!-- Foreground Carved Scroll Armrest positioned cleanly at HIP/LAP level (y=-94..-78) -->
+        <path d="M -68,-94 C -38,-96 2,-94 24,-89 C 34,-86 38,-78 31,-75 C 22,-72 14,-79 8,-79 L -64,-80 Z" fill="#4a2419" stroke="#d4af37" stroke-width="2.2"/>
+        <circle cx="28" cy="-82" r="5.5" fill="#d4af37" stroke="#7d5910" stroke-width="1.2"/>
+        <!-- Front Armrest Support Post down to cushion apron -->
+        <path d="M 12,-79 C 10,-69 11,-62 14,-56 L 24,-56 C 22,-62 22,-69 22,-79 Z" fill="#3a1c14" stroke="#d4af37" stroke-width="1.5"/>
       </g>`
     : "";
 
