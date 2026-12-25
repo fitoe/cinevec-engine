@@ -279,9 +279,9 @@ export const MOTION_CLIPS = {
     duration: 3.0,
     footLocked: true,
     keyframes: [
-      { t: 0.0, bobY: 0, torsoLean: -0.8, headDeg: 12, lArmDeg: -24, lForearmDeg: -74, rArmDeg: -26, rForearmDeg: -72 },
-      { t: 1.5, bobY: 0, torsoLean: 1.4, headDeg: 13.5, lArmDeg: -26, lForearmDeg: -78, rArmDeg: -24, rForearmDeg: -70 },
-      { t: 3.0, bobY: 0, torsoLean: -0.8, headDeg: 12, lArmDeg: -24, lForearmDeg: -74, rArmDeg: -26, rForearmDeg: -72 },
+      { t: 0.0, bobY: 0, torsoLean: -0.8, headDeg: 11, lArmDeg: -10, lForearmDeg: -66, rArmDeg: -22, rForearmDeg: -68 },
+      { t: 1.5, bobY: 0, torsoLean: 1.2, headDeg: 12.5, lArmDeg: -13, lForearmDeg: -70, rArmDeg: -20, rForearmDeg: -64 },
+      { t: 3.0, bobY: 0, torsoLean: -0.8, headDeg: 11, lArmDeg: -10, lForearmDeg: -66, rArmDeg: -22, rForearmDeg: -68 },
     ],
   },
   plead: {
@@ -371,27 +371,81 @@ export function sampleMotionClip(clipName, t = 0) {
 }
 
 /**
- * Locked biomechanical pose solver driven by Foot-Locked Keyframed Motion Clips (`MOTION_CLIPS`).
+ * Exact locomotion solver: translates `x -> toX` ONLY during active `walk`/`run` intervals
+ * (linear constant velocity so standing beats like `wave`/`idle` never ice-skate!),
+ * and returns exact `walkDistPx` for zero-slip stride-locked leg phase!
  */
-export function evaluateFlatVectorPose(view, action, t, speechLevel) {
+export function computeActorLocomotion(actor, localT, dur) {
+  const startX = Number(actor?.x ?? 640);
+  const startY = Number(actor?.y ?? 580);
+  const hasToX = actor?.toX !== undefined && Number.isFinite(Number(actor.toX));
+  const hasToY = actor?.toY !== undefined && Number.isFinite(Number(actor.toY));
+  if (!hasToX && !hasToY) {
+    return { x: startX, y: startY, velX: 0, walkDistPx: 0 };
+  }
+  const endX = hasToX ? Number(actor.toX) : startX;
+  const endY = hasToY ? Number(actor.toY) : startY;
+  const safeDur = Math.max(0.1, Number(dur || 1));
+  const t = Math.max(0, Math.min(safeDur, Number(localT || 0)));
+
+  const beats = Array.isArray(actor?.acting_beats) && actor.acting_beats.length > 0
+    ? [...actor.acting_beats].sort((a, b) => Number(a.at || 0) - Number(b.at || 0))
+    : null;
+
+  let moveFrac = clamp01(t / safeDur);
+  let activeSpeed = (endX - startX) / safeDur;
+
+  if (beats) {
+    let totalMoveSec = 0;
+    let elapsedMoveSec = 0;
+    let movingNow = false;
+    for (let i = 0; i < beats.length; i++) {
+      const bStart = Math.max(0, Math.min(safeDur, Number(beats[i].at || 0)));
+      const bEnd = i + 1 < beats.length ? Math.max(bStart, Math.min(safeDur, Number(beats[i + 1].at || safeDur))) : safeDur;
+      const bAct = normalizeAction(beats[i].action || actor.action);
+      const isLoc = bAct === "walk" || bAct === "run";
+      if (isLoc) {
+        totalMoveSec += (bEnd - bStart);
+        if (t > bStart) elapsedMoveSec += Math.min(t, bEnd) - bStart;
+        if (t >= bStart && t <= bEnd) movingNow = true;
+      }
+    }
+    if (totalMoveSec > 0.05) {
+      moveFrac = clamp01(elapsedMoveSec / totalMoveSec);
+      activeSpeed = movingNow ? (endX - startX) / totalMoveSec : 0;
+    }
+  }
+
+  const x = lerp(startX, endX, moveFrac);
+  const y = lerp(startY, endY, moveFrac);
+  const walkDistPx = Math.hypot(x - startX, y - startY);
+  return { x, y, velX: activeSpeed, walkDistPx };
+}
+
+/**
+ * Locked biomechanical pose solver driven by Foot-Locked Keyframed Motion Clips (`MOTION_CLIPS`)
+ * and exact distance-locked stride phase (`walkDistPx`) for ZERO foot-sliding!
+ */
+export function evaluateFlatVectorPose(view, action, t, speechLevel, loco = {}) {
   const isSide = view === "side";
   const isThreeQ = view === "three_quarter";
   const isFrontOrBack = view === "front" || view === "back";
   const isRun = action === "run";
   const isMoving = action === "walk" || isRun;
-  const speedFreq = isRun ? 9.4 : 6.0;
-  const pL = t * speedFreq;
+  const actorScale = Number.isFinite(Number(loco?.scale)) && Number(loco.scale) > 0 ? Number(loco.scale) : 1;
+
+  // Distance-locked stride phase: stance foot moves backward at the EXACT speed the hip moves forward!
+  const stridePxPerRad = isRun
+    ? (isSide ? 43.5 : 35.5) * actorScale
+    : (isSide ? 28.5 : 22.2) * actorScale;
+  const hasWalkDist = Number.isFinite(Number(loco?.walkDistPx)) && Number(loco.walkDistPx) > 0.01;
+  const speedFreq = isRun ? 9.0 : 5.4;
+  const pL = hasWalkDist ? (Number(loco.walkDistPx) / Math.max(8, stridePxPerRad)) : (t * speedFreq);
   const pR = pL + Math.PI;
   const sw = Math.sin(pL);
   const cw = Math.cos(pL);
 
   const clipSample = !isMoving ? sampleMotionClip(action, t) : null;
-
-  const bobY = isRun
-    ? -Math.abs(cw) * 14 - 4
-    : action === "walk"
-    ? -Math.abs(cw) * 8
-    : (clipSample ? clipSample.bobY : 0);
 
   const torsoLean = isRun
     ? isSide ? 13 : isThreeQ ? 7 : sw * 3.2
@@ -404,22 +458,39 @@ export function evaluateFlatVectorPose(view, action, t, speechLevel) {
   let lLegDeg = -3, rLegDeg = 3, lKneeDeg = 0, rKneeDeg = 0, lAnkleDeg = 0, rAnkleDeg = 0;
   if (!isFrontOrBack) {
     if (isMoving) {
-      const thighAmp = isRun ? (isSide ? 44 : 36) : (isSide ? 28 : 22);
-      const swingKneeAmp = isRun ? (isSide ? 68 : 54) : (isSide ? 42 : 34);
-      const pushKneeAmp = isRun ? (isSide ? 32 : 24) : (isSide ? 18 : 14);
-      const baseKnee = isRun ? 12 : 6;
+      const thighAmp = isRun ? (isSide ? 42 : 34) : (isSide ? 26 : 20);
+      const swingKneeAmp = isRun ? (isSide ? 66 : 52) : (isSide ? 40 : 32);
+      const baseKnee = isRun ? 10 : 3;
       lLegDeg = -Math.sin(pL) * thighAmp;
       rLegDeg = -Math.sin(pR) * thighAmp;
-      lKneeDeg = baseKnee + Math.max(0, Math.cos(pL)) * swingKneeAmp + Math.max(0, -Math.sin(pL)) * pushKneeAmp;
-      rKneeDeg = baseKnee + Math.max(0, Math.cos(pR)) * swingKneeAmp + Math.max(0, -Math.sin(pR)) * pushKneeAmp;
-      lAnkleDeg = -(lLegDeg + lKneeDeg) * (isRun ? 0.45 : 0.55);
-      rAnkleDeg = -(rLegDeg + rKneeDeg) * (isRun ? 0.45 : 0.55);
+      // Straight weight-bearing stance leg (cos < 0), cleanly bent swing leg (cos > 0) -> zero foot slip!
+      lKneeDeg = baseKnee + Math.max(0, Math.cos(pL)) * swingKneeAmp;
+      rKneeDeg = baseKnee + Math.max(0, Math.cos(pR)) * swingKneeAmp;
+      lAnkleDeg = -(lLegDeg + lKneeDeg) * (isRun ? 0.55 : 0.85);
+      rAnkleDeg = -(rLegDeg + rKneeDeg) * (isRun ? 0.55 : 0.85);
     } else {
       lLegDeg = isSide ? -4 : -3; rLegDeg = isSide ? 4 : 3;
       lKneeDeg = 4;
       rKneeDeg = 4;
       lAnkleDeg = -(lLegDeg + lKneeDeg);
       rAnkleDeg = -(rLegDeg + rKneeDeg);
+    }
+  }
+
+  // Exact FK ground-contact bobY so planted stance boot stays glued to y=0 shadow (never floating!)
+  const legReach = (thDeg, knDeg) => {
+    const r1 = (thDeg * Math.PI) / 180;
+    const r2 = ((thDeg + knDeg) * Math.PI) / 180;
+    return 46 * Math.cos(r1) + 42 * Math.cos(r2) + 16;
+  };
+  let bobY = clipSample ? clipSample.bobY : 0;
+  if (isMoving) {
+    if (isFrontOrBack) {
+      bobY = isRun ? -Math.abs(cw) * 6 : Math.abs(sw) * 2.5;
+    } else {
+      const maxReach = Math.max(legReach(lLegDeg, lKneeDeg), legReach(rLegDeg, rKneeDeg));
+      const groundedY = Math.max(-2, 104 - maxReach);
+      bobY = isRun ? groundedY - Math.max(0, Math.abs(cw) - 0.62) * 14 : groundedY;
     }
   }
 
@@ -637,12 +708,17 @@ function renderHighCraftHead(spec, view, t, mouthOpen, expr, uid, gaze = "center
 
   const mouthSvg = (cx, cy, wScale = 1.0) => {
     const lip = spec.lipColor || "#c94b5e";
-    if (mouthOpen > 0.10) {
-      const ry = (1.3 + mouthOpen * 3.1).toFixed(1);
-      const rx = (5.0 * wScale).toFixed(1);
-      return `<ellipse cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" rx="${rx}" ry="${ry}" fill="#9e2a3e"/>
-              <path d="M ${(cx - Number(rx) * 0.95).toFixed(1)},${(cy - 0.5).toFixed(1)} Q ${cx.toFixed(1)},${(cy - Number(ry) - 1.2).toFixed(1)} ${(cx + Number(rx) * 0.95).toFixed(1)},${(cy - 0.5).toFixed(1)}" fill="none" stroke="${lip}" stroke-width="1.8" stroke-linecap="round"/>
-              <ellipse cx="${cx.toFixed(1)}" cy="${(cy - Number(ry) * 0.35).toFixed(1)}" rx="${(Number(rx) * 0.65).toFixed(1)}" ry="0.9" fill="#fff8f8" opacity="0.85"/>`;
+    if (mouthOpen > 0.08) {
+      const m = clamp01(mouthOpen);
+      // 3-tier expressive viseme articulation (rounded o/u -> medium e -> wide a) synced to 24fps audio envelope
+      const rx = ((m < 0.34 ? 3.5 + m * 3.5 : 4.7 + m * 2.2) * wScale).toFixed(1);
+      const ry = (1.4 + m * 4.4).toFixed(1);
+      const showTeeth = m >= 0.32;
+      const showTongue = m >= 0.62;
+      return `<ellipse cx="${cx.toFixed(1)}" cy="${(cy + m * 0.8).toFixed(1)}" rx="${rx}" ry="${ry}" fill="#7f1d32"/>
+              ${showTongue ? `<ellipse cx="${cx.toFixed(1)}" cy="${(cy + m * 0.8 + Number(ry) * 0.42).toFixed(1)}" rx="${(Number(rx) * 0.58).toFixed(1)}" ry="${(Number(ry) * 0.34).toFixed(1)}" fill="#d45d72" opacity="0.88"/>` : ""}
+              ${showTeeth ? `<path d="M ${(cx - Number(rx) * 0.68).toFixed(1)},${(cy + m * 0.8 - Number(ry) * 0.62).toFixed(1)} Q ${cx.toFixed(1)},${(cy + m * 0.8 - Number(ry) * 0.35).toFixed(1)} ${(cx + Number(rx) * 0.68).toFixed(1)},${(cy + m * 0.8 - Number(ry) * 0.62).toFixed(1)} Z" fill="#fff9f9" opacity="0.92"/>` : ""}
+              <ellipse cx="${cx.toFixed(1)}" cy="${(cy + m * 0.8).toFixed(1)}" rx="${rx}" ry="${ry}" fill="none" stroke="${lip}" stroke-width="1.85"/>`;
     }
     if (isAngry) {
       return `<path d="M ${(cx - 6.8 * wScale).toFixed(1)},${(cy + 2.8).toFixed(1)} Q ${cx.toFixed(1)},${(cy - 2.6).toFixed(1)} ${(cx + 6.8 * wScale).toFixed(1)},${(cy + 2.8).toFixed(1)}" fill="none" stroke="${lip}" stroke-width="2.5" stroke-linecap="round"/>`;
@@ -910,11 +986,11 @@ function blendFlatPoseStates(pA, pB, alpha) {
  * Evaluates intra-shot Pose-to-Pose Acting Breakdown (`acting_beats[]`) with automatic
  * Disney/KyoAni `Eye Lead` (eyes shift 0.18s BEFORE the head/body pose transitions!).
  */
-export function evaluateIntraShotActing(beats, localT, view, speechLevel, fallback) {
+export function evaluateIntraShotActing(beats, localT, view, speechLevel, fallback, loco = {}) {
   if (!Array.isArray(beats) || beats.length === 0) {
     const act = normalizeAction(fallback.action);
     return {
-      pose: evaluateFlatVectorPose(view, act, localT, speechLevel),
+      pose: evaluateFlatVectorPose(view, act, localT, speechLevel, loco),
       expr: fallback.expr || "neutral",
       gaze: gazeToVec(fallback.gaze, fallback.expr),
       prop: fallback.prop || "",
@@ -933,14 +1009,14 @@ export function evaluateIntraShotActing(beats, localT, view, speechLevel, fallba
 
   const curAct = normalizeAction(cur.action || fallback.action);
   const curLocalT = Math.max(0, localT - Number(cur.at || 0));
-  let pose = evaluateFlatVectorPose(view, curAct, curLocalT, speechLevel);
+  let pose = evaluateFlatVectorPose(view, curAct, curLocalT, speechLevel, loco);
   let headOffset = Number(cur.headTilt || 0);
 
   const blendDur = Math.max(0.12, Number(cur.blend ?? 0.38));
   if (prev && curLocalT < blendDur) {
     const prevAct = normalizeAction(prev.action || fallback.action);
     const prevLocalT = Math.max(0, localT - Number(prev.at || 0));
-    const prevPose = evaluateFlatVectorPose(view, prevAct, prevLocalT, speechLevel);
+    const prevPose = evaluateFlatVectorPose(view, prevAct, prevLocalT, speechLevel, loco);
     const alpha = clamp01(curLocalT / blendDur);
     pose = blendFlatPoseStates(prevPose, pose, alpha);
     headOffset = lerp(Number(prev.headTilt || 0), headOffset, easeInOutCubic01(alpha));
@@ -1030,14 +1106,27 @@ function renderHandSocketPropSvg(propKind, sideSign, uid) {
   return "";
 }
 
-function renderCradledBabyPropSvg(uid) {
-  return `<g transform="translate(10, -16) rotate(-10)">
-    <ellipse cx="0" cy="2" rx="25" ry="13.5" fill="#f9f3e8" stroke="#d9c3a3" stroke-width="1.4"/>
-    <path d="M -20,2 Q 0,14 22,3" fill="none" stroke="#e5c17b" stroke-width="2" opacity="0.75"/>
-    <circle cx="-12" cy="-1" r="8.2" fill="#fdf2ec" stroke="#e6cec3" stroke-width="1"/>
-    <path d="M -18,-5 Q -12,-11 -5,-5 Q -11,-7 -18,-5 Z" fill="#14161f"/>
-    <circle cx="-10" cy="1" r="2.2" fill="#f497a9" opacity="0.45"/>
-    <path d="M -13,-1 Q -11,0.5 -9,-1" fill="none" stroke="#2a212b" stroke-width="1.2" stroke-linecap="round"/>
+function renderCradledBabyPropSvg(uid, skinCol = "#fce8dc", skinShadow = "#e4c3b0") {
+  // High-contrast, clearly visible royal swaddled newborn Snow White cradled in foreground arms!
+  return `<g id="${uid}_baby_bundle" transform="translate(18, -24) rotate(-8)">
+    <!-- Soft shadow separating royal swaddle from the Queen's light gown -->
+    <ellipse cx="4" cy="11" rx="34" ry="15" fill="#1b1424" opacity="0.26"/>
+    <!-- Royal crimson velvet outer blanket fold + ivory quilted inner wrap -->
+    <path d="M -32,0 C -34,-16 -12,-22 14,-18 C 36,-14 42,-2 38,10 C 34,20 10,23 -16,18 C -28,15 -32,8 -32,0 Z" fill="#a81c2e" stroke="#69101d" stroke-width="1.6"/>
+    <path d="M -25,-2 C -24,-13 -6,-18 14,-14 C 31,-11 36,-1 32,9 C 28,16 10,18 -12,14 C -22,12 -26,5 -25,-2 Z" fill="#fffaf0" stroke="#d4af37" stroke-width="1.8"/>
+    <!-- Golden royal brocade sash crossing the swaddle -->
+    <path d="M -8,-14 Q 6,2 14,15 M 4,-14 Q 17,0 24,12" fill="none" stroke="#d4af37" stroke-width="2.4" opacity="0.88" stroke-linecap="round"/>
+    <!-- Adorable sleeping newborn Snow White head (snow-white skin, ebony curl, tiny red bow) -->
+    <circle cx="-13" cy="-6" r="12.2" fill="#fff5f0" stroke="#d9bfb4" stroke-width="1.2"/>
+    <path d="M -24,-10 C -22,-20 -6,-21 -1,-12 C -6,-15 -14,-15 -24,-10 Z" fill="#12141c"/>
+    <circle cx="-11" cy="-16.5" r="2.6" fill="#d92638"/>
+    <circle cx="-17" cy="-4.5" r="2.6" fill="#f48ca3" opacity="0.48"/>
+    <circle cx="-8" cy="-4.5" r="2.4" fill="#f48ca3" opacity="0.48"/>
+    <!-- Closed peaceful sleeping eyelashes & tiny red rosebud mouth -->
+    <path d="M -18,-7 Q -15.5,-5 -13.2,-7 M -11,-7 Q -8.8,-5 -6.5,-7" fill="none" stroke="#1e1b24" stroke-width="1.4" stroke-linecap="round"/>
+    <circle cx="-12.2" cy="-2.2" r="1.6" fill="#c81e2b"/>
+    <!-- Gentle foreground cradling hand supporting the bottom edge of the royal swaddle -->
+    <ellipse cx="4" cy="14" rx="8.5" ry="5.5" fill="${skinCol}" stroke="${skinShadow}" stroke-width="1.1"/>
   </g>`;
 }
 
@@ -1056,6 +1145,7 @@ export function renderHighCraftActorSvg({
   prop = "",
   actingBeats,
   velocityX = 0,
+  walkDistPx,
   wind = 0.25,
   rimColor = "",
   spec: rawSpec,
@@ -1073,7 +1163,7 @@ export function renderHighCraftActorSvg({
     expr,
     gaze,
     prop,
-  });
+  }, { walkDistPx, scale: safeScale });
   const pose = acting.pose;
   const activeExpr = acting.expr;
   const activeGaze = acting.gaze;
@@ -1227,7 +1317,7 @@ export function renderHighCraftActorSvg({
   const floorRimSvg = rimColor
     ? `<ellipse cx="0" cy="2" rx="${isSide ? 42 : 48 * wMul}" ry="7" fill="${rimColor}" opacity="0.16"/>`
     : "";
-  const babyPropSvg = activeProp === "baby_bundle" ? renderCradledBabyPropSvg(uid) : "";
+  const babyPropSvg = activeProp === "baby_bundle" ? renderCradledBabyPropSvg(uid, c.skin, c.skinShadow) : "";
 
   return `<g transform="translate(${safeX.toFixed(1)}, ${safeY.toFixed(1)}) scale(${(safeFacing * safeScale).toFixed(3)}, ${safeScale.toFixed(3)})">
     ${bodyDefs}
@@ -1246,8 +1336,8 @@ export function renderHighCraftActorSvg({
         ${spec.hasCollar ? `<path d="${isSide ? "M -22,-54 L -30,-70 L -4,-54 Z" : `M ${bodiceL - 2},-54 L ${bodiceL - 8},-72 L -10,-54 Z M ${bodiceR + 2},-54 L ${bodiceR + 8},-72 L 10,-54 Z`}" fill="#fff9ec" stroke="${c.skinShadow}" stroke-width="0.9"/>` : ""}
         <rect x="-8.5" y="-82" width="17" height="32" rx="8" fill="${c.skin}"/>
         <ellipse cx="0" cy="-64" rx="9.5" ry="5.5" fill="${c.skinShadow}" opacity="0.68"/>
-        ${babyPropSvg}
         ${pose.leftArmLayer === "front" ? leftArmEl : ""}${pose.rightArmLayer === "front" ? rightArmEl : ""}
+        ${babyPropSvg}
         <g transform="translate(0, -102) rotate(${headNod.toFixed(1)})">${renderHighCraftHead(spec, view, t, pose.mouthOpen, activeExpr, uid, activeGaze, rimColor)}</g>
       </g>
     </g>

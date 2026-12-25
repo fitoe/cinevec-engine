@@ -22,7 +22,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import http from "node:http";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
   gateSceneScript,
   gateDirectorPlan,
@@ -378,8 +378,53 @@ export function generateDirectorEntry(prodDir, outEntryPath) {
   for (const sfxItem of stagedPlan.audio_tracks?.sfx || []) {
     if (sfxItem.src) sfxItem.src = stageAudioUrl(sfxItem.src);
   }
+  const extractVoiceEnvelope = (rawSrc) => {
+    if (!rawSrc || /^https?:\/\//i.test(rawSrc)) return null;
+    const resolved = path.resolve(path.join(abs, "previews"), rawSrc);
+    if (!fs.existsSync(resolved)) return null;
+    try {
+      const sampleRate = fps * 100;
+      const res = spawnSync(
+        "ffmpeg",
+        ["-v", "error", "-i", resolved, "-ac", "1", "-ar", String(sampleRate), "-f", "s16le", "-"],
+        { maxBuffer: 16 * 1024 * 1024 }
+      );
+      if (res.status !== 0 || !res.stdout || res.stdout.length < 4) return null;
+      const pcm = res.stdout;
+      const totalSamples = Math.floor(pcm.length / 2);
+      const samplesPerFrame = Math.floor(sampleRate / fps);
+      const frameCount = Math.ceil(totalSamples / samplesPerFrame);
+      const rawRms = [];
+      let maxRms = 1e-4;
+      for (let f = 0; f < frameCount; f++) {
+        const s0 = f * samplesPerFrame;
+        const s1 = Math.min(totalSamples, s0 + samplesPerFrame);
+        let sumSq = 0;
+        const n = Math.max(1, s1 - s0);
+        for (let i = s0; i < s1; i++) {
+          const sample = pcm.readInt16LE(i * 2) / 32768;
+          sumSq += sample * sample;
+        }
+        const rms = Math.sqrt(sumSq / n);
+        rawRms.push(rms);
+        if (rms > maxRms) maxRms = rms;
+      }
+      return rawRms.map((val) => {
+        const norm = Math.pow(Math.min(1, val / maxRms), 0.72);
+        return norm < 0.11 ? 0 : +norm.toFixed(2);
+      });
+    } catch {
+      return null;
+    }
+  };
   for (const v of stagedPlan.audio_tracks?.voices || []) {
-    if (v.src) v.src = stageAudioUrl(v.src);
+    if (v.src) {
+      if (v.speaker_cast_id) {
+        const env = extractVoiceEnvelope(v.src);
+        if (env && env.length > 0) v.env = env;
+      }
+      v.src = stageAudioUrl(v.src);
+    }
   }
 
   const stageSvgs = {};
@@ -422,7 +467,7 @@ export function generateDirectorEntry(prodDir, outEntryPath) {
   const tsx = `import React from "react";
 import { AbsoluteFill, Audio, Sequence, useCurrentFrame, useVideoConfig } from "remotion";
 import { mountDirectorShell } from "@cinevec/engine/director-shell";
-import { evaluateSnappyCamera, renderHighCraftActorSvg, clamp01, lerp, easeOutCubic } from "@cinevec/engine/flat-vector-runtime";
+import { evaluateSnappyCamera, renderHighCraftActorSvg, computeActorLocomotion, clamp01, lerp } from "@cinevec/engine/flat-vector-runtime";
 
 const PLAN = ${JSON.stringify(stagedPlan)};
 const STAGE_SVGS: Record<string, string> = ${JSON.stringify(stageSvgs)};
@@ -498,11 +543,21 @@ const StudioFilm: React.FC = () => {
     const actorsMarkup = (shot.actors || []).map((a: any) => {
       const spec = a.spec || cast[a.cast_id];
       if (!spec) return "";
-      const ax = a.toX !== undefined ? lerp(a.x, a.toX, easeOutCubic(p)) : a.x;
-      const ay = a.toY !== undefined ? lerp(a.y, a.toY, easeOutCubic(p)) : a.y;
-      const velX = a.toX !== undefined ? (a.toX - a.x) / Math.max(0.4, dur) : 0;
-      const sp = activeV && activeV.speaker_cast_id === a.cast_id ? 0.65 : (a.speechLevel ?? 0);
-      return renderHighCraftActorSvg({ x: ax, y: ay, scale: a.scale || 1, view: a.view || "three_quarter", facing: a.facing ?? 1, action: a.action || a.pose || "idle", t: localT, speechLevel: sp, expr: a.expr || "neutral", gaze: a.gaze || "center", prop: a.prop || "", actingBeats: a.acting_beats, velocityX: velX, wind: shotWind, rimColor: shotRim, spec });
+      const loco = computeActorLocomotion(a, localT, dur);
+      let sp = 0;
+      if (activeV && activeV.speaker_cast_id === a.cast_id) {
+        const relT = t - activeV.start;
+        if (relT >= 0 && relT <= (activeV.duration || 3)) {
+          const envArr = activeV.env;
+          if (Array.isArray(envArr) && envArr.length > 0) {
+            const fIdx = Math.min(envArr.length - 1, Math.max(0, Math.floor(relT * fps)));
+            sp = envArr[fIdx] ?? 0;
+          } else {
+            sp = 0.2 + 0.65 * Math.abs(Math.sin(relT * 11.5));
+          }
+        }
+      }
+      return renderHighCraftActorSvg({ x: loco.x, y: loco.y, scale: a.scale || 1, view: a.view || "three_quarter", facing: a.facing ?? 1, action: a.action || a.pose || "idle", t: localT, speechLevel: sp, expr: a.expr || "neutral", gaze: a.gaze || "center", prop: a.prop || "", actingBeats: a.acting_beats, velocityX: loco.velX, walkDistPx: loco.walkDistPx, wind: shotWind, rimColor: shotRim, spec });
     }).join("");
     const fxMarkup = renderAtmosphereSvg(shot.atmosphere || "none", t);
     const isOts = shot.grammar === "OTS_REVERSE" || shot.size === "OTS" || Boolean(shot.ots_actor);

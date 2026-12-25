@@ -242,13 +242,12 @@ export function buildContactSheetHtml(prodDir, outHtmlPath, inlineRuntimeCode) {
       const actorsMarkup = (s.actors || []).map((a) => {
         const spec = a.spec || CAST[a.cast_id];
         if (!spec) return "";
-        const ax = a.toX !== undefined ? lerp(a.x, a.toX, 0.45) : a.x;
-        const velX = a.toX !== undefined ? (a.toX - a.x) / Math.max(0.4, dur) : 0;
+        const loco = computeActorLocomotion(a, midT, dur);
         return renderHighCraftActorSvg({
-          x: ax, y: a.y, scale: a.scale || 1, view: a.view || "three_quarter",
+          x: loco.x, y: loco.y, scale: a.scale || 1, view: a.view || "three_quarter",
           facing: a.facing ?? 1, action: a.action || "idle", t: midT, speechLevel: a.action === "talk" ? 0.55 : 0,
           expr: a.expr || "neutral", gaze: a.gaze || "center", prop: a.prop || "",
-          actingBeats: a.acting_beats, velocityX: velX, rimColor: shotRim, spec
+          actingBeats: a.acting_beats, velocityX: loco.velX, walkDistPx: loco.walkDistPx, rimColor: shotRim, spec
         });
       }).join("");
       const cell = document.createElement("div");

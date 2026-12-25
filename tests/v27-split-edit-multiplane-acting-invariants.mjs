@@ -3,6 +3,7 @@ import {
   evaluateIntraShotActing,
   renderHighCraftActorSvg,
   evaluateSnappyCamera,
+  computeActorLocomotion,
 } from "../src/flat-vector-runtime.mjs";
 import {
   renderForegroundDepthFrameSvg,
@@ -137,4 +138,29 @@ assert.equal(fid.metrics.intraShotActingShots, 2);
 assert.equal(fid.metrics.propShots, 1);
 assert.ok(fid.metrics.splitEditCuts >= 2, `Expected >=2 split-edit cuts, got ${fid.metrics.splitEditCuts}`);
 
-console.log(`[PASS] v27 Split-Edit NLE, Eye-Lead Acting, Props & Multiplane Occluders verified (splitCuts=${fid.metrics.splitEditCuts}, actingShots=${fid.metrics.intraShotActingShots}).`);
+// 5. v27.1 Zero-Slip Locomotion (no ice-skating during standing beats!) + Unoccluded Cradled Baby
+const multiBeatWalker = {
+  x: 360,
+  toX: 810,
+  y: 580,
+  acting_beats: [
+    { at: 0.0, action: "walk" },
+    { at: 3.0, action: "wave" },
+    { at: 5.0, action: "wish_clasp" },
+  ],
+};
+const lMidWalk = computeActorLocomotion(multiBeatWalker, 1.5, 7.0);
+const lAtStop = computeActorLocomotion(multiBeatWalker, 3.0, 7.0);
+const lWhileWaving = computeActorLocomotion(multiBeatWalker, 5.5, 7.0);
+assert.ok(Math.abs(lMidWalk.x - 585) < 1, `Expected linear midpoint x=585 during walk beat, got ${lMidWalk.x}`);
+assert.equal(lAtStop.x, 810, "Actor should finish walking at end of walk beat");
+assert.equal(lWhileWaving.x, 810, "Actor must NOT slide while standing/waving!");
+assert.equal(lWhileWaving.velX, 0, "Standing beat must have 0 horizontal velocity!");
+
+const babySvg = renderHighCraftActorSvg({
+  x: 560, y: 582, scale: 1.06, view: "three_quarter", facing: 1, action: "cradle", prop: "baby_bundle",
+  spec: { name: "BirthQueen", headKind: "long_flowing", outfit: "bell_gown", colors: { top: "#E6C2B3", bottom: "#F5EFE6", accent: "#D89A82" } },
+});
+assert.ok(babySvg.includes("_baby_bundle") && babySvg.includes("#a81c2e"), "High-contrast royal cradled baby must render");
+
+console.log(`[PASS] v27 Split-Edit NLE, Eye-Lead Acting, Zero-Slip Locomotion, Cradled Baby & Multiplane Occluders verified (splitCuts=${fid.metrics.splitEditCuts}, actingShots=${fid.metrics.intraShotActingShots}).`);
