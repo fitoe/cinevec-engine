@@ -64,6 +64,7 @@ import {
   gateDualTrackFidelity,
 } from "../src/dual-track-spine.mjs";
 import { runFactCheckOnDir, runDeterministicFactCheck } from "../src/fact-check-engine.mjs";
+import { SHOT_RECIPES, runBreakdownOnDir, gateShotListCoverage } from "../src/preprod-breakdown.mjs";
 
 const [, , cmd, target, ...rest] = process.argv;
 
@@ -934,6 +935,12 @@ function cmdCheck(prodDir) {
     const plan = JSON.parse(fs.readFileSync(planFile, "utf8"));
     results.push(gateDirectorPlan(plan));
 
+    const shotListFile = path.join(abs, "01.5-shot-list.json");
+    if (fs.existsSync(shotListFile)) {
+      const shotList = JSON.parse(fs.readFileSync(shotListFile, "utf8"));
+      results.push(gateShotListCoverage(shotList, plan));
+    }
+
     const spineFile = path.join(abs, "01-audio-spine.json");
     if (fs.existsSync(spineFile)) {
       const spine = JSON.parse(fs.readFileSync(spineFile, "utf8"));
@@ -1147,6 +1154,16 @@ const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve
 if (isMain) {
   if (cmd === "models") {
     console.log(JSON.stringify(describeModelRoutingTable(), null, 2));
+  } else if (cmd === "recipes") {
+    console.log(JSON.stringify(SHOT_RECIPES, null, 2));
+  } else if (cmd === "breakdown" && target) {
+    const { outPath, breakdown } = runBreakdownOnDir(target, { fountain: flags.fountain });
+    console.log(`[CINEVEC-STUDIO BREAKDOWN] ${breakdown.summary.reuseCount} REUSE / ${breakdown.summary.deltaP0Count} DELTA_P0 / ${breakdown.summary.deltaP1Count} DELTA_P1 (reuse ${breakdown.summary.reusePct}%) -> ${outPath}`);
+    for (const e of breakdown.entities) {
+      const tag = e.status === "REUSE" ? "[REUSE]   " : (e.status === "DELTA_P0" ? "[DELTA_P0]" : "[DELTA_P1]");
+      const fb = e.fallback ? ` (fallback: ${e.fallback})` : "";
+      console.log(`  ${tag} ${e.key.padEnd(36)} shots=${e.used_by_shots.join(",")}${fb}`);
+    }
   } else if (cmd === "compile" && target) {
     const irPath = path.resolve(target);
     const ir = JSON.parse(fs.readFileSync(irPath, "utf8"));
