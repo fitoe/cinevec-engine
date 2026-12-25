@@ -457,7 +457,7 @@ export function generateDirectorEntry(prodDir, outEntryPath) {
       const bokeh = renderPortraitBokehBackdropSvg(mood, s.id);
       if (plateFp) {
         const scopedPlate = scopeShotSvgIds(fs.readFileSync(plateFp, "utf8"), `${s.id}_cu`);
-        stageSvgs[s.id] = `${bokeh}<g transform="translate(640,360) scale(1.36) translate(-640,-360)" opacity="0.34">${scopedPlate}</g>${renderVolumetricLightBeamsSvg(mood, s.id)}`;
+        stageSvgs[s.id] = `<g transform="translate(640,360) scale(1.18) translate(-640,-360)">${scopedPlate}</g><g opacity="0.22">${bokeh}</g>${renderVolumetricLightBeamsSvg(mood, s.id)}`;
       } else {
         stageSvgs[s.id] = bokeh;
       }
