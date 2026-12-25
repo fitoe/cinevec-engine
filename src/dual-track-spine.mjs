@@ -1,0 +1,432 @@
+/**
+ * @cinevec/engine — Unified Dual-Track Audio-Spine & Visual Choreography Engine (v26.0)
+ *
+ * Solves the fundamental filmmaking tension:
+ *   "Keep 100% of the original text verbatim, while choreographing shots like a mature film."
+ *
+ * Architecture:
+ *   Track 1 — Immutable Audio Spine (`01-audio-spine.json`, Tier 0 deterministic, 0 LLM):
+ *     Splits locked source/Fountain text into <=26-char subtitle-safe cues, verifies 100%
+ *     character-for-character identity against the source, synthesizes & probes real TTS audio.
+ *   Track 2 — Pure Visual Choreography (`02-visual-choreography.json`, Tier 1 Carbon Director):
+ *     Director CANNOT alter a single character of text. Instead, maps each `cue_id` to 1..N
+ *     visual montage shots (`weight` split, multi-angle `stage_plate`, `grammar`, `cam_keyframes`,
+ *     FACS `expr`/`gaze`, `grade`, `foley`, and optional silent `pause_before` tension shots).
+ */
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import { spawnSync } from "node:child_process";
+import { parseFountain, splitIntoSubtitleSentences } from "./fountain-script-engine.mjs";
+import { buildVoiceCastingMap, probeAudioDurationSec } from "./audio-first-sync.mjs";
+import { resolveMoodKey } from "./shot-grammar-engine.mjs";
+import { normalizeActorSpec, normalizeAction } from "./flat-vector-runtime.mjs";
+
+const round2 = (n) => Math.round(n * 100) / 100;
+const stripWs = (s) => String(s || "").replace(/\s+/g, "");
+const sha1 = (s) => crypto.createHash("sha1").update(String(s || ""), "utf8").digest("hex").slice(0, 12);
+
+function runEdgeTts(text, voice, outPath) {
+  const res = spawnSync(
+    "edge-tts",
+    ["--voice", voice, "--text", text, "--write-media", outPath],
+    { encoding: "utf8", timeout: 30000 }
+  );
+  return res.status === 0 && fs.existsSync(outPath);
+}
+
+/**
+ * Step 1 (Tier 0): Build `01-audio-spine.json` from a locked `.fountain` screenplay.
+ * Enforces 100% verbatim character identity and probes exact spoken audio durations.
+ */
+export function buildLockedAudioSpine(prodDir, opts = {}) {
+  const abs = path.resolve(prodDir);
+  const fountainPath = opts.fountainPath
+    ? path.resolve(opts.fountainPath)
+    : path.join(abs, "01-act1.fountain");
+  if (!fs.existsSync(fountainPath)) {
+    throw new Error(`Missing locked Fountain screenplay at ${fountainPath}`);
+  }
+  const cfgPath = opts.castConfigPath
+    ? path.resolve(opts.castConfigPath)
+    : path.join(abs, "cast-stages.json");
+  const cfg = fs.existsSync(cfgPath) ? JSON.parse(fs.readFileSync(cfgPath, "utf8")) : {};
+  const cast = cfg.cast || {};
+  const dryRun = Boolean(opts.dryRun);
+  const maxChars = Number(opts.maxSubtitleChars || 26);
+
+  const fountainText = fs.readFileSync(fountainPath, "utf8");
+  const parsed = parseFountain(fountainText);
+  const voiceMap = buildVoiceCastingMap(cast, cfg.lang || "zh");
+
+  // Map localized speaker names in Fountain (e.g. "生母王后") -> cast_id ("birth_queen")
+  const speakerToCastId = { ...(cfg.speakerMap || {}) };
+  for (const [cid, spec] of Object.entries(cast)) {
+    speakerToCastId[cid] = cid;
+    if (spec?.name) speakerToCastId[spec.name] = cid;
+  }
+
+  const audioDir = path.join(abs, "audio");
+  fs.mkdirSync(audioDir, { recursive: true });
+
+  // Load existing spine to reuse cached audio when text hash is unchanged
+  const spinePath = path.join(abs, "01-audio-spine.json");
+  const prevSpine = fs.existsSync(spinePath) ? JSON.parse(fs.readFileSync(spinePath, "utf8")) : null;
+  const prevByHash = new Map();
+  for (const c of prevSpine?.cues || []) {
+    if (c.text_hash && c.src) prevByHash.set(`${c.speaker}:${c.text_hash}`, c);
+  }
+
+  const cues = [];
+  let rawConcat = "";
+  let cueSeq = 1;
+
+  parsed.scenes.forEach((sc, sIdx) => {
+    const sceneId = `sc${String(sIdx + 1).padStart(2, "0")}`;
+    for (const el of sc.elements) {
+      if (el.type !== "narration" && el.type !== "dialogue") continue;
+      rawConcat += stripWs(el.text);
+      const speakerId = el.type === "narration"
+        ? "narrator"
+        : (speakerToCastId[el.speaker] || "narrator");
+      const voice = voiceMap[speakerId] || voiceMap.narrator;
+      const sentences = splitIntoSubtitleSentences(el.text, maxChars);
+
+      for (const line of sentences) {
+        const id = `cue_${String(cueSeq++).padStart(2, "0")}`;
+        const text_hash = sha1(line);
+        const relSrc = `../audio/${id}.mp3`;
+        const absMp3 = path.join(audioDir, `${id}.mp3`);
+
+        // Reuse cached audio if exact same speaker+text already exists
+        const cached = prevByHash.get(`${speakerId}:${text_hash}`);
+        if (cached) {
+          const cachedAbs = path.resolve(path.join(abs, "previews"), cached.src);
+          if (fs.existsSync(cachedAbs) && cachedAbs !== absMp3) {
+            fs.copyFileSync(cachedAbs, absMp3);
+          }
+        }
+
+        let duration = null;
+        if (fs.existsSync(absMp3)) {
+          // Verify existing file matches hash if spine had different text at this ID
+          const prevSameId = (prevSpine?.cues || []).find((x) => x.id === id);
+          if (prevSameId && prevSameId.text_hash && prevSameId.text_hash !== text_hash && !dryRun) {
+            runEdgeTts(line, voice, absMp3);
+          }
+          duration = probeAudioDurationSec(absMp3);
+        } else if (!dryRun) {
+          const ok = runEdgeTts(line, voice, absMp3);
+          if (ok) duration = probeAudioDurationSec(absMp3);
+        }
+
+        if (!duration || duration <= 0) {
+          // Deterministic fallback for --dry-run tests
+          const cjk = (line.match(/[\u4e00-\u9fff]/g) || []).length;
+          const words = line.replace(/[\u4e00-\u9fff]/g, " ").trim().split(/\s+/).filter(Boolean).length;
+          duration = round2(Math.max(1.8, Math.min(6.8, cjk * 0.23 + words * 0.36 + 0.55)));
+        }
+
+        cues.push({
+          id,
+          scene: sceneId,
+          scene_heading: sc.heading,
+          speaker: speakerId,
+          speaker_label: el.speaker,
+          voice,
+          line,
+          char_len: line.length,
+          text_hash,
+          src: relSrc,
+          duration: round2(duration),
+        });
+      }
+    }
+  });
+
+  // HARD VERBATIM IDENTITY INVARIANT: 0 dropped/altered characters allowed!
+  const cueConcat = cues.map((c) => stripWs(c.line)).join("");
+  if (cueConcat !== rawConcat) {
+    throw new Error(
+      `Verbatim identity mismatch in lock-spine! Source chars=${rawConcat.length}, Cue chars=${cueConcat.length}`
+    );
+  }
+
+  const spine = {
+    schema: "cinevec.audio-spine/v1",
+    project: cfg.project || parsed.meta.title || path.basename(abs),
+    title: parsed.meta.title || cfg.title || path.basename(abs),
+    source_fountain: path.basename(fountainPath),
+    verbatim_hash: sha1(rawConcat),
+    max_subtitle_chars: maxChars,
+    total_spoken_sec: round2(cues.reduce((a, c) => a + c.duration, 0)),
+    cue_count: cues.length,
+    cues,
+  };
+
+  if (!dryRun) {
+    fs.writeFileSync(spinePath, JSON.stringify(spine, null, 2), "utf8");
+  }
+  return { spinePath, spine };
+}
+
+/**
+ * Step 2 (Tier 0): Compile immutable `01-audio-spine.json` + Director's pure-visual
+ * `02-visual-choreography.json` + `cast-stages.json` into a complete `04-director-plan.json`.
+ */
+export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castStages = {}) {
+  if (!spine || !Array.isArray(spine.cues) || spine.cues.length === 0) {
+    throw new Error("Invalid 01-audio-spine.json: cues[] is empty.");
+  }
+  if (!visualPlan || !Array.isArray(visualPlan.cue_choreography)) {
+    throw new Error("Invalid 02-visual-choreography.json: missing cue_choreography[].");
+  }
+
+  const rawCast = castStages.cast || {};
+  const cast = {};
+  for (const [cid, sp] of Object.entries(rawCast)) {
+    const norm = normalizeActorSpec(sp);
+    cast[cid] = { ...sp, ...norm, colors: norm.colors };
+  }
+  const castIds = new Set(Object.keys(cast));
+  const stages = castStages.stages || {};
+  const defaultStageId = Object.keys(stages)[0] || "stage_main";
+
+  const choreoMap = new Map(visualPlan.cue_choreography.map((c) => [c.cue_id, c]));
+  const shots = [];
+  const voices = [];
+  const sfx = [...(castStages.audio?.sfx || []), ...(visualPlan.global_foley || [])];
+
+  let cursor = 0;
+  let shotSeq = 1;
+
+  const normalizeActors = (rawActors, fallbackSpeaker) => {
+    const list = Array.isArray(rawActors) ? rawActors : [];
+    const valid = list.filter((a) => a && castIds.has(a.cast_id || a.id));
+    return valid.map((a, idx) => {
+      const cast_id = a.cast_id || a.id;
+      const defaultX = valid.length === 1 ? 560 : idx === 0 ? 430 : 850;
+      const x = Number.isFinite(a.x) ? a.x : defaultX;
+      const facing = a.facing === -1 || a.facing === "left" ? -1 : a.facing === 1 || a.facing === "right" ? 1 : (x <= 640 ? 1 : -1);
+      const action = normalizeAction(a.action || (cast_id === fallbackSpeaker ? "talk" : "idle"));
+      const out = {
+        cast_id,
+        x,
+        y: Number.isFinite(a.y) ? a.y : 575,
+        scale: Number.isFinite(a.scale) ? a.scale : 1.05,
+        view: a.view || (action === "walk" || action === "run" ? "side" : "three_quarter"),
+        facing,
+        action,
+        expr: a.expr || "neutral",
+        gaze: a.gaze || "center",
+      };
+      if (Number.isFinite(a.toX)) out.toX = a.toX;
+      if (Number.isFinite(a.toY)) out.toY = a.toY;
+      return out;
+    });
+  };
+
+  const emitShot = (spec, sceneId, dur, subtitle = "") => {
+    const start = round2(cursor);
+    const end = round2(cursor + dur);
+    cursor = end;
+    const id = `sh${String(shotSeq++).padStart(2, "0")}`;
+    const stage_id = spec.stage_id || defaultStageId;
+    const stageSpec = stages[stage_id] || {};
+    const atmosphere = spec.atmosphere || stageSpec.atmosphere || "none";
+    const size = spec.size || "MS";
+    const grammar = spec.grammar || (
+      size === "ECU" || spec.type === "insert" ? "INSERT_ECU" :
+      size === "OTS" ? "OTS_REVERSE" :
+      size === "CU" ? "PORTRAIT_CU" :
+      size === "EWS" || size === "BROLL" || spec.type === "broll" || spec.type === "establishing" ? "ESTABLISHING_WIDE" :
+      "TWO_SHOT_STAGING"
+    );
+    const actors = (grammar === "ESTABLISHING_WIDE" && (size === "EWS" || size === "BROLL")) || grammar === "INSERT_ECU"
+      ? []
+      : normalizeActors(spec.actors, spec.speaker || "");
+    const focusActor = actors[0];
+    const twoMidX = actors.length === 2 && size === "MCU" ? Math.round((actors[0].x + actors[1].x) / 2) : null;
+
+    const shotObj = {
+      id,
+      scene: sceneId,
+      stage_id,
+      ...(spec.stage_plate ? { stage_plate: spec.stage_plate } : {}),
+      ...(stageSpec.preset ? { stage_preset: stageSpec.preset } : {}),
+      grammar,
+      mood: spec.mood || resolveMoodKey(stageSpec.preset || "", stage_id, atmosphere),
+      size,
+      type: spec.type || (actors.length === 0 ? "broll" : "dialogue"),
+      cam: spec.cam || "locked",
+      ...(spec.cam_keyframes ? { cam_keyframes: spec.cam_keyframes } : {}),
+      start,
+      end,
+      dissolve_in: spec.dissolve_in ?? 0,
+      focus_x: Number.isFinite(spec.focus_x) ? spec.focus_x : (twoMidX ?? (focusActor ? focusActor.x : 640)),
+      focus_y: Number.isFinite(spec.focus_y) ? spec.focus_y : (size === "CU" ? 315 : size === "OTS" ? 345 : 355),
+      ...(spec.ots_actor ? { ots_actor: spec.ots_actor, ots_side: spec.ots_side || "left" } : {}),
+      ...(spec.svg ? { svg: spec.svg } : {}),
+      ...(spec.grade ? { grade: spec.grade } : {}),
+      ...(spec.mirror_pulse ? { mirror_pulse: true } : {}),
+      ...(spec.flash_color ? { flash_color: spec.flash_color } : {}),
+      ...(spec.fade_in_black ? { fade_in_black: spec.fade_in_black } : {}),
+      ...(spec.fade_out_black ? { fade_out_black: spec.fade_out_black } : {}),
+      ...(spec.bgm_mute ? { bgm_mute: true } : {}),
+      ...(spec.title_card ? { title_card: spec.title_card } : {}),
+      atmosphere,
+      subtitle,
+      actors,
+    };
+    shots.push(shotObj);
+    return shotObj;
+  };
+
+  for (const cue of spine.cues) {
+    const ch = choreoMap.get(cue.id);
+    if (!ch) {
+      throw new Error(`Missing visual choreography for locked cue '${cue.id}' ("${cue.line}"). Every cue MUST be visually directed!`);
+    }
+
+    // 1. Optional silent cinema breathing / tension shot BEFORE this cue speaks (e.g., blade draw, dip-to-black, reaction silence!)
+    const pauseBefore = Number(ch.pause_before || 0);
+    if (pauseBefore >= 0.8 && ch.pause_shot) {
+      const pShot = emitShot(ch.pause_shot, cue.scene, round2(pauseBefore), "");
+      for (const f of ch.pause_shot.foley || []) {
+        sfx.push({
+          id: `sfx_${pShot.id}_${sfx.length + 1}`,
+          src: f.src,
+          start: round2(pShot.start + Number(f.offset || 0)),
+          duration: Number(f.duration || pauseBefore),
+          volume: Number(f.volume ?? 0.6),
+        });
+      }
+    }
+
+    // 2. Schedule the immutable verbatim voice cue at exact current cursor + 0.12s breathing lead-in
+    const cueBlockStart = round2(cursor);
+    const breathPad = Number.isFinite(ch.breath_after) ? Math.max(0.25, Number(ch.breath_after)) : 0.65;
+    const totalCueVisualDur = round2(Math.max(2.0, cue.duration + 0.12 + breathPad));
+
+    voices.push({
+      id: cue.id,
+      shot_id: `sh${String(shotSeq).padStart(2, "0")}`,
+      src: cue.src,
+      start: round2(cueBlockStart + 0.12),
+      duration: cue.duration,
+      speaker_cast_id: cue.speaker === "narrator" ? "" : cue.speaker,
+      line: cue.line,
+    });
+
+    for (const f of ch.foley || []) {
+      sfx.push({
+        id: `sfx_${cue.id}_${sfx.length + 1}`,
+        src: f.src,
+        start: round2(cueBlockStart + Number(f.offset || 0)),
+        duration: Number(f.duration || 2.0),
+        volume: Number(f.volume ?? 0.5),
+      });
+    }
+
+    // 3. Emit 1..N visual montage shots spanning this single spoken cue (true L-Cut / visual montage!)
+    const rawCueShots = Array.isArray(ch.shots) && ch.shots.length > 0
+      ? ch.shots
+      : [{ size: "MS", type: "broll", cam: "pan_right", actors: [] }];
+
+    const weightSum = rawCueShots.reduce((a, s) => a + Math.max(0.1, Number(s.weight || 1)), 0);
+    let allocated = 0;
+    rawCueShots.forEach((sSpec, idx) => {
+      const isLast = idx === rawCueShots.length - 1;
+      const frac = Math.max(0.1, Number(sSpec.weight || 1)) / weightSum;
+      const dur = isLast
+        ? round2(Math.max(1.2, totalCueVisualDur - allocated))
+        : round2(Math.max(1.2, totalCueVisualDur * frac));
+      allocated = round2(allocated + dur);
+      emitShot({ ...sSpec, speaker: cue.speaker }, cue.scene, dur, cue.line);
+    });
+  }
+
+  // Optional closing silent fade-out shot
+  if (visualPlan.closing_shot && Number(visualPlan.closing_shot.duration || 0) >= 1.5) {
+    const lastScene = spine.cues.at(-1)?.scene || "sc01";
+    emitShot(visualPlan.closing_shot, lastScene, round2(Number(visualPlan.closing_shot.duration)), "");
+  }
+
+  return {
+    schema: "cinevec.director-plan/v2",
+    compiled_from: "cinevec.dual-track-v26",
+    verbatim_hash: spine.verbatim_hash,
+    project: spine.project,
+    title: spine.title,
+    fps: 24,
+    total_duration_sec: round2(cursor),
+    canvas: {
+      width: 1280,
+      height: 720,
+      full_bleed: true,
+      corner_badges: false,
+      subtitle_style: "borderless_shadow",
+    },
+    cast,
+    stages,
+    audio_tracks: {
+      bgm: castStages.audio?.bgm || null,
+      sfx,
+      voices,
+    },
+    shots,
+  };
+}
+
+/**
+ * Hard Gate for Dual-Track Fidelity:
+ *   1. 100% verbatim text identity between `01-audio-spine.json` and `plan.audio_tracks.voices[]`
+ *   2. Zero voice overlaps
+ *   3. Multi-angle stage plate & grammar diversity (>=2 distinct plates/grammars per scene)
+ *   4. Acting expression diversity (>=3 distinct non-neutral expressions)
+ */
+export function gateDualTrackFidelity(spine, plan, availablePlates = []) {
+  const violations = [];
+  const voices = plan?.audio_tracks?.voices || [];
+  const shots = plan?.shots || [];
+
+  const spineConcat = (spine?.cues || []).map((c) => stripWs(c.line)).join("");
+  const planConcat = voices.map((v) => stripWs(v.line)).join("");
+  if (spineConcat !== planConcat) {
+    violations.push(`Verbatim text drift! Spine chars=${spineConcat.length}, Plan voice chars=${planConcat.length}.`);
+  }
+
+  for (let i = 1; i < voices.length; i++) {
+    const prevEnd = Number(voices[i - 1].start) + Number(voices[i - 1].duration);
+    if (prevEnd > Number(voices[i].start) + 0.02) {
+      violations.push(`Voice overlap: ${voices[i - 1].id} ends at ${prevEnd.toFixed(2)}s > ${voices[i].id} start ${voices[i].start}s.`);
+    }
+  }
+
+  const usedPlates = new Set(shots.map((s) => s.stage_plate || s.svg || s.grammar).filter(Boolean));
+  if (availablePlates.length >= 4 && usedPlates.size < 4) {
+    violations.push(`Low multi-angle plate utilization: only ${usedPlates.size} distinct plates/grammars used out of ${availablePlates.length} available.`);
+  }
+
+  const exprs = new Set();
+  for (const s of shots) {
+    for (const a of s.actors || []) {
+      if (a.expr && a.expr !== "neutral") exprs.add(a.expr);
+    }
+  }
+  if (Object.keys(plan?.cast || {}).length >= 2 && exprs.size < 3) {
+    violations.push(`Flat acting expressions: only ${exprs.size} non-neutral FACS expression(s) used (${[...exprs].join(", ") || "none"}). Expected >= 3.`);
+  }
+
+  return {
+    passed: violations.length === 0,
+    gate: `L4-DUAL-TRACK:${plan?.project || "unknown"}`,
+    violations,
+    metrics: {
+      cues: spine?.cues?.length || 0,
+      shots: shots.length,
+      distinctPlatesOrGrammars: usedPlates.size,
+      distinctExpressions: exprs.size,
+    },
+  };
+}

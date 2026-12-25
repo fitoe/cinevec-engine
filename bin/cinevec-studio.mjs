@@ -53,6 +53,11 @@ import {
 } from "../src/series-flywheel.mjs";
 import { retargetBvhTo2DClip } from "../src/bvh-motion-retarget.mjs";
 import { validateFountainCoverage, fountainToStoryIr } from "../src/fountain-script-engine.mjs";
+import {
+  buildLockedAudioSpine,
+  compileVisualChoreographyToDirectorPlan,
+  gateDualTrackFidelity,
+} from "../src/dual-track-spine.mjs";
 
 const [, , cmd, target, ...rest] = process.argv;
 
@@ -368,6 +373,9 @@ export function generateDirectorEntry(prodDir, outEntryPath) {
   if (stagedPlan.audio_tracks?.bgm?.src) {
     stagedPlan.audio_tracks.bgm.src = stageAudioUrl(stagedPlan.audio_tracks.bgm.src);
   }
+  for (const sfxItem of stagedPlan.audio_tracks?.sfx || []) {
+    if (sfxItem.src) sfxItem.src = stageAudioUrl(sfxItem.src);
+  }
   for (const v of stagedPlan.audio_tracks?.voices || []) {
     if (v.src) v.src = stageAudioUrl(v.src);
   }
@@ -418,6 +426,16 @@ const PLAN = ${JSON.stringify(stagedPlan)};
 const STAGE_SVGS: Record<string, string> = ${JSON.stringify(stageSvgs)};
 const FORE_SVGS: Record<string, string> = ${JSON.stringify(foreSvgs)};
 
+const GRADE_TINTS: Record<string, { color: string; opacity: number }> = {
+  winter_cool: { color: "#1d4470", opacity: 0.14 },
+  winter_warm: { color: "#e8a86b", opacity: 0.10 },
+  golden_bloom: { color: "#ffd580", opacity: 0.15 },
+  gothic_violet: { color: "#2d124d", opacity: 0.16 },
+  emerald_mirror: { color: "#12b886", opacity: 0.18 },
+  crimson_rage: { color: "#b8142c", opacity: 0.22 },
+  moonlit_teal: { color: "#14596b", opacity: 0.16 },
+};
+
 function renderAtmosphereSvg(kind: string, t: number): string {
   let out = "";
   if (kind === "snow") {
@@ -453,7 +471,8 @@ const StudioFilm: React.FC = () => {
   const shots = PLAN.shots || [];
   const cast = PLAN.cast || {};
   const voices = PLAN.audio_tracks?.voices || [];
-  const activeV = voices.find((v: any) => t >= v.start && t < v.start + (v.duration || 3) + 0.12);
+  const sfxList = PLAN.audio_tracks?.sfx || [];
+  const activeV = voices.find((v: any) => t >= v.start && t < v.start + (v.duration || 3) + 0.10);
 
   const idx = Math.max(0, shots.findIndex((s: any) => t >= s.start && t < s.end));
   const cur = shots[idx] || shots[shots.length - 1];
@@ -461,6 +480,7 @@ const StudioFilm: React.FC = () => {
   const lt = cur ? t - cur.start : 0;
   const d = cur?.dissolve_in ?? 0;
   const inDissolve = Boolean(prev && d > 0 && lt < d);
+  const bgmVol = cur?.bgm_mute ? 0.03 : activeV ? (PLAN.audio_tracks?.bgm?.duck_to ?? 0.11) : (PLAN.audio_tracks?.bgm?.volume ?? 0.24);
 
   const renderLayer = (shot: any, localT: number, opacity: number) => {
     const dur = Math.max(0.1, shot.end - shot.start);
@@ -480,23 +500,46 @@ const StudioFilm: React.FC = () => {
       return renderHighCraftActorSvg({ x: ax, y: ay, scale: a.scale || 1, view: a.view || "three_quarter", facing: a.facing ?? 1, action: a.action || a.pose || "idle", t: localT, speechLevel: sp, expr: a.expr || "neutral", gaze: a.gaze || "center", spec });
     }).join("");
     const fxMarkup = renderAtmosphereSvg(shot.atmosphere || "none", t);
-    const isOts = shot.grammar === "OTS_REVERSE" || shot.size === "OTS";
+    const isOts = shot.grammar === "OTS_REVERSE" || shot.size === "OTS" || Boolean(shot.ots_actor);
     const otsForeTransform = \`translate(\${(-cam.tx * 0.45).toFixed(1)},\${(-cam.ty * 0.35).toFixed(1)})\`;
+    const grade = shot.grade ? GRADE_TINTS[shot.grade] : null;
+    const mirrorPulseOp = shot.mirror_pulse ? (0.13 + 0.11 * Math.sin(t * 4.5)) : 0;
+    const flashOp = shot.flash_color && localT < 0.24 ? (1 - localT / 0.24) * 0.42 : 0;
+    const blackFadeIn = shot.fade_in_black && localT < shot.fade_in_black ? 1 - clamp01(localT / shot.fade_in_black) : 0;
+    const blackFadeOut = shot.fade_out_black && (dur - localT) < shot.fade_out_black ? 1 - clamp01((dur - localT) / shot.fade_out_black) : 0;
+    const blackMask = Math.max(blackFadeIn, blackFadeOut);
+
     return (
       <g key={shot.id} opacity={opacity}>
         <g transform={cam.bgTransform} dangerouslySetInnerHTML={{ __html: STAGE_SVGS[shot.id] || "" }} />
         <g transform={cam.fgTransform} dangerouslySetInnerHTML={{ __html: actorsMarkup }} />
         <g transform={isOts ? otsForeTransform : cam.foreTransform} dangerouslySetInnerHTML={{ __html: (FORE_SVGS[shot.id] || "") + fxMarkup }} />
+        {grade && <rect width="1280" height="720" fill={grade.color} opacity={grade.opacity} style={{ mixBlendMode: "soft-light" }} />}
+        {mirrorPulseOp > 0 && <rect width="1280" height="720" fill="#18d49c" opacity={mirrorPulseOp} style={{ mixBlendMode: "screen" }} />}
+        {flashOp > 0 && <rect width="1280" height="720" fill={shot.flash_color} opacity={flashOp} />}
+        {shot.title_card && (
+          <g opacity={clamp01(localT / 0.7) * clamp01((dur - localT) / 0.7)}>
+            <text x="642" y="328" textAnchor="middle" fill="#000" opacity="0.65" fontSize="56" fontWeight="700" letterSpacing="14">{shot.title_card.main}</text>
+            <text x="640" y="326" textAnchor="middle" fill="#fdf6e3" fontSize="56" fontWeight="700" letterSpacing="14">{shot.title_card.main}</text>
+            {shot.title_card.sub && <text x="640" y="376" textAnchor="middle" fill="#ffd98a" fontSize="21" fontWeight="500" letterSpacing="8">{shot.title_card.sub}</text>}
+          </g>
+        )}
+        {blackMask > 0.01 && <rect width="1280" height="720" fill="#04060c" opacity={blackMask} />}
       </g>
     );
   };
 
-  const subText = activeV?.line || cur?.subtitle || "";
+  const subText = activeV?.line || "";
   return (
     <AbsoluteFill style={{ backgroundColor: "#060a14" }}>
-      {PLAN.audio_tracks?.bgm?.src && <Audio src={PLAN.audio_tracks.bgm.src} volume={activeV ? (PLAN.audio_tracks.bgm.duck_to ?? 0.12) : (PLAN.audio_tracks.bgm.volume ?? 0.24)} />}
+      {PLAN.audio_tracks?.bgm?.src && <Audio src={PLAN.audio_tracks.bgm.src} volume={bgmVol} />}
+      {sfxList.map((sf: any, si: number) => sf.src ? (
+        <Sequence key={sf.id || si} from={Math.round((sf.start || 0) * fps)} durationInFrames={Math.max(1, Math.round((sf.duration || 2) * fps))}>
+          <Audio src={sf.src} volume={sf.volume ?? 0.6} />
+        </Sequence>
+      ) : null)}
       {voices.map((v: any, vi: number) => v.src ? (
-        <Sequence key={v.id || v.shot_id || vi} from={Math.round(v.start * fps)} durationInFrames={Math.max(1, Math.round((v.duration || 3) * fps))}>
+        <Sequence key={v.id || v.shot_id || vi} from={Math.round(v.start * fps)} durationInFrames={Math.max(1, Math.round(((v.duration || 3) + 0.12) * fps))}>
           <Audio src={v.src} volume={v.volume ?? 1} />
         </Sequence>
       ) : null)}
@@ -781,6 +824,16 @@ function cmdCheck(prodDir) {
     const plan = JSON.parse(fs.readFileSync(planFile, "utf8"));
     results.push(gateDirectorPlan(plan));
 
+    const spineFile = path.join(abs, "01-audio-spine.json");
+    if (fs.existsSync(spineFile)) {
+      const spine = JSON.parse(fs.readFileSync(spineFile, "utf8"));
+      const stagesDir = path.join(abs, "stages");
+      const availPlates = fs.existsSync(stagesDir)
+        ? fs.readdirSync(stagesDir).filter((x) => x.endsWith(".svg")).map((x) => path.basename(x, ".svg"))
+        : [];
+      results.push(gateDualTrackFidelity(spine, plan, availPlates));
+    }
+
     // Audio file existence gate (resolved relative to `<prodDir>/previews/` where HTML5 player lives)
     const audioViolations = [];
     const previewBase = path.join(abs, "previews");
@@ -1022,6 +1075,34 @@ if (isMain) {
       const html = fs.readFileSync(out, "utf8");
       http.createServer((_, res) => { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }); res.end(html); })
         .listen(port, "127.0.0.1", () => console.log(`[CINEVEC-STUDIO SERIES-DASHBOARD] Serving at http://127.0.0.1:${port}/`));
+    }
+  } else if (cmd === "lock-spine" && target) {
+    const res = buildLockedAudioSpine(target, {
+      fountainPath: flags.fountain,
+      castConfigPath: flags.config,
+      dryRun: Boolean(flags["dry-run"]),
+      maxSubtitleChars: flags["max-chars"] ? Number(flags["max-chars"]) : 26,
+    });
+    console.log(`[CINEVEC-STUDIO LOCK-SPINE] Locked ${res.spine.cue_count} verbatim cues (${res.spine.total_spoken_sec}s, hash=${res.spine.verbatim_hash}) -> ${res.spinePath}`);
+  } else if (cmd === "compile-visual" && target) {
+    const abs = path.resolve(target);
+    const spine = JSON.parse(fs.readFileSync(path.join(abs, "01-audio-spine.json"), "utf8"));
+    const visual = JSON.parse(fs.readFileSync(path.join(abs, "02-visual-choreography.json"), "utf8"));
+    const cfgPath = path.join(abs, "cast-stages.json");
+    const cfg = fs.existsSync(cfgPath) ? JSON.parse(fs.readFileSync(cfgPath, "utf8")) : {};
+    const plan = compileVisualChoreographyToDirectorPlan(spine, visual, cfg);
+    const outPath = flags.out ? path.resolve(flags.out) : path.join(abs, "04-director-plan.json");
+    fs.writeFileSync(outPath, JSON.stringify(plan, null, 2), "utf8");
+    const stagesDir = path.join(abs, "stages");
+    const availPlates = fs.existsSync(stagesDir) ? fs.readdirSync(stagesDir).filter((x) => x.endsWith(".svg")) : [];
+    const check1 = gateDirectorPlan(plan);
+    const check2 = gateDualTrackFidelity(spine, plan, availPlates);
+    console.log(`[CINEVEC-STUDIO COMPILE-VISUAL] Compiled ${plan.shots.length} shots (${plan.total_duration_sec}s) -> ${outPath}`);
+    console.log(`  Director Gate: ${check1.passed ? "PASS" : "FAIL"}`, JSON.stringify(check1.metrics));
+    console.log(`  DualTrack Gate: ${check2.passed ? "PASS" : "FAIL"}`, JSON.stringify(check2.metrics));
+    if (!check1.passed || !check2.passed) {
+      console.error([...check1.violations, ...check2.violations].map((v) => `  - ${v}`).join("\n"));
+      process.exit(1);
     }
   } else if (cmd === "fountain-to-ir" && target) {
     const fountainPath = path.resolve(target);
