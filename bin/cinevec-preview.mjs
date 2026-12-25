@@ -122,9 +122,30 @@ const MIME = {
   ".swf": "application/x-shockwave-flash",
 };
 
-function spawnTracked(cmd, cmdArgs, onLine) {
+function killProcessTree(child) {
+  if (!child || !child.pid) return;
+  try {
+    if (process.platform === "win32") {
+      spawn("taskkill", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore" });
+    } else {
+      child.kill("SIGTERM");
+    }
+  } catch {}
+}
+
+function cleanupPaths(paths = []) {
+  for (const p of paths) {
+    if (!p) continue;
+    try {
+      if (fs.existsSync(p)) fs.rmSync(p, { recursive: true, force: true });
+    } catch {}
+  }
+}
+
+function spawnTracked(cmd, cmdArgs, onLine, meta) {
   return new Promise((resolve, reject) => {
     const child = spawn(cmd, cmdArgs, { cwd: CWD, shell: true, stdio: ["ignore", "pipe", "pipe"] });
+    if (meta) meta.child = child;
     let errBuf = "";
     const onBuf = (b) => {
       const txt = b.toString();
@@ -133,11 +154,16 @@ function spawnTracked(cmd, cmdArgs, onLine) {
     };
     child.stdout.on("data", onBuf);
     child.stderr.on("data", onBuf);
-    child.on("close", (code) => (code === 0 ? resolve() : reject(new Error(errBuf.slice(-400) || `exit ${code}`))));
+    child.on("close", (code) => {
+      if (meta) meta.child = null;
+      if (meta?.cancelled) return reject(new Error("CANCELLED"));
+      return code === 0 ? resolve() : reject(new Error(errBuf.slice(-400) || `exit ${code}`));
+    });
   });
 }
 
 const jobs = new Map();
+const jobMeta = new Map();
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url || "/", `http://127.0.0.1:${PORT}`);
@@ -151,6 +177,22 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  if (pathname === "/api/export-cancel" && req.method === "POST") {
+    const jobId = url.searchParams.get("jobId") || "";
+    const job = jobs.get(jobId);
+    const meta = jobMeta.get(jobId);
+    if (!job) { res.writeHead(404); res.end(JSON.stringify({ ok: false, error: "Job not found" })); return; }
+    if (meta) {
+      meta.cancelled = true;
+      if (meta.child) killProcessTree(meta.child);
+      setTimeout(() => cleanupPaths([...(meta.tempDirs || []), ...(meta.partialFiles || [])]), 350);
+    }
+    Object.assign(job, { status: "cancelled", percent: 0, error: "", stageText: "已取消导出，临时文件已清理。" });
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+    res.end(JSON.stringify({ ok: true, job }));
+    return;
+  }
+
   if (pathname === "/api/export" && req.method === "POST") {
     const epId = url.searchParams.get("id") || "Main";
     const fmt = url.searchParams.get("fmt") || "html";
@@ -158,7 +200,9 @@ const server = http.createServer((req, res) => {
     const fps = url.searchParams.get("fps") || "24";
     const jobId = `job_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const job = { ok: true, jobId, status: "running", percent: 5, stageText: "正在初始化导出...", fileName: "", sizeLabel: "", downloadUrl: "", error: "" };
+    const meta = { cancelled: false, child: null, tempDirs: [], partialFiles: [] };
     jobs.set(jobId, job);
+    jobMeta.set(jobId, meta);
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
     res.end(JSON.stringify({ ok: true, jobId }));
 
@@ -197,6 +241,7 @@ const server = http.createServer((req, res) => {
           const scale = resOpt === "1920x1080" ? "1.5" : resOpt === "854x480" ? "0.667" : "1";
           const fileName = `${epId}-${resOpt === "orig" ? "720p" : resOpt}.mp4`;
           const outMp4 = path.join(OUT_DIR, fileName);
+          meta.partialFiles.push(outMp4);
           let renderEntry = "src/index.ts";
           let renderExtra = [];
           const entrySrc = fs.existsSync(ENTRY) ? fs.readFileSync(ENTRY, "utf8") : "";
@@ -204,6 +249,7 @@ const server = http.createServer((req, res) => {
             const entryDir = path.dirname(ENTRY);
             const tmpDir = path.join(entryDir, "_remotion_export");
             fs.mkdirSync(tmpDir, { recursive: true });
+            meta.tempDirs.push(tmpDir);
             const rewriteMedia = (code) => code.replaceAll('"/media/', `"http://127.0.0.1:${PORT}/media/`).replaceAll("'/media/", `'http://127.0.0.1:${PORT}/media/`);
             let patchedEntry = rewriteMedia(entrySrc);
             // Copy/rewrite local relative imports (./Act1Film etc.) so <Audio src="http://127.0.0.1:PORT/media/..."> resolves cleanly in headless Chromium
@@ -232,13 +278,17 @@ const server = http.createServer((req, res) => {
           }
           const safeCompId = String(epId).replace(/[^a-zA-Z0-9-]/g, "-");
           await spawnTracked("npx", ["remotion", "render", `"${renderEntry}"`, safeCompId, `"${outMp4}"`, "--scale", scale, "--concurrency=75%", "--x264-preset=veryfast", ...renderExtra], (ln) => {
+            if (meta.cancelled) return;
             const mBund = ln.match(/Bundling\s+(\d+)%/i);
             const mRend = ln.match(/Rendered\s+(\d+)\/(\d+)/i);
             const mEnc = ln.match(/Encoded\s+(\d+)\/(\d+)/i);
             if (mBund) { job.percent = Math.max(job.percent, Math.round(Number(mBund[1]) * 0.12)); job.stageText = `打包工程 (${mBund[1]}%)...`; }
             else if (mRend) { const c = Number(mRend[1]), t = Math.max(1, Number(mRend[2])); job.percent = Math.min(82, 12 + Math.round((c / t) * 70)); job.stageText = `渲染帧：${c} / ${t} (${Math.round((c / t) * 100)}%)`; }
             else if (mEnc) { const c = Number(mEnc[1]), t = Math.max(1, Number(mEnc[2])); job.percent = Math.min(97, 82 + Math.round((c / t) * 15)); job.stageText = `FFmpeg 编码：${c} / ${t}`; }
-          });
+          }, meta);
+          if (meta.cancelled) return;
+          cleanupPaths(meta.tempDirs);
+          meta.partialFiles = [];
           const sz = fs.statSync(outMp4).size;
           Object.assign(job, {
             status: "done", percent: 100, fileName,
@@ -254,7 +304,10 @@ const server = http.createServer((req, res) => {
         if (!fs.existsSync(sceneJson)) throw new Error(`未找到矢量场景 ${sceneJson}（请先执行本项目的 VF 导出脚本）`);
         const fileName = `${epId}.${fmt}`;
         const outPath = path.join(OUT_DIR, fileName);
-        await spawnTracked(`"${VF_CLI}"`, ["export", `"${sceneJson}"`, "--fps", fps, "--out", `"${outPath}"`], () => {});
+        meta.partialFiles.push(outPath);
+        await spawnTracked(`"${VF_CLI}"`, ["export", `"${sceneJson}"`, "--fps", fps, "--out", `"${outPath}"`], () => {}, meta);
+        if (meta.cancelled) return;
+        meta.partialFiles = [];
         const sz = fs.statSync(outPath).size;
         Object.assign(job, {
           status: "done", percent: 100, fileName,
@@ -263,7 +316,13 @@ const server = http.createServer((req, res) => {
           stageText: `✅ 导出完成：${fileName}`,
         });
       } catch (e) {
-        Object.assign(job, { status: "error", percent: 0, error: String(e.message || e), stageText: `❌ 导出失败：${e.message || e}` });
+        cleanupPaths(meta.tempDirs);
+        if (meta.cancelled || String(e?.message) === "CANCELLED") {
+          cleanupPaths(meta.partialFiles);
+          Object.assign(job, { status: "cancelled", percent: 0, error: "", stageText: "已取消导出，临时文件已清理。" });
+        } else {
+          Object.assign(job, { status: "error", percent: 0, error: String(e.message || e), stageText: `❌ 导出失败：${e.message || e}` });
+        }
       }
     })();
     return;

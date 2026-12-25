@@ -34,6 +34,8 @@ export const DirectorShell: React.FC<DirectorShellProps> = ({
   const [resOpt, setResOpt] = useState<string>("orig");
   const [fps, setFps] = useState<string>("24");
   const [exporting, setExporting] = useState(false);
+  const [currentJobId, setCurrentJobId] = useState<string>("");
+  const pollTimerRef = React.useRef<number | null>(null);
   const [progress, setProgress] = useState(0);
   const [modalMsg, setModalMsg] = useState("");
   const [lastDownload, setLastDownload] = useState<{ url: string; name: string } | null>(null);
@@ -65,6 +67,7 @@ export const DirectorShell: React.FC<DirectorShellProps> = ({
       const res = await fetch(`/api/export?${qs}`, { method: "POST" });
       const init = await res.json();
       if (!res.ok || !init.ok || !init.jobId) throw new Error(init.error || "启动失败");
+      setCurrentJobId(init.jobId);
 
       const poll = async () => {
         const sr = await fetch(`/api/export-status?jobId=${encodeURIComponent(init.jobId)}`);
@@ -73,25 +76,51 @@ export const DirectorShell: React.FC<DirectorShellProps> = ({
         setModalMsg(st.stageText || "处理中...");
         if (st.status === "done") {
           setExporting(false);
+          setCurrentJobId("");
           if (st.downloadUrl) {
             setLastDownload({ url: st.downloadUrl, name: st.fileName || "" });
             triggerDownload(st.downloadUrl, st.fileName || "");
           }
           return;
         }
+        if (st.status === "cancelled") {
+          setExporting(false);
+          setCurrentJobId("");
+          setProgress(0);
+          setModalMsg(st.stageText || "已取消导出，临时文件已清理。");
+          return;
+        }
         if (st.status === "error") {
           setExporting(false);
+          setCurrentJobId("");
           setModalMsg(`❌ 导出失败：${st.error || "未知错误"}`);
           return;
         }
-        window.setTimeout(poll, 600);
+        pollTimerRef.current = window.setTimeout(poll, 600);
       };
-      window.setTimeout(poll, 500);
+      pollTimerRef.current = window.setTimeout(poll, 500);
     } catch (e: any) {
       setProgress(0);
       setModalMsg(`❌ 导出失败：${e?.message || e}`);
       setExporting(false);
+      setCurrentJobId("");
     }
+  };
+
+  const handleCancelExport = async () => {
+    if (pollTimerRef.current !== null) {
+      window.clearTimeout(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+    const jid = currentJobId;
+    setModalMsg("正在取消并清理临时文件...");
+    try {
+      if (jid) await fetch(`/api/export-cancel?jobId=${encodeURIComponent(jid)}`, { method: "POST" });
+    } catch {}
+    setExporting(false);
+    setCurrentJobId("");
+    setProgress(0);
+    setModalMsg("已取消导出，临时文件已清理。");
   };
 
   return (
@@ -298,6 +327,23 @@ export const DirectorShell: React.FC<DirectorShellProps> = ({
               )}
 
               <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 8 }}>
+                {exporting && (
+                  <button
+                    onClick={handleCancelExport}
+                    style={{
+                      padding: "9px 16px",
+                      borderRadius: 8,
+                      border: "1px solid rgba(255, 107, 129, 0.55)",
+                      background: "rgba(255, 107, 129, 0.14)",
+                      color: "#ffb3be",
+                      fontWeight: 600,
+                      fontSize: 13,
+                      cursor: "pointer",
+                    }}
+                  >
+                    取消导出
+                  </button>
+                )}
                 {lastDownload && !exporting && (
                   <button
                     onClick={() => triggerDownload(lastDownload.url, lastDownload.name)}
