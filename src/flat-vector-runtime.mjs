@@ -133,13 +133,13 @@ export function evaluateSnappyCamera(cam, localT, duration, framing = null) {
 
   const size = framing?.size || "";
   const baseScale =
-    size === "CU" ? 1.56 :
+    size === "CU" ? 1.74 :
     size === "OTS" ? 1.38 :
-    size === "MCU" ? 1.28 :
+    size === "MCU" ? 1.30 :
     1.0;
 
   const fx = Number.isFinite(framing?.focusX) ? framing.focusX : 640;
-  const fy = Number.isFinite(framing?.focusY) ? framing.focusY : (size === "CU" ? 315 : size === "MCU" ? 355 : 360);
+  const fy = Number.isFinite(framing?.focusY) ? framing.focusY : (size === "CU" ? 368 : size === "OTS" ? 362 : size === "MCU" ? 365 : 360);
 
   const buildTransform = (scaleVal, dx, dy, rotVal) => {
     const sc = Math.max(1.0, scaleVal);

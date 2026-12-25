@@ -248,6 +248,18 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
     const focusActor = actors[0];
     const twoMidX = actors.length === 2 && size === "MCU" ? Math.round((actors[0].x + actors[1].x) / 2) : null;
 
+    let normKf = spec.cam_keyframes;
+    if (normKf && normKf.from && normKf.to && (grammar === "PORTRAIT_CU" || (size === "CU" && actors.length > 0))) {
+      const fixPt = (pt) => {
+        const rawY = Number(pt.cy ?? pt.y ?? 368);
+        const rawSc = Number(pt.scale ?? 1.76);
+        const cy = rawY < 356 ? rawY + 46 : rawY;
+        const scale = Math.max(1.74, rawSc);
+        return { ...pt, y: cy, cy, scale };
+      };
+      normKf = { ...normKf, from: fixPt(normKf.from), to: fixPt(normKf.to) };
+    }
+
     const shotObj = {
       id,
       scene: sceneId,
@@ -259,12 +271,12 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
       size,
       type: spec.type || (actors.length === 0 ? "broll" : "dialogue"),
       cam: spec.cam || "locked",
-      ...(spec.cam_keyframes ? { cam_keyframes: spec.cam_keyframes } : {}),
+      ...(normKf ? { cam_keyframes: normKf } : {}),
       start,
       end,
       dissolve_in: spec.dissolve_in ?? 0,
       focus_x: Number.isFinite(spec.focus_x) ? spec.focus_x : (twoMidX ?? (focusActor ? focusActor.x : 640)),
-      focus_y: Number.isFinite(spec.focus_y) ? spec.focus_y : (size === "CU" ? 315 : size === "OTS" ? 345 : 355),
+      focus_y: Number.isFinite(spec.focus_y) ? spec.focus_y : (size === "CU" ? 368 : size === "OTS" ? 362 : 365),
       ...(spec.ots_actor ? { ots_actor: spec.ots_actor, ots_side: spec.ots_side || "left" } : {}),
       ...(spec.svg ? { svg: spec.svg } : {}),
       ...(spec.grade ? { grade: spec.grade } : {}),

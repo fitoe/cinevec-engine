@@ -427,13 +427,13 @@ const STAGE_SVGS: Record<string, string> = ${JSON.stringify(stageSvgs)};
 const FORE_SVGS: Record<string, string> = ${JSON.stringify(foreSvgs)};
 
 const GRADE_TINTS: Record<string, { color: string; opacity: number }> = {
-  winter_cool: { color: "#1d4470", opacity: 0.14 },
-  winter_warm: { color: "#e8a86b", opacity: 0.10 },
-  golden_bloom: { color: "#ffd580", opacity: 0.15 },
-  gothic_violet: { color: "#2d124d", opacity: 0.16 },
-  emerald_mirror: { color: "#12b886", opacity: 0.18 },
-  crimson_rage: { color: "#b8142c", opacity: 0.22 },
-  moonlit_teal: { color: "#14596b", opacity: 0.16 },
+  winter_cool: { color: "#1d4470", opacity: 0.09 },
+  winter_warm: { color: "#e8a86b", opacity: 0.07 },
+  golden_bloom: { color: "#ffd580", opacity: 0.09 },
+  gothic_violet: { color: "#2d124d", opacity: 0.11 },
+  emerald_mirror: { color: "#10c488", opacity: 0.14 },
+  crimson_rage: { color: "#b8142c", opacity: 0.15 },
+  moonlit_teal: { color: "#14596b", opacity: 0.11 },
 };
 
 function renderAtmosphereSvg(kind: string, t: number): string {
@@ -514,14 +514,16 @@ const StudioFilm: React.FC = () => {
         <g transform={cam.bgTransform} dangerouslySetInnerHTML={{ __html: STAGE_SVGS[shot.id] || "" }} />
         <g transform={cam.fgTransform} dangerouslySetInnerHTML={{ __html: actorsMarkup }} />
         <g transform={isOts ? otsForeTransform : cam.foreTransform} dangerouslySetInnerHTML={{ __html: (FORE_SVGS[shot.id] || "") + fxMarkup }} />
-        {grade && <rect width="1280" height="720" fill={grade.color} opacity={grade.opacity} style={{ mixBlendMode: "soft-light" }} />}
-        {mirrorPulseOp > 0 && <rect width="1280" height="720" fill="#18d49c" opacity={mirrorPulseOp} style={{ mixBlendMode: "screen" }} />}
+        {grade && <rect width="1280" height="720" fill={grade.color} opacity={grade.opacity} />}
+        {mirrorPulseOp > 0 && <rect width="1280" height="720" fill="#18d49c" opacity={mirrorPulseOp * 0.85} />}
         {flashOp > 0 && <rect width="1280" height="720" fill={shot.flash_color} opacity={flashOp} />}
         {shot.title_card && (
           <g opacity={clamp01(localT / 0.7) * clamp01((dur - localT) / 0.7)}>
-            <text x="642" y="328" textAnchor="middle" fill="#000" opacity="0.65" fontSize="56" fontWeight="700" letterSpacing="14">{shot.title_card.main}</text>
+            <ellipse cx="640" cy="342" rx="410" ry="102" fill="url(#ds_title_scrim)" />
+            <text x="642" y="328" textAnchor="middle" fill="#000" opacity="0.78" fontSize="56" fontWeight="700" letterSpacing="14">{shot.title_card.main}</text>
             <text x="640" y="326" textAnchor="middle" fill="#fdf6e3" fontSize="56" fontWeight="700" letterSpacing="14">{shot.title_card.main}</text>
-            {shot.title_card.sub && <text x="640" y="376" textAnchor="middle" fill="#ffd98a" fontSize="21" fontWeight="500" letterSpacing="8">{shot.title_card.sub}</text>}
+            {shot.title_card.sub && <text x="641" y="378" textAnchor="middle" fill="#000" opacity="0.82" fontSize="21" fontWeight="600" letterSpacing="8">{shot.title_card.sub}</text>}
+            {shot.title_card.sub && <text x="640" y="376" textAnchor="middle" fill="#ffd98a" fontSize="21" fontWeight="600" letterSpacing="8">{shot.title_card.sub}</text>}
           </g>
         )}
         {blackMask > 0.01 && <rect width="1280" height="720" fill="#04060c" opacity={blackMask} />}
@@ -548,6 +550,11 @@ const StudioFilm: React.FC = () => {
           <radialGradient id="ds_vig" cx="50%" cy="50%" r="68%">
             <stop offset="58%" stopColor="#000" stopOpacity="0" />
             <stop offset="100%" stopColor="#02050d" stopOpacity="0.42" />
+          </radialGradient>
+          <radialGradient id="ds_title_scrim" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#060b18" stopOpacity="0.62" />
+            <stop offset="68%" stopColor="#060b18" stopOpacity="0.34" />
+            <stop offset="100%" stopColor="#060b18" stopOpacity="0" />
           </radialGradient>
         </defs>
         {inDissolve && prev && renderLayer(prev, prev.end - prev.start, 1)}
