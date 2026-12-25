@@ -197,7 +197,27 @@ const server = http.createServer((req, res) => {
           const scale = resOpt === "1920x1080" ? "1.5" : resOpt === "854x480" ? "0.667" : "1";
           const fileName = `${epId}-${resOpt === "orig" ? "720p" : resOpt}.mp4`;
           const outMp4 = path.join(OUT_DIR, fileName);
-          await spawnTracked("npx", ["remotion", "render", "src/index.ts", epId, outMp4, "--scale", scale], (ln) => {
+          let renderEntry = "src/index.ts";
+          let renderExtra = [];
+          const entrySrc = fs.existsSync(ENTRY) ? fs.readFileSync(ENTRY, "utf8") : "";
+          if (entrySrc.includes("mountDirectorShell(")) {
+            const entryDir = path.dirname(ENTRY);
+            const tmpEntry = path.join(entryDir, "_remotion-export-root.tsx");
+            const patched = entrySrc
+              .replace(
+                /import\s+\{\s*mountDirectorShell\s*\}\s+from\s+["']@cinevec\/engine\/director-shell["'];?/,
+                `import { Composition, registerRoot } from "remotion";`
+              )
+              .replace(
+                /mountDirectorShell\(([\s\S]*?)\);\s*$/,
+                `const __SHELL_CFG__ = ($1);\nregisterRoot(() => (<>{(__SHELL_CFG__.episodes || []).map((ep: any) => (<Composition key={ep.id} id={String(ep.id).replace(/[^a-zA-Z0-9-]/g, "-")} component={ep.component} durationInFrames={ep.frames} fps={ep.fps ?? 24} width={ep.width ?? 1280} height={ep.height ?? 720} />))}</>));`
+              );
+            fs.writeFileSync(tmpEntry, patched, "utf8");
+            renderEntry = tmpEntry;
+            renderExtra = ["--public-dir", `"${PUBLIC_DIR}"`];
+          }
+          const safeCompId = String(epId).replace(/[^a-zA-Z0-9-]/g, "-");
+          await spawnTracked("npx", ["remotion", "render", `"${renderEntry}"`, safeCompId, `"${outMp4}"`, "--scale", scale, ...renderExtra], (ln) => {
             const mBund = ln.match(/Bundling\s+(\d+)%/i);
             const mRend = ln.match(/Rendered\s+(\d+)\/(\d+)/i);
             const mEnc = ln.match(/Encoded\s+(\d+)\/(\d+)/i);
