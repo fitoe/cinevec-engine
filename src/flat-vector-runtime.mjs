@@ -243,144 +243,144 @@ export const MOTION_CLIPS = {
   },
   sew: {
     loop: true,
-    duration: 2.2,
+    duration: 1.35,
     footLocked: true,
     keyframes: [
       { t: 0.0, bobY: 0, torsoLean: 2.2, headDeg: 10, lArmDeg: -26, lForearmDeg: -64, rArmDeg: -22, rForearmDeg: -56 },
-      { t: 0.55, bobY: 0, torsoLean: 2.6, headDeg: 11.5, lArmDeg: -27, lForearmDeg: -66, rArmDeg: -42, rForearmDeg: -78 },
-      { t: 1.1, bobY: 0, torsoLean: 2.0, headDeg: 9.5, lArmDeg: -25, lForearmDeg: -63, rArmDeg: -18, rForearmDeg: -48 },
-      { t: 1.65, bobY: 0, torsoLean: 2.5, headDeg: 11, lArmDeg: -27, lForearmDeg: -65, rArmDeg: -38, rForearmDeg: -74 },
-      { t: 2.2, bobY: 0, torsoLean: 2.2, headDeg: 10, lArmDeg: -26, lForearmDeg: -64, rArmDeg: -22, rForearmDeg: -56 },
+      { t: 0.34, bobY: 0, torsoLean: 2.8, headDeg: 11.5, lArmDeg: -27, lForearmDeg: -66, rArmDeg: -44, rForearmDeg: -80 },
+      { t: 0.68, bobY: 0, torsoLean: 2.0, headDeg: 9.5, lArmDeg: -25, lForearmDeg: -63, rArmDeg: -16, rForearmDeg: -46 },
+      { t: 1.02, bobY: 0, torsoLean: 2.6, headDeg: 11, lArmDeg: -27, lForearmDeg: -65, rArmDeg: -40, rForearmDeg: -76 },
+      { t: 1.35, bobY: 0, torsoLean: 2.2, headDeg: 10, lArmDeg: -26, lForearmDeg: -64, rArmDeg: -22, rForearmDeg: -56 },
     ],
   },
   prick_recoil: {
     loop: false,
-    duration: 1.3,
+    duration: 0.85,
     footLocked: true,
     keyframes: [
       { t: 0.0, bobY: 0, torsoLean: 2.4, headDeg: 10, lArmDeg: -26, lForearmDeg: -64, rArmDeg: -28, rForearmDeg: -62 },
-      { t: 0.18, bobY: 0, torsoLean: -4.6, headDeg: 6, lArmDeg: -12, lForearmDeg: -54, rArmDeg: -44, rForearmDeg: -92 },
-      { t: 0.65, bobY: 0, torsoLean: -2.4, headDeg: 9, lArmDeg: -16, lForearmDeg: -58, rArmDeg: -38, rForearmDeg: -86 },
-      { t: 1.3, bobY: 0, torsoLean: -2.0, headDeg: 10, lArmDeg: -16, lForearmDeg: -58, rArmDeg: -36, rForearmDeg: -84 },
+      { t: 0.11, bobY: 0, torsoLean: -5.2, headDeg: 5, lArmDeg: -10, lForearmDeg: -52, rArmDeg: -46, rForearmDeg: -96 },
+      { t: 0.42, bobY: 0, torsoLean: -2.4, headDeg: 9, lArmDeg: -16, lForearmDeg: -58, rArmDeg: -38, rForearmDeg: -86 },
+      { t: 0.85, bobY: 0, torsoLean: -2.0, headDeg: 10, lArmDeg: -16, lForearmDeg: -58, rArmDeg: -36, rForearmDeg: -84 },
     ],
   },
   wish_clasp: {
     loop: true,
-    duration: 3.2,
+    duration: 2.1,
     footLocked: true,
     keyframes: [
       { t: 0.0, bobY: 0, torsoLean: -1.2, headDeg: -8, lArmDeg: -28, lForearmDeg: -82, rArmDeg: -32, rForearmDeg: -86 },
-      { t: 1.6, bobY: 0, torsoLean: -2.0, headDeg: -10.5, lArmDeg: -31, lForearmDeg: -86, rArmDeg: -35, rForearmDeg: -90 },
-      { t: 3.2, bobY: 0, torsoLean: -1.2, headDeg: -8, lArmDeg: -28, lForearmDeg: -82, rArmDeg: -32, rForearmDeg: -86 },
+      { t: 1.05, bobY: 0, torsoLean: -2.2, headDeg: -11, lArmDeg: -32, lForearmDeg: -88, rArmDeg: -36, rForearmDeg: -92 },
+      { t: 2.1, bobY: 0, torsoLean: -1.2, headDeg: -8, lArmDeg: -28, lForearmDeg: -82, rArmDeg: -32, rForearmDeg: -86 },
     ],
   },
   cradle: {
     loop: true,
-    duration: 3.0,
+    duration: 2.0,
     footLocked: true,
     keyframes: [
       { t: 0.0, bobY: 0, torsoLean: -0.6, headDeg: 4, lArmDeg: -8, lForearmDeg: -62, rArmDeg: -22, rForearmDeg: -66 },
-      { t: 1.5, bobY: 0, torsoLean: 1.0, headDeg: 5.5, lArmDeg: -11, lForearmDeg: -66, rArmDeg: -20, rForearmDeg: -62 },
-      { t: 3.0, bobY: 0, torsoLean: -0.6, headDeg: 4, lArmDeg: -8, lForearmDeg: -62, rArmDeg: -22, rForearmDeg: -66 },
+      { t: 1.0, bobY: 0, torsoLean: 1.2, headDeg: 6, lArmDeg: -12, lForearmDeg: -68, rArmDeg: -19, rForearmDeg: -60 },
+      { t: 2.0, bobY: 0, torsoLean: -0.6, headDeg: 4, lArmDeg: -8, lForearmDeg: -62, rArmDeg: -22, rForearmDeg: -66 },
     ],
   },
   plead: {
     loop: true,
-    duration: 1.8,
+    duration: 1.15,
     footLocked: true,
     keyframes: [
       { t: 0.0, bobY: 0, torsoLean: 7.5, headDeg: -6, lArmDeg: -46, lForearmDeg: -52, rArmDeg: -52, rForearmDeg: -56 },
-      { t: 0.45, bobY: 0, torsoLean: 9.2, headDeg: -8.5, lArmDeg: -52, lForearmDeg: -58, rArmDeg: -58, rForearmDeg: -62 },
-      { t: 0.9, bobY: 0, torsoLean: 7.8, headDeg: -6.5, lArmDeg: -48, lForearmDeg: -54, rArmDeg: -54, rForearmDeg: -58 },
-      { t: 1.35, bobY: 0, torsoLean: 9.0, headDeg: -8.0, lArmDeg: -51, lForearmDeg: -57, rArmDeg: -57, rForearmDeg: -61 },
-      { t: 1.8, bobY: 0, torsoLean: 7.5, headDeg: -6, lArmDeg: -46, lForearmDeg: -52, rArmDeg: -52, rForearmDeg: -56 },
+      { t: 0.29, bobY: 0, torsoLean: 9.6, headDeg: -9, lArmDeg: -54, lForearmDeg: -60, rArmDeg: -60, rForearmDeg: -64 },
+      { t: 0.58, bobY: 0, torsoLean: 7.8, headDeg: -6.5, lArmDeg: -48, lForearmDeg: -54, rArmDeg: -54, rForearmDeg: -58 },
+      { t: 0.86, bobY: 0, torsoLean: 9.4, headDeg: -8.5, lArmDeg: -53, lForearmDeg: -59, rArmDeg: -59, rForearmDeg: -63 },
+      { t: 1.15, bobY: 0, torsoLean: 7.5, headDeg: -6, lArmDeg: -46, lForearmDeg: -52, rArmDeg: -52, rForearmDeg: -56 },
     ],
   },
   draw_blade: {
     loop: false,
-    duration: 1.4,
+    duration: 0.85,
     footLocked: true,
     keyframes: [
       { t: 0.0, bobY: 0, torsoLean: -1.0, headDeg: 4, lArmDeg: 14, lForearmDeg: -18, rArmDeg: 14, rForearmDeg: -48 },
-      { t: 0.45, bobY: 0, torsoLean: 3.8, headDeg: 2, lArmDeg: 20, lForearmDeg: -28, rArmDeg: -48, rForearmDeg: -30 },
-      { t: 1.4, bobY: 0, torsoLean: 3.2, headDeg: 3, lArmDeg: 18, lForearmDeg: -26, rArmDeg: -44, rForearmDeg: -28 },
+      { t: 0.24, bobY: 0, torsoLean: 4.2, headDeg: 2, lArmDeg: 22, lForearmDeg: -30, rArmDeg: -52, rForearmDeg: -28 },
+      { t: 0.85, bobY: 0, torsoLean: 3.4, headDeg: 3, lArmDeg: 18, lForearmDeg: -26, rArmDeg: -46, rForearmDeg: -28 },
     ],
   },
   lower_blade: {
     loop: false,
-    duration: 1.6,
+    duration: 1.0,
     footLocked: true,
     keyframes: [
       { t: 0.0, bobY: 0, torsoLean: 3.2, headDeg: 2, lArmDeg: 18, lForearmDeg: -26, rArmDeg: -44, rForearmDeg: -28 },
-      { t: 0.85, bobY: 0, torsoLean: 4.6, headDeg: 9, lArmDeg: 14, lForearmDeg: -16, rArmDeg: -14, rForearmDeg: -18 },
-      { t: 1.6, bobY: 0, torsoLean: 4.2, headDeg: 10.5, lArmDeg: 12, lForearmDeg: -12, rArmDeg: -8, rForearmDeg: -12 },
+      { t: 0.52, bobY: 0, torsoLean: 4.6, headDeg: 9, lArmDeg: 14, lForearmDeg: -16, rArmDeg: -14, rForearmDeg: -18 },
+      { t: 1.0, bobY: 0, torsoLean: 4.2, headDeg: 10.5, lArmDeg: 12, lForearmDeg: -12, rArmDeg: -8, rForearmDeg: -12 },
     ],
   },
   cower: {
     loop: false,
-    duration: 1.4,
+    duration: 0.85,
     footLocked: true,
     keyframes: [
       { t: 0.0, bobY: 0, torsoLean: 0.0, headDeg: 0, lArmDeg: 10, lForearmDeg: -14, rArmDeg: -12, rForearmDeg: -16 },
-      { t: 0.28, bobY: 0, torsoLean: -6.2, headDeg: -5, lArmDeg: -34, lForearmDeg: -78, rArmDeg: -40, rForearmDeg: -84 },
-      { t: 1.4, bobY: 0, torsoLean: -5.2, headDeg: -4, lArmDeg: -32, lForearmDeg: -74, rArmDeg: -38, rForearmDeg: -80 },
+      { t: 0.16, bobY: 0, torsoLean: -6.8, headDeg: -5.5, lArmDeg: -36, lForearmDeg: -82, rArmDeg: -42, rForearmDeg: -88 },
+      { t: 0.85, bobY: 0, torsoLean: -5.4, headDeg: -4, lArmDeg: -32, lForearmDeg: -74, rArmDeg: -38, rForearmDeg: -80 },
     ],
   },
   sit: {
     loop: true,
-    duration: 3.6,
+    duration: 2.4,
     footLocked: true,
     seated: true,
     keyframes: [
       { t: 0.0, bobY: 0, pelvisDrop: 40, torsoLean: 1.5, headDeg: 0, lThighDeg: -78, lKneeDeg: 82, rThighDeg: -74, rKneeDeg: 78, lArmDeg: 10, lForearmDeg: -42, rArmDeg: -10, rForearmDeg: -44 },
-      { t: 1.8, bobY: 0, pelvisDrop: 40, torsoLean: 2.2, headDeg: 1.5, lThighDeg: -78, lKneeDeg: 82, rThighDeg: -74, rKneeDeg: 78, lArmDeg: 11, lForearmDeg: -44, rArmDeg: -11, rForearmDeg: -46 },
-      { t: 3.6, bobY: 0, pelvisDrop: 40, torsoLean: 1.5, headDeg: 0, lThighDeg: -78, lKneeDeg: 82, rThighDeg: -74, rKneeDeg: 78, lArmDeg: 10, lForearmDeg: -42, rArmDeg: -10, rForearmDeg: -44 },
+      { t: 1.2, bobY: 0, pelvisDrop: 40, torsoLean: 2.4, headDeg: 1.8, lThighDeg: -78, lKneeDeg: 82, rThighDeg: -74, rKneeDeg: 78, lArmDeg: 12, lForearmDeg: -45, rArmDeg: -12, rForearmDeg: -47 },
+      { t: 2.4, bobY: 0, pelvisDrop: 40, torsoLean: 1.5, headDeg: 0, lThighDeg: -78, lKneeDeg: 82, rThighDeg: -74, rKneeDeg: 78, lArmDeg: 10, lForearmDeg: -42, rArmDeg: -10, rForearmDeg: -44 },
     ],
   },
   sit_sew: {
     loop: true,
-    duration: 2.2,
+    duration: 1.35,
     footLocked: true,
     seated: true,
     keyframes: [
       { t: 0.0, bobY: 0, pelvisDrop: 40, torsoLean: 3.0, headDeg: 9, lThighDeg: -78, lKneeDeg: 82, rThighDeg: -74, rKneeDeg: 78, lArmDeg: -24, lForearmDeg: -66, rArmDeg: -20, rForearmDeg: -54 },
-      { t: 0.55, bobY: 0, pelvisDrop: 40, torsoLean: 3.6, headDeg: 10.5, lThighDeg: -78, lKneeDeg: 82, rThighDeg: -74, rKneeDeg: 78, lArmDeg: -25, lForearmDeg: -68, rArmDeg: -40, rForearmDeg: -78 },
-      { t: 1.1, bobY: 0, pelvisDrop: 40, torsoLean: 2.8, headDeg: 8.5, lThighDeg: -78, lKneeDeg: 82, rThighDeg: -74, rKneeDeg: 78, lArmDeg: -24, lForearmDeg: -65, rArmDeg: -16, rForearmDeg: -46 },
-      { t: 1.65, bobY: 0, pelvisDrop: 40, torsoLean: 3.4, headDeg: 10, lThighDeg: -78, lKneeDeg: 82, rThighDeg: -74, rKneeDeg: 78, lArmDeg: -25, lForearmDeg: -67, rArmDeg: -36, rForearmDeg: -74 },
-      { t: 2.2, bobY: 0, pelvisDrop: 40, torsoLean: 3.0, headDeg: 9, lThighDeg: -78, lKneeDeg: 82, rThighDeg: -74, rKneeDeg: 78, lArmDeg: -24, lForearmDeg: -66, rArmDeg: -20, rForearmDeg: -54 },
+      { t: 0.34, bobY: 0, pelvisDrop: 40, torsoLean: 3.8, headDeg: 10.8, lThighDeg: -78, lKneeDeg: 82, rThighDeg: -74, rKneeDeg: 78, lArmDeg: -25, lForearmDeg: -68, rArmDeg: -42, rForearmDeg: -82 },
+      { t: 0.68, bobY: 0, pelvisDrop: 40, torsoLean: 2.8, headDeg: 8.5, lThighDeg: -78, lKneeDeg: 82, rThighDeg: -74, rKneeDeg: 78, lArmDeg: -24, lForearmDeg: -65, rArmDeg: -14, rForearmDeg: -44 },
+      { t: 1.02, bobY: 0, pelvisDrop: 40, torsoLean: 3.6, headDeg: 10.2, lThighDeg: -78, lKneeDeg: 82, rThighDeg: -74, rKneeDeg: 78, lArmDeg: -25, lForearmDeg: -67, rArmDeg: -38, rForearmDeg: -76 },
+      { t: 1.35, bobY: 0, pelvisDrop: 40, torsoLean: 3.0, headDeg: 9, lThighDeg: -78, lKneeDeg: 82, rThighDeg: -74, rKneeDeg: 78, lArmDeg: -24, lForearmDeg: -66, rArmDeg: -20, rForearmDeg: -54 },
     ],
   },
   sit_prick: {
     loop: false,
-    duration: 1.3,
+    duration: 0.85,
     footLocked: true,
     seated: true,
     keyframes: [
       { t: 0.0, bobY: 0, pelvisDrop: 40, torsoLean: 3.0, headDeg: 9, lThighDeg: -78, lKneeDeg: 82, rThighDeg: -74, rKneeDeg: 78, lArmDeg: -24, lForearmDeg: -66, rArmDeg: -28, rForearmDeg: -62 },
-      { t: 0.18, bobY: 0, pelvisDrop: 40, torsoLean: -3.8, headDeg: 5, lThighDeg: -78, lKneeDeg: 82, rThighDeg: -74, rKneeDeg: 78, lArmDeg: -10, lForearmDeg: -52, rArmDeg: -44, rForearmDeg: -92 },
-      { t: 0.7, bobY: 0, pelvisDrop: 40, torsoLean: -1.8, headDeg: 8, lThighDeg: -78, lKneeDeg: 82, rThighDeg: -74, rKneeDeg: 78, lArmDeg: -14, lForearmDeg: -56, rArmDeg: -38, rForearmDeg: -86 },
-      { t: 1.3, bobY: 0, pelvisDrop: 40, torsoLean: -1.4, headDeg: 8.5, lThighDeg: -78, lKneeDeg: 82, rThighDeg: -74, rKneeDeg: 78, lArmDeg: -14, lForearmDeg: -56, rArmDeg: -36, rForearmDeg: -84 },
+      { t: 0.11, bobY: 0, pelvisDrop: 40, torsoLean: -4.4, headDeg: 4.5, lThighDeg: -78, lKneeDeg: 82, rThighDeg: -74, rKneeDeg: 78, lArmDeg: -10, lForearmDeg: -52, rArmDeg: -46, rForearmDeg: -96 },
+      { t: 0.44, bobY: 0, pelvisDrop: 40, torsoLean: -1.8, headDeg: 8, lThighDeg: -78, lKneeDeg: 82, rThighDeg: -74, rKneeDeg: 78, lArmDeg: -14, lForearmDeg: -56, rArmDeg: -38, rForearmDeg: -86 },
+      { t: 0.85, bobY: 0, pelvisDrop: 40, torsoLean: -1.4, headDeg: 8.5, lThighDeg: -78, lKneeDeg: 82, rThighDeg: -74, rKneeDeg: 78, lArmDeg: -14, lForearmDeg: -56, rArmDeg: -36, rForearmDeg: -84 },
     ],
   },
   sit_wish: {
     loop: true,
-    duration: 3.2,
+    duration: 2.1,
     footLocked: true,
     seated: true,
     keyframes: [
       { t: 0.0, bobY: 0, pelvisDrop: 40, torsoLean: -0.8, headDeg: -7, lThighDeg: -78, lKneeDeg: 82, rThighDeg: -74, rKneeDeg: 78, lArmDeg: -26, lForearmDeg: -82, rArmDeg: -30, rForearmDeg: -86 },
-      { t: 1.6, bobY: 0, pelvisDrop: 40, torsoLean: -1.5, headDeg: -9.5, lThighDeg: -78, lKneeDeg: 82, rThighDeg: -74, rKneeDeg: 78, lArmDeg: -29, lForearmDeg: -86, rArmDeg: -33, rForearmDeg: -90 },
-      { t: 3.2, bobY: 0, pelvisDrop: 40, torsoLean: -0.8, headDeg: -7, lThighDeg: -78, lKneeDeg: 82, rThighDeg: -74, rKneeDeg: 78, lArmDeg: -26, lForearmDeg: -82, rArmDeg: -30, rForearmDeg: -86 },
+      { t: 1.05, bobY: 0, pelvisDrop: 40, torsoLean: -1.8, headDeg: -10, lThighDeg: -78, lKneeDeg: 82, rThighDeg: -74, rKneeDeg: 78, lArmDeg: -30, lForearmDeg: -88, rArmDeg: -34, rForearmDeg: -92 },
+      { t: 2.1, bobY: 0, pelvisDrop: 40, torsoLean: -0.8, headDeg: -7, lThighDeg: -78, lKneeDeg: 82, rThighDeg: -74, rKneeDeg: 78, lArmDeg: -26, lForearmDeg: -82, rArmDeg: -30, rForearmDeg: -86 },
     ],
   },
   kneel: {
     loop: true,
-    duration: 2.4,
+    duration: 1.6,
     footLocked: true,
     keyframes: [
       { t: 0.0, bobY: 0, pelvisDrop: 46, torsoLean: 6.5, headDeg: -5, lThighDeg: -28, lKneeDeg: 108, rThighDeg: 12, rKneeDeg: 95, lArmDeg: -42, lForearmDeg: -54, rArmDeg: -48, rForearmDeg: -58 },
-      { t: 1.2, bobY: 0, pelvisDrop: 46, torsoLean: 8.0, headDeg: -7, lThighDeg: -28, lKneeDeg: 108, rThighDeg: 12, rKneeDeg: 95, lArmDeg: -46, lForearmDeg: -58, rArmDeg: -52, rForearmDeg: -62 },
-      { t: 2.4, bobY: 0, pelvisDrop: 46, torsoLean: 6.5, headDeg: -5, lThighDeg: -28, lKneeDeg: 108, rThighDeg: 12, rKneeDeg: 95, lArmDeg: -42, lForearmDeg: -54, rArmDeg: -48, rForearmDeg: -58 },
+      { t: 0.8, bobY: 0, pelvisDrop: 46, torsoLean: 8.2, headDeg: -7.5, lThighDeg: -28, lKneeDeg: 108, rThighDeg: 12, rKneeDeg: 95, lArmDeg: -46, lForearmDeg: -59, rArmDeg: -52, rForearmDeg: -63 },
+      { t: 1.6, bobY: 0, pelvisDrop: 46, torsoLean: 6.5, headDeg: -5, lThighDeg: -28, lKneeDeg: 108, rThighDeg: 12, rKneeDeg: 95, lArmDeg: -42, lForearmDeg: -54, rArmDeg: -48, rForearmDeg: -58 },
     ],
   },
 };
@@ -416,7 +416,8 @@ export function sampleMotionClip(clipName, t = 0) {
     }
   }
   const span = Math.max(0.0001, k1.t - k0.t);
-  const p = easeInOutSine(clamp01((localT - k0.t) / span));
+  const u = clamp01((localT - k0.t) / span);
+  const p = clip.loop ? easeInOutSine(u) : (1 - Math.pow(1 - u, 3));
   const mix = (field, fallback = 0) => lerp(k0[field] ?? fallback, k1[field] ?? fallback, p);
 
   return {
@@ -460,8 +461,13 @@ export function computeActorLocomotion(actor, localT, dur) {
 
   const baseAct = normalizeAction(actor?.action || "idle");
   const baseIsLoc = baseAct === "walk" || baseAct === "run";
-  let moveFrac = baseIsLoc ? clamp01(t / safeDur) : 0;
-  let activeSpeed = baseIsLoc ? (endX - startX) / safeDur : 0;
+  const totalDist = Math.hypot(endX - startX, endY - startY);
+  const naturalSpeed = baseAct === "run" ? 360 : 180;
+  const naturalDur = baseIsLoc && totalDist > 5
+    ? Math.min(safeDur, Math.max(0.28, totalDist / naturalSpeed))
+    : safeDur;
+  let moveFrac = baseIsLoc ? clamp01(t / naturalDur) : 0;
+  let activeSpeed = baseIsLoc ? (t < naturalDur ? (endX - startX) / naturalDur : 0) : 0;
 
   if (beats) {
     let totalMoveSec = 0;
@@ -503,15 +509,16 @@ export function evaluateFlatVectorPose(view, action, t, speechLevel, loco = {}) 
   const isThreeQ = view === "three_quarter";
   const isFrontOrBack = view === "front" || view === "back";
   const isRun = action === "run";
-  const isMoving = action === "walk" || isRun;
+  const hasWalkDist = Number.isFinite(Number(loco?.walkDistPx)) && Number(loco.walkDistPx) > 0.01;
+  const arrivedAtTarget = (action === "walk" || isRun) && hasWalkDist && Number.isFinite(Number(loco?.velX)) && Math.abs(Number(loco.velX)) < 1;
+  const isMoving = (action === "walk" || isRun) && !arrivedAtTarget;
   const actorScale = Number.isFinite(Number(loco?.scale)) && Number(loco.scale) > 0 ? Number(loco.scale) : 1;
 
   // Distance-locked stride phase: stance foot moves backward at the EXACT speed the hip moves forward!
   const stridePxPerRad = isRun
     ? (isSide ? 43.5 : 35.5) * actorScale
     : (isSide ? 28.5 : 22.2) * actorScale;
-  const hasWalkDist = Number.isFinite(Number(loco?.walkDistPx)) && Number(loco.walkDistPx) > 0.01;
-  const speedFreq = isRun ? 9.0 : 5.4;
+  const speedFreq = isRun ? 10.5 : 6.4;
   const pL = hasWalkDist ? (Number(loco.walkDistPx) / Math.max(8, stridePxPerRad)) : (t * speedFreq);
   const pR = pL + Math.PI;
   const sw = Math.sin(pL);
@@ -1221,7 +1228,7 @@ export function renderHighCraftActorSvg({
     expr,
     gaze,
     prop,
-  }, { walkDistPx, scale: safeScale });
+  }, { walkDistPx, velX: velocityX, scale: safeScale });
   const pose = acting.pose;
   const activeExpr = acting.expr;
   const activeGaze = acting.gaze;
