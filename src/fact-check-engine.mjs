@@ -223,6 +223,19 @@ export function runDeterministicFactCheck(plan, spine = null) {
     }
   }
 
+  // Axis 6D · FACT-JUMP-CUT (30-Degree Rule): Prevent jarring consecutive cuts on identical plate + grammar + size + actor!
+  for (let i = 1; i < shots.length; i++) {
+    const prev = shots[i - 1];
+    const cur = shots[i];
+    if (prev.scene !== cur.scene) continue;
+    const prevActor = prev.actors?.[0]?.cast_id || "";
+    const curActor = cur.actors?.[0]?.cast_id || "";
+    const samePlate = (prev.stage_plate || prev.stage_id) === (cur.stage_plate || cur.stage_id);
+    if (prevActor && prevActor === curActor && samePlate && prev.grammar === cur.grammar && prev.size === cur.size) {
+      violations.push(`[FACT-JUMP-CUT] Consecutive shots ${prev.id}->${cur.id} cut on identical plate/grammar/size (${cur.stage_plate || cur.stage_id}/${cur.size}) for '${curActor}' — violates 30-degree rule!`);
+    }
+  }
+
   return {
     passed: violations.length === 0,
     gate: `L4-FACT-CHECK:${plan?.project || "unknown"}`,
