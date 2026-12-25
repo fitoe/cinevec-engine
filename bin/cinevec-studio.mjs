@@ -43,6 +43,7 @@ import {
 } from "../src/shot-grammar-engine.mjs";
 import { compileStoryIrToDirectorPlan } from "../src/story-ir-compiler.mjs";
 import { resolveRoleModel, describeModelRoutingTable } from "../src/studio-model-tiers.mjs";
+import { createCreativeBibleTemplate, loadAndGateCreativeBible, approveCreativeBible } from "../src/creative-bible.mjs";
 import { syncStoryIrAudio } from "../src/audio-first-sync.mjs";
 import {
   auditProductionContinuity,
@@ -936,6 +937,10 @@ function cmdCheck(prodDir) {
   const abs = path.resolve(prodDir);
   if (!fs.existsSync(abs)) { console.error(`Directory not found: ${abs}`); process.exit(1); }
   const results = [];
+  const bibleFile = path.join(abs, "00-creative-bible.json");
+  if (fs.existsSync(bibleFile)) {
+    results.push(loadAndGateCreativeBible(abs));
+  }
   const scenesDir = path.join(abs, "03-scenes");
   if (fs.existsSync(scenesDir)) {
     for (const f of fs.readdirSync(scenesDir).filter((x) => x.endsWith(".json")).sort()) {
@@ -1168,6 +1173,31 @@ const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve
 if (isMain) {
   if (cmd === "models") {
     console.log(JSON.stringify(describeModelRoutingTable(), null, 2));
+  } else if (cmd === "init-bible" && target) {
+    const abs = path.resolve(target);
+    fs.mkdirSync(abs, { recursive: true });
+    const outPath = path.join(abs, "00-creative-bible.json");
+    if (fs.existsSync(outPath) && !flags.force) {
+      console.log(`[CINEVEC-STUDIO INIT-BIBLE] Already exists: ${outPath} (use --force to overwrite)`);
+    } else {
+      const tpl = createCreativeBibleTemplate({
+        slug: path.basename(abs),
+        title: flags.title || path.basename(abs),
+        artQuality: flags["art-quality"] || "standard",
+      });
+      fs.writeFileSync(outPath, JSON.stringify(tpl, null, 2), "utf8");
+      console.log(`[CINEVEC-STUDIO INIT-BIBLE] Created 11-pillar L0 Creative Bible -> ${outPath}`);
+    }
+  } else if (cmd === "check-bible" && target) {
+    const res = loadAndGateCreativeBible(target, { requireApproval: Boolean(flags["require-approval"]) });
+    console.log(JSON.stringify(res, null, 2));
+    if (!res.passed) process.exit(1);
+  } else if (cmd === "approve-bible" && target) {
+    const { biblePath, approval } = approveCreativeBible(target, {
+      reject: Boolean(flags.reject),
+      note: flags.note || "",
+    });
+    console.log(`[CINEVEC-STUDIO APPROVE-BIBLE] ${approval.status} -> ${biblePath}`);
   } else if (cmd === "recipes") {
     console.log(JSON.stringify({ narrative: SHOT_RECIPES, cinematic_shotcraft: SHOTCRAFT_RECIPES }, null, 2));
   } else if (cmd === "breakdown" && target) {
