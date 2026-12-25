@@ -396,6 +396,7 @@ export const PROP_SCALE_REGISTRY = {
   dagger: { scaleInHeads: 0.82, minH: 0.65, maxH: 1.10, label: "Forged steel hunting dagger" },
   lantern: { scaleInHeads: 0.55, minH: 0.40, maxH: 0.75, label: "Iron & glass lantern" },
   apple: { scaleInHeads: 0.26, minH: 0.20, maxH: 0.35, label: "Apple" },
+  poison_comb: { scaleInHeads: 0.38, minH: 0.28, maxH: 0.55, label: "Jeweled ornate poisoned comb" },
 };
 
 export function registerMotionClip(name, clip) {
@@ -1218,6 +1219,15 @@ function renderHandSocketPropSvg(propKind, sideSign, uid, worldArmDeg = 0) {
       <circle cx="0" cy="2" r="8.5" fill="#c81e2b"/>
       <circle cx="-2.8" cy="-0.8" r="2.6" fill="#ff8a93" opacity="0.65"/>
       <path d="M 0,-6.5 Q 2,-11 5,-10" fill="none" stroke="#4a2e1b" stroke-width="1.6"/>
+    </g>`;
+  }
+  if (p === "poison_comb" && sideSign > 0) {
+    return `<g transform="translate(0, 8) rotate(${levelRot})">
+      <path d="M -12,-3 Q 0,-11 12,-3 L 12,1 L -12,1 Z" fill="#c9a24b" stroke="#5a3b14" stroke-width="1.1"/>
+      <path d="M -9,1 L -9,9 M -5.5,1 L -5.5,9 M -2,1 L -2,9 M 2,1 L 2,9 M 5.5,1 L 5.5,9 M 9,1 L 9,9" stroke="#d9bc6a" stroke-width="1.4" stroke-linecap="round"/>
+      <circle cx="0" cy="-4.5" r="2.5" fill="#2bd999"/>
+      <circle cx="-5.5" cy="-3.5" r="1.4" fill="#9b4de0"/>
+      <circle cx="5.5" cy="-3.5" r="1.4" fill="#9b4de0"/>
     </g>`;
   }
   if (p === "lantern" && sideSign > 0) {
