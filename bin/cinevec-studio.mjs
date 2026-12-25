@@ -587,13 +587,13 @@ const StudioFilm: React.FC = () => {
           }
         }
       }
-      const castShadow = renderActorCastShadowSvg(loco.x, loco.y, a.scale || 1, shot.interior ? 1 : -1);
+      const castShadow = PLAN.enable_living_fx ? renderActorCastShadowSvg(loco.x, loco.y, a.scale || 1, shot.interior ? 1 : -1) : "";
       return castShadow + renderHighCraftActorSvg({ x: loco.x, y: loco.y, scale: a.scale || 1, view: a.view || "three_quarter", facing: a.facing ?? 1, action: a.action || a.pose || "idle", t: localT, speechLevel: sp, expr: a.expr || "neutral", gaze: a.gaze || "center", prop: a.prop || "", actingBeats: a.acting_beats, velocityX: loco.velX, walkDistPx: loco.walkDistPx, wind: shotWind, rimColor: shotRim, spec });
     }).join("");
     const shotSeed = (Number(String(shot.id || "1").replace(/\D/g, "")) || 1);
     const isHeroCard = Boolean(shot.svg) || shot.grammar === "EYES_ECU";
-    const livingMid = isHeroCard ? "" : renderLivingStageMidgroundSvg(shot.mood || "", shot.grade || "", t, Boolean(shot.interior), shotSeed);
-    const livingFore = isHeroCard ? "" : renderLivingStageForegroundSvg(shot.mood || "", shot.grade || "", t, Boolean(shot.interior), shotSeed);
+    const livingMid = (PLAN.enable_living_fx && !isHeroCard) ? renderLivingStageMidgroundSvg(shot.mood || "", shot.grade || "", t, Boolean(shot.interior), shotSeed) : "";
+    const livingFore = (PLAN.enable_living_fx && !isHeroCard) ? renderLivingStageForegroundSvg(shot.mood || "", shot.grade || "", t, Boolean(shot.interior), shotSeed) : "";
     const isInteriorWeather = Boolean(shot.interior && (shot.atmosphere === "snow" || shot.atmosphere === "rain" || shot.atmosphere === "petals"));
     const clip = shot.weather_clip;
     const fxMarkup = isInteriorWeather
@@ -673,7 +673,7 @@ const StudioFilm: React.FC = () => {
         </defs>
         {inDissolve && prev && renderLayer(prev, prev.end - prev.start, 1)}
         {cur && renderLayer(cur, lt, inDissolve ? clamp01(lt / d) : 1)}
-        <g dangerouslySetInnerHTML={{ __html: renderPureVectorOpticsOverlaySvg(frame) }} />
+        {PLAN.enable_living_fx && <g dangerouslySetInnerHTML={{ __html: renderPureVectorOpticsOverlaySvg(frame) }} />}
         <rect width="1280" height="720" fill="url(#ds_vig)" />
         {subText && (
           <g>
