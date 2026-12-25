@@ -202,8 +202,22 @@ const server = http.createServer((req, res) => {
           const entrySrc = fs.existsSync(ENTRY) ? fs.readFileSync(ENTRY, "utf8") : "";
           if (entrySrc.includes("mountDirectorShell(")) {
             const entryDir = path.dirname(ENTRY);
-            const tmpEntry = path.join(entryDir, "_remotion-export-root.tsx");
-            const patched = entrySrc
+            const tmpDir = path.join(entryDir, "_remotion_export");
+            fs.mkdirSync(tmpDir, { recursive: true });
+            const rewriteMedia = (code) => code.replaceAll('"/media/', `"http://127.0.0.1:${PORT}/media/`).replaceAll("'/media/", `'http://127.0.0.1:${PORT}/media/`);
+            let patchedEntry = rewriteMedia(entrySrc);
+            // Copy/rewrite local relative imports (./Act1Film etc.) so <Audio src="http://127.0.0.1:PORT/media/..."> resolves cleanly in headless Chromium
+            for (const m of entrySrc.matchAll(/from\s+["'](\.\/[^"']+)["']/g)) {
+              const rel = m[1];
+              const candidates = [rel, `${rel}.tsx`, `${rel}.ts`, `${rel}.jsx`, `${rel}.js`].map((c) => path.resolve(entryDir, c));
+              const found = candidates.find((p) => fs.existsSync(p) && fs.statSync(p).isFile());
+              if (found) {
+                const dstFile = path.join(tmpDir, path.basename(found));
+                fs.writeFileSync(dstFile, rewriteMedia(fs.readFileSync(found, "utf8")), "utf8");
+              }
+            }
+            const tmpEntry = path.join(tmpDir, "root.tsx");
+            const patched = patchedEntry
               .replace(
                 /import\s+\{\s*mountDirectorShell\s*\}\s+from\s+["']@cinevec\/engine\/director-shell["'];?/,
                 `import { Composition, registerRoot } from "remotion";`
