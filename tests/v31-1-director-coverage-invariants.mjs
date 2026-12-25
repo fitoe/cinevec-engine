@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { runDeterministicFactCheck } from "../src/fact-check-engine.mjs";
 import { compileVisualChoreographyToDirectorPlan } from "../src/dual-track-spine.mjs";
+import { resolveRoleModel } from "../src/studio-model-tiers.mjs";
 
 // 1. FACT-NO-ZOOM-PINGPONG rejects 3+ consecutive same-plate/same-view zoom cuts
 const pingPongPlan = {
@@ -71,4 +72,9 @@ const compiled = compileVisualChoreographyToDirectorPlan(fastSpine, fastVis, { c
 const impactDur = Math.round((compiled.shots[1].end - compiled.shots[1].start) * 100) / 100;
 assert.equal(impactDur, 0.65, `Expected 0.65s impact cut to be preserved, got ${impactDur}s`);
 
-console.log("[PASS] v31.1 director coverage, scene-beat sync & impact-cut invariants (4/4)");
+// 5. Selectable artQuality tier: standard (default Helium) vs high (Neon Medium)
+assert.equal(resolveRoleModel("stage_artist").model, "Gemini Helium (Medium)");
+assert.equal(resolveRoleModel("stage_artist", { artQuality: "high" }).model, "Gemini Neon (Medium)");
+assert.equal(resolveRoleModel("prop_artist", { env: { CINEVEC_ART_QUALITY: "high" } }).model, "Gemini Neon (Medium)");
+
+console.log("[PASS] v31.1 director coverage, scene-beat sync, impact-cut & artQuality tier invariants (5/5)");

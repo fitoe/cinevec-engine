@@ -43,6 +43,25 @@ export const STUDIO_MODEL_TIERS = {
   },
 };
 
+export const ART_QUALITY_PRESETS = {
+  standard: {
+    id: "standard",
+    label: "标准画质（默认 · Helium Medium，省 Token / 极速出图）",
+    tier: "tier3_detail",
+    antigravityModel: "Gemini Helium (Medium)",
+    workflowTier: "flash_lite",
+  },
+  high: {
+    id: "high",
+    label: "高画质（可选 · Neon Medium，15-22KB 电影级精绘）",
+    tier: "tier2_visual",
+    antigravityModel: "Gemini Neon (Medium)",
+    workflowTier: "flash",
+  },
+};
+
+const ART_ROLES = new Set(["stage_artist", "prop_artist"]);
+
 const ROLE_TO_TIER = new Map();
 for (const [tierKey, spec] of Object.entries(STUDIO_MODEL_TIERS)) {
   for (const r of spec.roles) ROLE_TO_TIER.set(r, tierKey);
@@ -51,13 +70,17 @@ for (const [tierKey, spec] of Object.entries(STUDIO_MODEL_TIERS)) {
 /**
  * Resolve the model identifier for a given studio role.
  * @param {string} role
- * @param {{ platform?: "antigravity" | "workflow" | "openai", env?: Record<string, string | undefined>, overrides?: Record<string, string> }} [opts]
+ * @param {{ platform?: "antigravity" | "workflow" | "openai", artQuality?: "standard" | "high", env?: Record<string, string | undefined>, overrides?: Record<string, string> }} [opts]
  */
 export function resolveRoleModel(role, opts = {}) {
   const platform = opts.platform || "antigravity";
   const env = opts.env || (typeof process !== "undefined" ? process.env : {});
   const overrides = opts.overrides || {};
-  const tierKey = ROLE_TO_TIER.get(role) || "tier2_visual";
+  const artQuality = String(opts.artQuality || env.CINEVEC_ART_QUALITY || "standard").toLowerCase();
+  let tierKey = ROLE_TO_TIER.get(role) || "tier2_visual";
+  if (ART_ROLES.has(role) && artQuality === "high") {
+    tierKey = "tier2_visual";
+  }
   const tier = STUDIO_MODEL_TIERS[tierKey];
 
   if (tierKey === "tier0_compiler") {
