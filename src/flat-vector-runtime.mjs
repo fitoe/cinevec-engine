@@ -1170,16 +1170,17 @@ function renderHandSocketPropSvg(propKind, sideSign, uid, worldArmDeg = 0) {
   const levelRot = (-Number(worldArmDeg || 0)).toFixed(1);
   if (p === "embroidery") {
     if (sideSign < 0) {
-      // Left hand holds wooden embroidery hoop with white linen & 3 crimson stitched drops
+      // Left hand holds wooden embroidery hoop with white linen & delicate golden royal vine stitching (NO premature red blood drops!)
       return `<g transform="translate(4, 8) rotate(-18)">
         <ellipse cx="14" cy="2" rx="22" ry="13" fill="#fcfaf5" stroke="#a67244" stroke-width="3.4"/>
         <ellipse cx="14" cy="2" rx="19" ry="10.2" fill="none" stroke="#d9a875" stroke-width="1.2"/>
-        <circle cx="9" cy="1" r="2.3" fill="#c81e2b"/><circle cx="15" cy="4" r="2.0" fill="#c81e2b"/><circle cx="19" cy="-1" r="1.8" fill="#c81e2b"/>
+        <path d="M 4,4 Q 10,-3 16,2 Q 20,6 25,0" fill="none" stroke="#c99b2e" stroke-width="1.6" stroke-linecap="round"/>
+        <path d="M 10,-1 Q 12,-5 15,-2 M 18,4 Q 21,7 23,3" fill="none" stroke="#3c6e71" stroke-width="1.3" stroke-linecap="round"/>
       </g>`;
     }
-    // Right hand holds glinting silver needle & trailing crimson silk thread
+    // Right hand holds glinting silver needle & trailing golden silk thread
     return `<g transform="translate(-2, 7) rotate(22)">
-      <path d="M 0,0 Q -10,12 -22,16" fill="none" stroke="#c81e2b" stroke-width="1.3" opacity="0.88"/>
+      <path d="M 0,0 Q -10,12 -22,16" fill="none" stroke="#d4af37" stroke-width="1.3" opacity="0.88"/>
       <line x1="-2" y1="2" x2="18" y2="-10" stroke="#e9f2ff" stroke-width="1.9" stroke-linecap="round"/>
       <circle cx="18" cy="-10" r="1.8" fill="#ffffff" opacity="0.9"/>
     </g>`;
