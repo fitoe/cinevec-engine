@@ -231,7 +231,7 @@ const server = http.createServer((req, res) => {
             renderExtra = ["--public-dir", `"${PUBLIC_DIR}"`];
           }
           const safeCompId = String(epId).replace(/[^a-zA-Z0-9-]/g, "-");
-          await spawnTracked("npx", ["remotion", "render", `"${renderEntry}"`, safeCompId, `"${outMp4}"`, "--scale", scale, ...renderExtra], (ln) => {
+          await spawnTracked("npx", ["remotion", "render", `"${renderEntry}"`, safeCompId, `"${outMp4}"`, "--scale", scale, "--concurrency=75%", "--x264-preset=veryfast", ...renderExtra], (ln) => {
             const mBund = ln.match(/Bundling\s+(\d+)%/i);
             const mRend = ln.match(/Rendered\s+(\d+)\/(\d+)/i);
             const mEnc = ln.match(/Encoded\s+(\d+)\/(\d+)/i);
