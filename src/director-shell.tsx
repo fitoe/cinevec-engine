@@ -275,7 +275,13 @@ export const DirectorShell: React.FC<DirectorShellProps> = ({
                 <select
                   disabled={exporting}
                   value={fmt}
-                  onChange={(e) => setFmt(e.target.value as ExportFmt)}
+                  onChange={(e) => {
+                    const nextFmt = e.target.value as ExportFmt;
+                    setFmt(nextFmt);
+                    if (nextFmt === "mp4" && resOpt === "orig") {
+                      setResOpt(preset === "fast" ? "1280x720" : "1920x1080");
+                    }
+                  }}
                   style={{ background: "#0b0b14", color: "#f4f1ea", border: "1px solid rgba(255,255,255,0.16)", borderRadius: 8, padding: "9px 12px", fontSize: 13 }}
                 >
                   <option value="html">HTML5 离线单文件（与预览 100% 像素级一致）</option>
@@ -293,12 +299,16 @@ export const DirectorShell: React.FC<DirectorShellProps> = ({
                   <select
                     disabled={exporting}
                     value={preset}
-                    onChange={(e) => setPreset(e.target.value as "fast" | "balanced" | "ultra")}
+                    onChange={(e) => {
+                      const nextPreset = e.target.value as "fast" | "balanced" | "ultra";
+                      setPreset(nextPreset);
+                      setResOpt(nextPreset === "fast" ? "1280x720" : "1920x1080");
+                    }}
                     style={{ background: "#0b0b14", color: "#f4f1ea", border: "1px solid rgba(255,255,255,0.16)", borderRadius: 8, padding: "9px 12px", fontSize: 13 }}
                   >
-                    <option value="fast">⚡ 极速轻量（720p · JPEG 90 · CRF 23 · 最快最小）</option>
-                    <option value="balanced">🎬 均衡高清（1080p 矢量锐利 · JPEG 94 · CRF 20 · 推荐）</option>
-                    <option value="ultra">💎 超清母带（1080p 无损 PNG 帧 · CRF 17 · 存档级）</option>
+                    <option value="fast">⚡ 极速轻量（JPEG 90 · CRF 23 · 最快最小）</option>
+                    <option value="balanced">🎬 均衡高清（JPEG 94 · CRF 20 · 推荐）</option>
+                    <option value="ultra">💎 超清母带（无损 PNG 帧 · CRF 17 · 存档级）</option>
                   </select>
                 </label>
               )}
