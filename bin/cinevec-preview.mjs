@@ -198,6 +198,7 @@ const server = http.createServer((req, res) => {
     const fmt = url.searchParams.get("fmt") || "html";
     const resOpt = url.searchParams.get("res") || "orig";
     const fps = url.searchParams.get("fps") || "24";
+    const preset = url.searchParams.get("preset") || "balanced";
     const jobId = `job_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const job = { ok: true, jobId, status: "running", percent: 5, stageText: "正在初始化导出...", fileName: "", sizeLabel: "", downloadUrl: "", error: "" };
     const meta = { cancelled: false, child: null, tempDirs: [], partialFiles: [] };
@@ -238,8 +239,15 @@ const server = http.createServer((req, res) => {
         }
 
         if (fmt === "mp4") {
-          const scale = resOpt === "1920x1080" ? "1.5" : resOpt === "854x480" ? "0.667" : "1";
-          const fileName = `${epId}-${resOpt === "orig" ? "720p" : resOpt}.mp4`;
+          const MP4_PRESETS = {
+            fast:     { defaultScale: "1",   args: ["--image-format=jpeg", "--jpeg-quality=90", "--crf=23", "--x264-preset=veryfast", "--audio-bitrate=128k"] },
+            balanced: { defaultScale: "1.5", args: ["--image-format=jpeg", "--jpeg-quality=94", "--crf=20", "--x264-preset=fast",     "--audio-bitrate=160k"] },
+            ultra:    { defaultScale: "1.5", args: ["--image-format=png",                       "--crf=17", "--x264-preset=medium",   "--audio-bitrate=192k"] },
+          };
+          const pCfg = MP4_PRESETS[preset] || MP4_PRESETS.balanced;
+          const scale = resOpt === "1920x1080" ? "1.5" : resOpt === "1280x720" ? "1" : resOpt === "854x480" ? "0.667" : pCfg.defaultScale;
+          const resLabel = scale === "1.5" ? "1080p" : scale === "0.667" ? "480p" : "720p";
+          const fileName = `${epId}-${resLabel}-${preset}.mp4`;
           const outMp4 = path.join(OUT_DIR, fileName);
           meta.partialFiles.push(outMp4);
           let renderEntry = "src/index.ts";
@@ -274,10 +282,20 @@ const server = http.createServer((req, res) => {
               );
             fs.writeFileSync(tmpEntry, patched, "utf8");
             renderEntry = tmpEntry;
-            renderExtra = ["--public-dir", `"${PUBLIC_DIR}"`];
+            // Media already streams via http://127.0.0.1:PORT/media/ — skip redundant 80MB --public-dir copy!
+            renderExtra = [];
           }
           const safeCompId = String(epId).replace(/[^a-zA-Z0-9-]/g, "-");
-          await spawnTracked("npx", ["remotion", "render", `"${renderEntry}"`, safeCompId, `"${outMp4}"`, "--scale", scale, "--concurrency=75%", "--x264-preset=veryfast", ...renderExtra], (ln) => {
+          await spawnTracked("npx", [
+            "remotion", "render", `"${renderEntry}"`, safeCompId, `"${outMp4}"`,
+            "--scale", scale,
+            "--concurrency=75%",
+            "--gl=angle",
+            "--color-space=bt709",
+            "--pixel-format=yuv420p",
+            ...pCfg.args,
+            ...renderExtra,
+          ], (ln) => {
             if (meta.cancelled) return;
             const mBund = ln.match(/Bundling\s+(\d+)%/i);
             const mRend = ln.match(/Rendered\s+(\d+)\/(\d+)/i);

@@ -31,6 +31,7 @@ export const DirectorShell: React.FC<DirectorShellProps> = ({
   const [epId, setEpId] = useState<string>(defaultId);
   const [modalOpen, setModalOpen] = useState(false);
   const [fmt, setFmt] = useState<ExportFmt>("html");
+  const [preset, setPreset] = useState<"fast" | "balanced" | "ultra">("balanced");
   const [resOpt, setResOpt] = useState<string>("orig");
   const [fps, setFps] = useState<string>("24");
   const [exporting, setExporting] = useState(false);
@@ -63,7 +64,7 @@ export const DirectorShell: React.FC<DirectorShellProps> = ({
     setModalMsg("正在启动导出任务...");
 
     try {
-      const qs = new URLSearchParams({ id: cur.id, fmt, res: resOpt, fps }).toString();
+      const qs = new URLSearchParams({ id: cur.id, fmt, res: resOpt, fps, preset }).toString();
       const res = await fetch(`/api/export?${qs}`, { method: "POST" });
       const init = await res.json();
       if (!res.ok || !init.ok || !init.jobId) throw new Error(init.error || "启动失败");
@@ -278,13 +279,29 @@ export const DirectorShell: React.FC<DirectorShellProps> = ({
                   style={{ background: "#0b0b14", color: "#f4f1ea", border: "1px solid rgba(255,255,255,0.16)", borderRadius: 8, padding: "9px 12px", fontSize: 13 }}
                 >
                   <option value="html">HTML5 离线单文件（与预览 100% 像素级一致）</option>
-                  <option value="mp4">MP4 高清视频（24fps 无损原画质）</option>
+                  <option value="mp4">MP4 高清视频（BT.709 鲜亮原色）</option>
                   <option value="vf">VF02 纯矢量成片（.vf · 8 重质检）</option>
                   <option value="webm">WebM 视频</option>
                   <option value="gif">GIF 动图</option>
                   <option value="swf">SWF 矢量动画</option>
                 </select>
               </label>
+
+              {fmt === "mp4" && (
+                <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13, color: "#cfd5e4" }}>
+                  画质与速度预设（全档锁定 BT.709 不发灰）
+                  <select
+                    disabled={exporting}
+                    value={preset}
+                    onChange={(e) => setPreset(e.target.value as "fast" | "balanced" | "ultra")}
+                    style={{ background: "#0b0b14", color: "#f4f1ea", border: "1px solid rgba(255,255,255,0.16)", borderRadius: 8, padding: "9px 12px", fontSize: 13 }}
+                  >
+                    <option value="fast">⚡ 极速轻量（720p · JPEG 90 · CRF 23 · 最快最小）</option>
+                    <option value="balanced">🎬 均衡高清（1080p 矢量锐利 · JPEG 94 · CRF 20 · 推荐）</option>
+                    <option value="ultra">💎 超清母带（1080p 无损 PNG 帧 · CRF 17 · 存档级）</option>
+                  </select>
+                </label>
+              )}
 
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
                 <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13, color: "#cfd5e4" }}>
