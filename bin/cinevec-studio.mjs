@@ -959,6 +959,8 @@ function cmdCheck(prodDir) {
       const resolved = path.resolve(previewBase, src);
       if (!fs.existsSync(resolved)) {
         audioViolations.push(`Missing audio file for ${label}: '${src}' (resolved: ${resolved}).`);
+      } else if (fs.statSync(resolved).size < 512) {
+        audioViolations.push(`Corrupted/empty audio file for ${label}: '${src}' (${fs.statSync(resolved).size} bytes < 512).`);
       }
     };
     if (plan.audio_tracks?.bgm?.src) checkAudioSrc("bgm", plan.audio_tracks.bgm.src);
