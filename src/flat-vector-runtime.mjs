@@ -47,8 +47,8 @@ export function evaluateSnappyCamera(cam, localT, duration, framing = null) {
       ? easeOutCubic(clamp01(pRaw / (easing === "snap" ? 0.55 : 0.85)))
       : easeInOutSine(clamp01(pRaw / 0.92));
     const fgScale = Math.max(1.0, lerp(Number(kf.from.scale ?? 1.04), Number(kf.to.scale ?? 1.16), e));
-    const fgCx = lerp(Number(kf.from.cx ?? 640), Number(kf.to.cx ?? 640), e);
-    const fgCy = lerp(Number(kf.from.cy ?? 360), Number(kf.to.cy ?? 360), e);
+    const fgCx = lerp(Number(kf.from.cx ?? kf.from.x ?? 640), Number(kf.to.cx ?? kf.to.x ?? 640), e);
+    const fgCy = lerp(Number(kf.from.cy ?? kf.from.y ?? 360), Number(kf.to.cy ?? kf.to.y ?? 360), e);
     const fgRot = lerp(Number(kf.from.rot ?? 0), Number(kf.to.rot ?? 0), e);
     const clampPt = (sc, x, y, rotVal) => {
       const s = Math.max(1.0, sc);
