@@ -1387,9 +1387,28 @@ export function renderHighCraftActorSvg({
         <path d="${isSide ? "M -12,2 C -46,44 -68,108 -64,152 L -40,150 C -44,106 -28,48 -6,2 Z" : `M ${-28 * wMul},2 C ${-40 * wMul},48 ${-48 * wMul},106 ${-46 * wMul},152 L ${-58 * wMul},152 C ${-60 * wMul},106 ${-48 * wMul},48 ${-28 * wMul},2 Z`}" fill="${c.accentShadow}"/>
       </g>` : "";
 
-  // Velvet/Silk Gradient Pleated Gown with Secondary Follow-Through Hem Sway vs Tailored Trousers
+  // Velvet/Silk Gradient Pleated Gown: TRUE SEATED LAP-DRAPE when seated vs Standing Bell-Gown!
+  const pelvisDrop = Number(pose.pelvisDrop || 0);
+  const isSeated = Boolean(pose.seated || pelvisDrop >= 30);
   const lowerOutfitSvg = isGown
-    ? `<g transform="skewX(${(Number(hemLagX) * 0.35).toFixed(2)})">
+    ? isSeated
+      ? `<g id="${uid}_seated_gown">
+         <!-- Seated gown bends forward across the thighs/lap (+56px) then cascades down over the front edge of the chair cushion! -->
+         <path d="M ${waistL},-2 L ${waistR},-2 C ${38 * wMul},2 ${64 * wMul},10 ${68 * wMul},30 C ${72 * wMul},54 ${74 * wMul},78 ${72 * wMul},92 Q ${24 * wMul},100 ${-30 * wMul},90 C ${-38 * wMul},64 ${-34 * wMul},26 ${waistL},-2 Z" fill="url(#${uid}_bot)"/>
+         <!-- Seated lap shadow & knee-bend fold creases -->
+         <path d="M ${waistL},-2 L ${waistL * 0.4},0 C ${-14 * wMul},28 ${-16 * wMul},62 ${-14 * wMul},92 L ${-30 * wMul},90 C ${-38 * wMul},64 ${-34 * wMul},26 ${waistL},-2 Z" fill="${c.bottomShadow}" opacity="0.62"/>
+         <path d="M ${-4 * wMul},16 Q ${30 * wMul},24 ${62 * wMul},30" fill="none" stroke="${c.bottomShadow}" stroke-width="3.2" opacity="0.52" stroke-linecap="round"/>
+         <path d="M ${26 * wMul},28 C ${34 * wMul},52 ${36 * wMul},74 ${34 * wMul},94" fill="none" stroke="${c.bottomShadow}" stroke-width="2.6" opacity="0.48" stroke-linecap="round"/>
+         <path d="M ${48 * wMul},26 C ${56 * wMul},48 ${60 * wMul},72 ${58 * wMul},92" fill="none" stroke="#ffffff" stroke-width="2.6" opacity="0.32" stroke-linecap="round"/>
+         <!-- Gold & lace seated hem -->
+         <path d="M ${-28 * wMul},84 Q ${24 * wMul},94 ${70 * wMul},86" fill="none" stroke="#fff7dc" stroke-width="2.4" opacity="0.55"/>
+         <path d="M ${-29 * wMul},88 Q ${24 * wMul},98 ${71 * wMul},90" fill="none" stroke="${c.bottomShadow}" stroke-width="3.0" opacity="0.50"/>
+         <!-- Seated slippers resting forward on the floor -->
+         <ellipse cx="${(48 * wMul).toFixed(1)}" cy="95" rx="13" ry="5.5" fill="${c.shoe}"/>
+         <ellipse cx="${(26 * wMul).toFixed(1)}" cy="96" rx="12" ry="5.0" fill="${c.shoeShadow}"/>
+         ${rimColor ? `<path d="M ${waistR},0 C ${42 * wMul},4 ${64 * wMul},14 ${68 * wMul},32 C ${72 * wMul},54 ${73 * wMul},76 ${71 * wMul},89" fill="none" stroke="${rimColor}" stroke-width="3.0" opacity="0.48" stroke-linecap="round"/>` : ""}
+        </g>`
+      : `<g transform="skewX(${(Number(hemLagX) * 0.35).toFixed(2)})">
        <path d="M ${waistL},0 L ${waistR},0 C ${54 * wMul},38 ${68 * wMul},82 ${68 * wMul},108 Q 0,120 ${-68 * wMul},108 C ${-68 * wMul},82 ${-54 * wMul},38 ${waistL},0 Z" fill="url(#${uid}_bot)"/>
        <path d="M ${waistL},0 L ${waistL * 0.55},0 C ${-32 * wMul},38 ${-44 * wMul},80 ${-44 * wMul},112 L ${-68 * wMul},108 C ${-68 * wMul},82 ${-54 * wMul},38 ${waistL},0 Z" fill="${c.bottomShadow}" opacity="0.65"/>
        <path d="M ${-10 * wMul},2 C ${-16 * wMul},42 ${-22 * wMul},82 ${-20 * wMul},115" fill="none" stroke="${c.bottomShadow}" stroke-width="3.2" opacity="0.58" stroke-linecap="round"/>
@@ -1433,16 +1452,34 @@ export function renderHighCraftActorSvg({
   const floorRimSvg = rimColor
     ? `<ellipse cx="0" cy="2" rx="${isSide ? 42 : 48 * wMul}" ry="7" fill="${rimColor}" opacity="0.16"/>`
     : "";
-  const pelvisDrop = Number(pose.pelvisDrop || 0);
-  const isSeated = Boolean(pose.seated || pelvisDrop >= 30);
-  // Grounded carved ebony bench / cushioned chair rendered cleanly behind any seated actor (ZERO floating air-chair!)
-  const seatFurnitureSvg = isSeated
+  // Ornate Carved Royal High-Back Armchair (Backrest + Velvet Cushion BEHIND actor, Carved Foreground Armrest IN FRONT of hip!)
+  const seatBackSvg = isSeated
     ? `<g id="${uid}_seat_furniture">
-        <rect x="-46" y="-86" width="92" height="14" rx="4" fill="#1c1412" stroke="#4a3428" stroke-width="1.5"/>
-        <rect x="-40" y="-92" width="80" height="8" rx="4" fill="#7a1c28" stroke="#d4af37" stroke-width="1.2"/>
-        <rect x="-40" y="-72" width="11" height="72" rx="2" fill="#17100e"/>
-        <rect x="29" y="-72" width="11" height="72" rx="2" fill="#17100e"/>
-        <rect x="-32" y="-32" width="64" height="7" rx="2" fill="#261b18"/>
+        <!-- Tall Carved Mahogany & Gold High-Back Royal Throne Chair -->
+        <path d="M -54,-82 L -58,-204 C -58,-228 -36,-244 -14,-244 C 8,-244 26,-230 28,-206 L 24,-82 Z" fill="#3a1c14" stroke="#d4af37" stroke-width="3.2"/>
+        <!-- Ornate Golden Crown Crest Finial at top of chair back -->
+        <path d="M -30,-242 L -20,-260 L -14,-248 L -6,-262 L 2,-242 Z" fill="#d4af37" stroke="#8a6510" stroke-width="1.4"/>
+        <circle cx="-14" cy="-248" r="3.4" fill="#c81e2b"/>
+        <!-- Crimson Velvet Tufted Backrest Cushion -->
+        <path d="M -46,-88 L -49,-198 C -49,-216 -32,-230 -14,-230 C 4,-230 18,-216 19,-198 L 16,-88 Z" fill="#7a1628" stroke="#c99b2e" stroke-width="1.8"/>
+        <path d="M -36,-195 L -14,-160 L 6,-195 M -38,-145 L -14,-115 L 8,-145" fill="none" stroke="#520c18" stroke-width="2.0" opacity="0.65"/>
+        <circle cx="-14" cy="-196" r="2.6" fill="#e8c35a"/><circle cx="-14" cy="-160" r="2.6" fill="#e8c35a"/><circle cx="-14" cy="-115" r="2.6" fill="#e8c35a"/>
+        <!-- Plush Crimson Velvet Seat Cushion & Gilded Carved Apron -->
+        <rect x="-52" y="-92" width="106" height="20" rx="8" fill="#8c1a2e" stroke="#d4af37" stroke-width="2.2"/>
+        <rect x="-54" y="-76" width="110" height="14" rx="4" fill="#3a1c14" stroke="#d4af37" stroke-width="2.0"/>
+        <!-- Curved Carved Cabriole Legs grounded at y=0 -->
+        <path d="M -48,-62 C -54,-40 -48,-18 -54,0 L -42,0 C -38,-18 -40,-40 -36,-62 Z" fill="#2c140e" stroke="#b58d24" stroke-width="1.3"/>
+        <path d="M 38,-62 C 44,-40 42,-18 48,0 L 36,0 C 32,-18 32,-40 26,-62 Z" fill="#2c140e" stroke="#b58d24" stroke-width="1.3"/>
+        <rect x="-44" y="-26" width="84" height="6" rx="3" fill="#3a1c14" stroke="#b58d24" stroke-width="1.0"/>
+      </g>`
+    : "";
+  const seatFrontArmrestSvg = isSeated
+    ? `<g id="${uid}_seat_armrest_fg">
+        <!-- Foreground Carved Scroll Armrest physically overlapping the Queen's hip/skirt so she sits INSIDE the chair! -->
+        <path d="M -52,-124 C -28,-126 10,-124 30,-118 C 40,-115 44,-106 38,-102 C 28,-98 20,-106 14,-106 L -48,-108 Z" fill="#4a2419" stroke="#d4af37" stroke-width="2.2"/>
+        <circle cx="34" cy="-109" r="5.5" fill="#d4af37" stroke="#7d5910" stroke-width="1.2"/>
+        <!-- Front Armrest Support Post down to cushion frame -->
+        <path d="M 18,-105 C 14,-90 16,-78 20,-68 L 30,-68 C 28,-78 28,-90 28,-105 Z" fill="#3a1c14" stroke="#d4af37" stroke-width="1.5"/>
       </g>`
     : "";
 
@@ -1450,13 +1487,13 @@ export function renderHighCraftActorSvg({
 
   return `<g transform="translate(${safeX.toFixed(1)}, ${safeY.toFixed(1)}) scale(${(safeFacing * safeScale).toFixed(3)}, ${safeScale.toFixed(3)})">
     ${bodyDefs}
-    <ellipse cx="0" cy="0" rx="${isSide ? 52 : 58 * wMul}" ry="10" fill="#091224" opacity="0.48"/>
+    <ellipse cx="0" cy="0" rx="${isSeated ? 64 : isSide ? 52 : 58 * wMul}" ry="10" fill="#091224" opacity="0.48"/>
     ${floorRimSvg}
-    ${seatFurnitureSvg}
+    ${seatBackSvg}
     <g transform="translate(0, ${(pose.bobY + pelvisDrop).toFixed(2)})">
       ${capeSvg}
-      ${pose.leftLegLayer === "back" ? leftLegEl : ""}${pose.rightLegLayer === "back" ? rightLegEl : ""}
-      ${isGown ? ((pose.leftLegLayer === "front" ? leftLegEl : "") + (pose.rightLegLayer === "front" ? rightLegEl : "")) : ""}
+      ${!isSeated ? (pose.leftLegLayer === "back" ? leftLegEl : "") : ""}${!isSeated ? (pose.rightLegLayer === "back" ? rightLegEl : "") : ""}
+      ${isGown && !isSeated ? ((pose.leftLegLayer === "front" ? leftLegEl : "") + (pose.rightLegLayer === "front" ? rightLegEl : "")) : ""}
       <g transform="translate(0, ${(-135 + chestBreathY).toFixed(2)}) rotate(${pose.torsoLean.toFixed(1)})">
         ${pose.leftArmLayer === "back" ? leftArmEl : ""}${pose.rightArmLayer === "back" ? rightArmEl : ""}
         ${lowerOutfitSvg}
@@ -1471,5 +1508,6 @@ export function renderHighCraftActorSvg({
         ${babyPropSvg}
       </g>
     </g>
+    ${seatFrontArmrestSvg}
   </g>`;
 }
