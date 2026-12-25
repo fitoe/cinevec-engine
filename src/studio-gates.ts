@@ -205,12 +205,18 @@ export function gateDirectorPlan(plan: DirectorPlanSpec): GateResult {
       }
     }
 
+    if (i > 1) {
+      const prev1 = shots[i - 1];
+      const prev2 = shots[i - 2];
+      const prev1IsBroll = BROLL_SIZES.has(prev1.size) || BROLL_TYPES.has(prev1.type);
+      const prev2IsBroll = BROLL_SIZES.has(prev2.size) || BROLL_TYPES.has(prev2.type);
+      // Allow authentic 2-shot cinema opening/transition B-Roll montages, but still block >=3 consecutive empty shots!
+      if (prev2IsBroll && prev1IsBroll && isBroll) {
+        violations.push(`3+ consecutive empty/B-Roll shots ${prev2.id}->${prev1.id}->${s.id} disrupt narrative continuity.`);
+      }
+    }
     if (i > 0) {
       const prev = shots[i - 1];
-      const prevIsBroll = BROLL_SIZES.has(prev.size) || BROLL_TYPES.has(prev.type);
-      if (prevIsBroll && isBroll) {
-        violations.push(`Consecutive empty/B-Roll shots ${prev.id}->${s.id} disrupt narrative continuity.`);
-      }
       const sameAngle = ((prev as any).stage_plate || prev.stage_id || "") === ((s as any).stage_plate || s.stage_id || "") &&
         ((prev as any).grammar || "") === ((s as any).grammar || "");
       if (prev.size === s.size && prev.cam === s.cam && sameAngle) {

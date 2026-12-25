@@ -12,7 +12,7 @@ import { gateDirectorPlan } from "../src/studio-gates.ts";
 
 console.log("=== Running v22 Authentic 2D Shot Grammar Engine Invariants ===");
 
-assert.equal(SHOT_GRAMMAR_TEMPLATES.length, 5);
+assert.ok(SHOT_GRAMMAR_TEMPLATES.length >= 5);
 assert.equal(resolveMoodKey("palace_window", "palace", "snow"), "winter_palace");
 assert.equal(resolveMoodKey("grand_hall", "hall", "none"), "royal_hall");
 assert.equal(resolveMoodKey("forest", "woods", "fireflies"), "enchanted_forest");

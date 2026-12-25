@@ -18,6 +18,9 @@ import {
   renderOtsForegroundSilhouetteSvg,
   renderForegroundDepthFrameSvg,
   renderVolumetricLightBeamsSvg,
+  renderMirrorPovFrameSvg,
+  renderEyesEcuSvg,
+  renderSilhouetteBacklightOverlaySvg,
   resolveMoodRimColor,
   resolveMoodKey,
 } from "./shot-grammar-engine.mjs";
@@ -167,7 +170,12 @@ export function buildContactSheetHtml(prodDir, outHtmlPath, inlineRuntimeCode) {
   for (const s of shots) {
     const isInsert = s.size === "ECU" || s.type === "insert" || s.grammar === "INSERT_ECU";
     const mood = s.mood || resolveMoodKey(s.stage_preset || "", s.stage_id || "", s.atmosphere || "");
-    if (s.grammar === "PORTRAIT_CU" || (s.size === "CU" && !isInsert)) {
+    if (s.grammar === "EYES_ECU") {
+      const hero = (s.actors && s.actors[0]) || {};
+      const heroSpec = (hero.cast_id && cast[hero.cast_id]) || {};
+      stageMarkupByShot[s.id] = renderEyesEcuSvg(heroSpec, hero.expr || "neutral", hero.gaze || "center", `cs_${s.id}`, resolveMoodRimColor(mood, s.grade || ""));
+      foreMarkupByShot[s.id] = "";
+    } else if (s.grammar === "PORTRAIT_CU" || (s.size === "CU" && !isInsert)) {
       stageMarkupByShot[s.id] = renderPortraitBokehBackdropSvg(mood, `cs_${s.id}`);
       foreMarkupByShot[s.id] = "";
     } else {
@@ -189,6 +197,12 @@ export function buildContactSheetHtml(prodDir, outHtmlPath, inlineRuntimeCode) {
       if (s.grammar === "OTS_REVERSE" || s.size === "OTS") {
         stageMarkupByShot[s.id] = `<g opacity="0.82">${scoped}</g><rect width="1280" height="720" fill="#070c18" opacity="0.22"/>${renderVolumetricLightBeamsSvg(mood, `cs_${s.id}`)}`;
         foreMarkupByShot[s.id] = renderOtsForegroundSilhouetteSvg((s.ots_actor && cast[s.ots_actor]) || {}, s.ots_side || "left", `cs_${s.id}`);
+      } else if (s.grammar === "MIRROR_POV") {
+        stageMarkupByShot[s.id] = `${scoped}${renderVolumetricLightBeamsSvg(mood, `cs_${s.id}`)}`;
+        foreMarkupByShot[s.id] = renderMirrorPovFrameSvg(`cs_${s.id}`, resolveMoodRimColor(mood, s.grade || "emerald_mirror"));
+      } else if (s.grammar === "SILHOUETTE_BACKLIGHT") {
+        stageMarkupByShot[s.id] = `${scoped}${renderSilhouetteBacklightOverlaySvg(mood, `cs_${s.id}`)}`;
+        foreMarkupByShot[s.id] = renderForegroundDepthFrameSvg(mood, `cs_${s.id}`, s.fg_occluder || "");
       } else {
         stageMarkupByShot[s.id] = `${scoped}${isInsert ? "" : renderVolumetricLightBeamsSvg(mood, `cs_${s.id}`)}`;
         foreMarkupByShot[s.id] = isInsert ? "" : renderForegroundDepthFrameSvg(mood, `cs_${s.id}`, s.fg_occluder || "");

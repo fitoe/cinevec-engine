@@ -16,6 +16,9 @@ export const SHOT_GRAMMAR_TEMPLATES = [
   "OTS_REVERSE",
   "PORTRAIT_CU",
   "INSERT_ECU",
+  "EYES_ECU",
+  "MIRROR_POV",
+  "SILHOUETTE_BACKLIGHT",
 ];
 
 const MOOD_PALETTES = {
@@ -133,6 +136,138 @@ export function renderVolumetricLightBeamsSvg(moodKey = "neutral_cinema", uid = 
     </g>`;
   }
   return "";
+}
+
+/**
+ * v29.0 Cinema Shot Grammar #6: `MIRROR_POV` — Looking OUT from inside an ornate baroque mirror!
+ * Renders carved gilded mirror bezel corners, subtle diagonal glass sheen, and emerald mist edge glow.
+ */
+export function renderMirrorPovFrameSvg(uid = "mpov", tint = "#18d49c") {
+  return `<g id="${uid}_mirror_pov_fg">
+    <defs>
+      <linearGradient id="${uid}_msheen" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#ffffff" stop-opacity="0.11"/>
+        <stop offset="42%" stop-color="${tint}" stop-opacity="0.06"/>
+        <stop offset="55%" stop-color="#ffffff" stop-opacity="0.14"/>
+        <stop offset="100%" stop-color="${tint}" stop-opacity="0.04"/>
+      </linearGradient>
+      <radialGradient id="${uid}_mvig" cx="50%" cy="50%" r="58%">
+        <stop offset="62%" stop-color="${tint}" stop-opacity="0"/>
+        <stop offset="100%" stop-color="#051c16" stop-opacity="0.62"/>
+      </radialGradient>
+    </defs>
+    <!-- Diagonal glass reflection streak -->
+    <polygon points="180,0 440,0 160,720 0,720" fill="url(#${uid}_msheen)"/>
+    <polygon points="880,0 1020,0 740,720 620,720" fill="url(#${uid}_msheen)" opacity="0.65"/>
+    <rect width="1280" height="720" fill="url(#${uid}_mvig)"/>
+    <!-- Ornate Baroque Gilded Mirror Frame Bezel around all 4 corners -->
+    <path d="M 0,0 L 1280,0 L 1280,720 L 0,720 Z M 56,42 Q 640,18 1224,42 Q 1244,360 1224,678 Q 640,702 56,678 Q 36,360 56,42 Z" fill="#171110" fill-rule="evenodd"/>
+    <path d="M 56,42 Q 640,18 1224,42 Q 1244,360 1224,678 Q 640,702 56,678 Q 36,360 56,42 Z" fill="none" stroke="#d4af37" stroke-width="6"/>
+    <path d="M 68,54 Q 640,32 1212,54 Q 1230,360 1212,666 Q 640,688 68,666 Q 50,360 68,54 Z" fill="none" stroke="${tint}" stroke-width="2" opacity="0.48"/>
+    <!-- Decorative Golden Corner Scrolls -->
+    <circle cx="58" cy="46" r="14" fill="#d4af37" stroke="#7a5610" stroke-width="2"/>
+    <circle cx="1222" cy="46" r="14" fill="#d4af37" stroke="#7a5610" stroke-width="2"/>
+    <circle cx="58" cy="674" r="14" fill="#d4af37" stroke="#7a5610" stroke-width="2"/>
+    <circle cx="1222" cy="674" r="14" fill="#d4af37" stroke="#7a5610" stroke-width="2"/>
+  </g>`;
+}
+
+/**
+ * v29.0 Cinema Shot Grammar #7: `EYES_ECU` — Authentic 2D Anime/Cinema Extreme Close-Up of Character Eyes!
+ * Deterministically renders macro brows, gleaming irises with environment/mirror reflections,
+ * eyelashes, and optional teardrops — breaking mid-shot monotony with dramatic emotional intensity!
+ */
+export function renderEyesEcuSvg(actorSpec = {}, expr = "neutral", gaze = "center", uid = "eyes", reflectColor = "#d6ecff") {
+  const skin = actorSpec?.skin || actorSpec?.colors?.skin || "#fae0cc";
+  const skinShadow = actorSpec?.skinShadow || actorSpec?.colors?.skinShadow || "#dfb8a4";
+  const hair = actorSpec?.hairColor || "#1a1d2b";
+  const iris = actorSpec?.irisColor || "#3a4c78";
+  const ex = String(expr || "neutral").toLowerCase();
+  const isAngry = /angry|furious|rage|wrath/.test(ex);
+  const isShock = /shock|gasp|stun/.test(ex);
+  const isTear = /tear|fear|sad|plead|cry/.test(ex);
+  const isCold = /cold|haughty|stern/.test(ex);
+  const gStr = String(gaze || "center").toLowerCase();
+  const gx = gStr.includes("left") ? -14 : gStr.includes("right") ? 14 : 0;
+  const gy = gStr.includes("down") ? 10 : gStr.includes("up") ? -10 : 0;
+  const pR = isShock ? 24 : 36;
+
+  const drawEye = (cx, isRight) => {
+    const dir = isRight ? 1 : -1;
+    const lidY = isCold ? 320 : isAngry ? 314 : isShock ? 276 : 292;
+    const browPath = isAngry
+      ? `M ${cx - 120 * dir},220 L ${cx + 105 * dir},264`
+      : isTear
+      ? `M ${cx - 115 * dir},260 Q ${cx},226 ${cx + 105 * dir},220`
+      : isShock
+      ? `M ${cx - 115 * dir},224 Q ${cx},186 ${cx + 110 * dir},224`
+      : `M ${cx - 115 * dir},238 Q ${cx},208 ${cx + 110 * dir},238`;
+    const tearDrop = isTear
+      ? `<path d="M ${cx + 88 * dir},410 Q ${cx + 112 * dir},468 ${cx + 86 * dir},502 Q ${cx + 60 * dir},468 ${cx + 88 * dir},410 Z" fill="#cdeeff" opacity="0.90"/>
+         <ellipse cx="${cx + 80 * dir}" cy="462" rx="6" ry="12" fill="#ffffff" opacity="0.65"/>`
+      : "";
+    return `<g>
+      <!-- Sclera -->
+      <ellipse cx="${cx}" cy="360" rx="112" ry="${isShock ? 76 : 64}" fill="#fffaf7" stroke="${skinShadow}" stroke-width="4"/>
+      <!-- Iris with deep radial depth -->
+      <circle cx="${cx + gx}" cy="${362 + gy}" r="${isShock ? 46 : 56}" fill="${iris}"/>
+      <circle cx="${cx + gx}" cy="${362 + gy}" r="${pR}" fill="#0d101c"/>
+      <!-- Specular catchlights & environmental reflection (e.g. emerald mirror glow!) -->
+      <ellipse cx="${cx + gx + 18}" cy="${340 + gy}" rx="17" ry="13" fill="#ffffff" opacity="0.94"/>
+      <ellipse cx="${cx + gx - 20}" cy="${382 + gy}" rx="11" ry="8" fill="${reflectColor}" opacity="0.82"/>
+      <!-- Heavy upper eyelid & lush curved lash -->
+      <path d="M ${cx - 122},${lidY} Q ${cx},${lidY - 42} ${cx + 122},${lidY} L ${cx + 126},250 L ${cx - 126},250 Z" fill="${skin}"/>
+      <path d="${isRight ? `M ${cx - 116},${lidY + 4} Q ${cx},${lidY - 38} ${cx + 126},${lidY - 8}` : `M ${cx - 126},${lidY - 8} Q ${cx},${lidY - 38} ${cx + 116},${lidY + 4}`}" fill="none" stroke="#141622" stroke-width="11" stroke-linecap="round"/>
+      <!-- Expressive Brow -->
+      <path d="${browPath}" fill="none" stroke="${hair}" stroke-width="16" stroke-linecap="round"/>
+      ${tearDrop}
+    </g>`;
+  };
+
+  return `<g id="${uid}_eyes_ecu">
+    <defs>
+      <linearGradient id="${uid}_eskin" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="${skinShadow}"/>
+        <stop offset="22%" stop-color="${skin}"/>
+        <stop offset="78%" stop-color="${skin}"/>
+        <stop offset="100%" stop-color="${skinShadow}"/>
+      </linearGradient>
+      <radialGradient id="${uid}_evig" cx="50%" cy="50%" r="62%">
+        <stop offset="55%" stop-color="#000" stop-opacity="0"/>
+        <stop offset="100%" stop-color="#05070e" stop-opacity="0.58"/>
+      </radialGradient>
+    </defs>
+    <!-- Macro Face Skin Canvas -->
+    <rect width="1280" height="720" fill="url(#${uid}_eskin)"/>
+    <!-- Subtle Nose Bridge Shadow -->
+    <path d="M 616,320 Q 640,420 622,520" fill="none" stroke="${skinShadow}" stroke-width="9" opacity="0.55" stroke-linecap="round"/>
+    <!-- Left & Right Macro Illustrated Eyes -->
+    ${drawEye(405, false)}
+    ${drawEye(875, true)}
+    <!-- Framing Hair Strands at Left/Right Edges -->
+    <path d="M 0,0 L 145,0 C 125,220 95,460 120,720 L 0,720 Z" fill="${hair}"/>
+    <path d="M 1280,0 L 1135,0 C 1155,220 1185,460 1160,720 L 1280,720 Z" fill="${hair}"/>
+    <!-- Dramatic Cinema Letterbox-Free Top/Bottom Shadow Vignette + Environment Glow -->
+    <rect width="1280" height="720" fill="${reflectColor}" opacity="0.14"/>
+    <rect width="1280" height="720" fill="url(#${uid}_evig)"/>
+  </g>`;
+}
+
+/**
+ * v29.0 Cinema Shot Grammar #8: `SILHOUETTE_BACKLIGHT` — Dramatic Backlit Rim-Glow Backdrop!
+ */
+export function renderSilhouetteBacklightOverlaySvg(moodKey = "neutral_cinema", uid = "sil") {
+  const p = MOOD_PALETTES[moodKey] || MOOD_PALETTES.neutral_cinema;
+  return `<g id="${uid}_sil_glow">
+    <defs>
+      <radialGradient id="${uid}_sback" cx="50%" cy="46%" r="52%">
+        <stop offset="0%" stop-color="${p.beam}" stop-opacity="0.72"/>
+        <stop offset="48%" stop-color="${p.orbA}" stop-opacity="0.28"/>
+        <stop offset="100%" stop-color="#050812" stop-opacity="0.65"/>
+      </radialGradient>
+    </defs>
+    <rect width="1280" height="720" fill="url(#${uid}_sback)"/>
+  </g>`;
 }
 
 /**

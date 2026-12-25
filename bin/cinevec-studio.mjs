@@ -35,6 +35,9 @@ import {
   renderOtsForegroundSilhouetteSvg,
   renderForegroundDepthFrameSvg,
   renderVolumetricLightBeamsSvg,
+  renderMirrorPovFrameSvg,
+  renderEyesEcuSvg,
+  renderSilhouetteBacklightOverlaySvg,
   resolveMoodRimColor,
   resolveMoodKey,
 } from "../src/shot-grammar-engine.mjs";
@@ -435,9 +438,26 @@ export function generateDirectorEntry(prodDir, outEntryPath) {
     const isInsert = s.size === "ECU" || s.type === "insert" || s.grammar === "INSERT_ECU";
     const mood = s.mood || resolveMoodKey(s.stage_preset || "", s.stage_id || "", s.atmosphere || "");
 
-    if (s.grammar === "PORTRAIT_CU" || (s.size === "CU" && !isInsert)) {
-      // Authentic 2D Anime Portrait Close-Up: dedicated painterly bokeh backdrop (NEVER zoomed wide room!)
-      stageSvgs[s.id] = renderPortraitBokehBackdropSvg(mood, s.id);
+    if (s.grammar === "EYES_ECU") {
+      const hero = (s.actors && s.actors[0]) || {};
+      const heroSpec = (hero.cast_id && castMap[hero.cast_id]) || {};
+      const rim = resolveMoodRimColor(mood, s.grade || "");
+      stageSvgs[s.id] = renderEyesEcuSvg(heroSpec, hero.expr || "neutral", hero.gaze || "center", s.id, rim);
+      foreSvgs[s.id] = "";
+    } else if (s.grammar === "PORTRAIT_CU" || (s.size === "CU" && !isInsert)) {
+      // Scene-Matched Depth-of-Field Portrait Close-Up: softly blends real stage architecture behind bokeh wash!
+      const plateCandidates = [
+        s.stage_plate ? path.join(abs, "stages", `${s.stage_plate}.svg`) : "",
+        s.stage_id ? path.join(abs, "stages", `${s.stage_id}.svg`) : "",
+      ];
+      const plateFp = plateCandidates.find((p) => p && fs.existsSync(p));
+      const bokeh = renderPortraitBokehBackdropSvg(mood, s.id);
+      if (plateFp) {
+        const scopedPlate = scopeShotSvgIds(fs.readFileSync(plateFp, "utf8"), `${s.id}_cu`);
+        stageSvgs[s.id] = `${bokeh}<g transform="translate(640,360) scale(1.36) translate(-640,-360)" opacity="0.34">${scopedPlate}</g>${renderVolumetricLightBeamsSvg(mood, s.id)}`;
+      } else {
+        stageSvgs[s.id] = bokeh;
+      }
       foreSvgs[s.id] = "";
     } else {
       const candidates = [
@@ -455,10 +475,15 @@ export function generateDirectorEntry(prodDir, outEntryPath) {
         : `<rect width="1280" height="720" fill="#101a30"/>`;
 
       if (s.grammar === "OTS_REVERSE" || s.size === "OTS") {
-        // Depth-softened directional stage + darkened rim-lit foreground OTS shoulder silhouette!
         stageSvgs[s.id] = `<g opacity="0.82">${baseStage}</g><rect width="1280" height="720" fill="#070c18" opacity="0.22"/>${renderVolumetricLightBeamsSvg(mood, s.id)}`;
         const otsSpec = (s.ots_actor && castMap[s.ots_actor]) || {};
         foreSvgs[s.id] = renderOtsForegroundSilhouetteSvg(otsSpec, s.ots_side || "left", s.id);
+      } else if (s.grammar === "MIRROR_POV") {
+        stageSvgs[s.id] = `${baseStage}${renderVolumetricLightBeamsSvg(mood, s.id)}`;
+        foreSvgs[s.id] = renderMirrorPovFrameSvg(s.id, resolveMoodRimColor(mood, s.grade || "emerald_mirror"));
+      } else if (s.grammar === "SILHOUETTE_BACKLIGHT") {
+        stageSvgs[s.id] = `${baseStage}${renderSilhouetteBacklightOverlaySvg(mood, s.id)}`;
+        foreSvgs[s.id] = renderForegroundDepthFrameSvg(mood, s.id, s.fg_occluder || "");
       } else {
         stageSvgs[s.id] = `${baseStage}${isInsert ? "" : renderVolumetricLightBeamsSvg(mood, s.id)}`;
         foreSvgs[s.id] = isInsert ? "" : renderForegroundDepthFrameSvg(mood, s.id, s.fg_occluder || "");
@@ -541,7 +566,7 @@ const StudioFilm: React.FC = () => {
     const p = clamp01(localT / dur);
     const shotWind = shot.atmosphere === "snow" ? 0.65 : shot.atmosphere === "fireflies" ? 0.38 : 0.22;
     const shotRim = shot.rim_color || (shot.grade === "emerald_mirror" ? "#2ef2a8" : shot.grade === "crimson_rage" ? "#ff6b81" : shot.grade === "golden_bloom" || shot.grade === "winter_warm" ? "#ffe299" : shot.mood === "winter_palace" ? "#b5dcff" : shot.mood === "royal_hall" ? "#c89eff" : shot.mood === "enchanted_forest" ? "#7be6e0" : "#9ec5ff");
-    const actorsMarkup = (shot.actors || []).map((a: any) => {
+    const actorsMarkup = shot.grammar === "EYES_ECU" ? "" : (shot.actors || []).map((a: any) => {
       const spec = a.spec || cast[a.cast_id];
       if (!spec) return "";
       const loco = computeActorLocomotion(a, localT, dur);
@@ -588,8 +613,8 @@ const StudioFilm: React.FC = () => {
         {isInteriorWeather && clip && (
           <g transform={cam.bgTransform} clipPath={\`url(#\${clipId})\`} dangerouslySetInnerHTML={{ __html: fxMarkup }} />
         )}
-        <g transform={cam.fgTransform} dangerouslySetInnerHTML={{ __html: actorsMarkup }} />
-        <g transform={isOts ? otsForeTransform : cam.foreTransform} dangerouslySetInnerHTML={{ __html: (FORE_SVGS[shot.id] || "") + (isInteriorWeather && clip ? "" : fxMarkup) }} />
+        <g transform={cam.fgTransform} style={shot.grammar === "SILHOUETTE_BACKLIGHT" ? { filter: \`brightness(0.18) contrast(1.45) drop-shadow(0 0 10px \${shotRim})\` } : undefined} dangerouslySetInnerHTML={{ __html: actorsMarkup }} />
+        <g transform={isOts ? otsForeTransform : (shot.grammar === "MIRROR_POV" ? "" : cam.foreTransform)} dangerouslySetInnerHTML={{ __html: (FORE_SVGS[shot.id] || "") + (isInteriorWeather && clip ? "" : fxMarkup) }} />
         {grade && <rect width="1280" height="720" fill={grade.color} opacity={grade.opacity} />}
         {mirrorPulseOp > 0 && <rect width="1280" height="720" fill="#18d49c" opacity={mirrorPulseOp * 0.85} />}
         {flashOp > 0 && <rect width="1280" height="720" fill={shot.flash_color} opacity={flashOp} />}
