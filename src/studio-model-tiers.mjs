@@ -27,19 +27,19 @@ export const STUDIO_MODEL_TIERS = {
   },
   tier2_visual: {
     id: "tier2_visual",
-    label: "Tier 2 · 场景美术与视觉道具 (Neon Medium)",
+    label: "Tier 2 · 视觉审查与辅助 (Neon Medium)",
     antigravityModel: "Gemini Neon (Medium)",
     workflowTier: "flash",
     envVar: "CINEVEC_MODEL_TIER2",
-    roles: ["stage_artist", "prop_artist", "visual_critic", "lookdev_qa"],
+    roles: ["visual_critic", "lookdev_qa"],
   },
   tier3_detail: {
     id: "tier3_detail",
-    label: "Tier 3 · 原著整理、细节与制片胶水 (Helium Medium)",
+    label: "Tier 3 · 原著整理、SVG绘制、细节与制片胶水 (Helium Medium)",
     antigravityModel: "Gemini Helium (Medium)",
     workflowTier: "flash_lite",
     envVar: "CINEVEC_MODEL_TIER3",
-    roles: ["verbatim_archivist", "micro_fixer", "asset_review_builder", "producer_runner", "subtitle_tuner", "cli_glue"],
+    roles: ["stage_artist", "prop_artist", "verbatim_archivist", "micro_fixer", "asset_review_builder", "producer_runner", "subtitle_tuner", "cli_glue"],
   },
 };
 
