@@ -72,4 +72,22 @@ const goodRes = runDeterministicFactCheck(goodPlan, null);
 assert.equal(goodRes.passed, true, `Expected clean fact-check PASS, got: ${goodRes.violations.join("; ")}`);
 assert.equal(VISUAL_FACT_CHECK_RUBRIC.length, 6);
 
-console.log(`[PASS] v28 12-Axis Physical World & Visual Fact-Check Engine verified (12 headKinds, seated bench, 0.88H 3D chest, indoor weather_clip).`);
+// 6. Posture Continuity & Anti-Fourth-Wall Stage-Play Guard
+const stagePlayPlan = {
+  ...goodPlan,
+  shots: [
+    ...goodPlan.shots,
+    {
+      id: "sh02", scene: "sc01", stage_id: "palace_window", interior: true, atmosphere: "snow",
+      weather_clip: { kind: "arch", x: 345, y: 58, w: 590, h: 405 },
+      size: "MS", type: "action", start: 4.2, end: 7.2,
+      actors: [{ cast_id: "birth_queen", x: 460, y: 585, action: "wave" }],
+    },
+  ],
+};
+const stagePlayRes = runDeterministicFactCheck(stagePlayPlan, null);
+assert.equal(stagePlayRes.passed, false);
+assert.ok(stagePlayRes.violations.some((v) => v.includes("FACT-POSTURE-CONTINUITY")), "Must catch seated->standing teleport across adjacent shots");
+assert.ok(stagePlayRes.violations.some((v) => v.includes("FACT-FOURTH-WALL")), "Must catch solo actor waving at camera");
+
+console.log(`[PASS] v28 12-Axis Physical World, Posture Continuity & Anti-Fourth-Wall Fact-Check Engine verified.`);

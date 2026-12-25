@@ -175,6 +175,51 @@ export function runDeterministicFactCheck(plan, spine = null) {
     }
   }
 
+  // Axis 6B · FACT-POSTURE-CONTINUITY: Same actor in consecutive shots (no time-skip B-Roll between) must NOT teleport seated <-> standing!
+  const lastPostureByActor = new Map();
+  let lastScene = null;
+  for (const s of shots) {
+    if (s.scene !== lastScene) {
+      lastPostureByActor.clear();
+      lastScene = s.scene;
+    }
+    if ((s.actors || []).length === 0) {
+      // Atmospheric time-skip B-Roll resets posture continuity; ECU prop insert preserves continuity!
+      if (s.type === "broll" || s.size === "EWS") lastPostureByActor.clear();
+      continue;
+    }
+    for (const a of s.actors || []) {
+      const beatStates = Array.isArray(a.acting_beats) && a.acting_beats.length > 0
+        ? a.acting_beats.map((b) => SEATED_ACTIONS.has(normalizeAction(b.action)))
+        : [SEATED_ACTIONS.has(normalizeAction(a.action))];
+      // Check intra-shot teleportation between seated & standing
+      for (let bi = 1; bi < beatStates.length; bi++) {
+        if (beatStates[bi] !== beatStates[bi - 1]) {
+          violations.push(`[FACT-POSTURE-CONTINUITY] Shot ${s.id} actor '${a.cast_id}' teleports between seated and standing mid-shot!`);
+        }
+      }
+      const prevState = lastPostureByActor.get(a.cast_id);
+      if (prevState !== undefined && prevState !== beatStates[0]) {
+        violations.push(`[FACT-POSTURE-CONTINUITY] Shot ${s.id} actor '${a.cast_id}' jumps from ${prevState ? "seated" : "standing"} to ${beatStates[0] ? "seated" : "standing"} without a cut/time-skip!`);
+      }
+      lastPostureByActor.set(a.cast_id, beatStates[beatStates.length - 1]);
+    }
+    lastScene = s.scene;
+  }
+
+  // Axis 6C · FACT-FOURTH-WALL: Solo actor must NOT wave at the camera like a stage play!
+  for (const s of shots) {
+    const acts = s.actors || [];
+    if (acts.length === 1 && !s.allow_fourth_wall) {
+      const a = acts[0];
+      const hasSoloWave = normalizeAction(a.action) === "wave" ||
+        (a.acting_beats || []).some((b) => normalizeAction(b.action) === "wave");
+      if (hasSoloWave) {
+        violations.push(`[FACT-FOURTH-WALL] Shot ${s.id} solo actor '${a.cast_id}' performs 'wave' to nobody/camera (breaks cinematic fourth wall like a stage play!).`);
+      }
+    }
+  }
+
   return {
     passed: violations.length === 0,
     gate: `L4-FACT-CHECK:${plan?.project || "unknown"}`,
