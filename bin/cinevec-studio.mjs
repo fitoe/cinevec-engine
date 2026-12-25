@@ -497,6 +497,7 @@ export function generateDirectorEntry(prodDir, outEntryPath) {
 import { AbsoluteFill, Audio, Sequence, useCurrentFrame, useVideoConfig } from "remotion";
 import { mountDirectorShell } from "@cinevec/engine/director-shell";
 import { evaluateSnappyCamera, renderHighCraftActorSvg, computeActorLocomotion, clamp01, lerp } from "@cinevec/engine/flat-vector-runtime";
+import { renderLivingStageMidgroundSvg, renderLivingStageForegroundSvg, renderActorCastShadowSvg, renderPureVectorOpticsOverlaySvg } from "@cinevec/engine/living-stage-fx";
 
 const PLAN = ${JSON.stringify(stagedPlan)};
 const STAGE_SVGS: Record<string, string> = ${JSON.stringify(stageSvgs)};
@@ -586,8 +587,13 @@ const StudioFilm: React.FC = () => {
           }
         }
       }
-      return renderHighCraftActorSvg({ x: loco.x, y: loco.y, scale: a.scale || 1, view: a.view || "three_quarter", facing: a.facing ?? 1, action: a.action || a.pose || "idle", t: localT, speechLevel: sp, expr: a.expr || "neutral", gaze: a.gaze || "center", prop: a.prop || "", actingBeats: a.acting_beats, velocityX: loco.velX, walkDistPx: loco.walkDistPx, wind: shotWind, rimColor: shotRim, spec });
+      const castShadow = renderActorCastShadowSvg(loco.x, loco.y, a.scale || 1, shot.interior ? 1 : -1);
+      return castShadow + renderHighCraftActorSvg({ x: loco.x, y: loco.y, scale: a.scale || 1, view: a.view || "three_quarter", facing: a.facing ?? 1, action: a.action || a.pose || "idle", t: localT, speechLevel: sp, expr: a.expr || "neutral", gaze: a.gaze || "center", prop: a.prop || "", actingBeats: a.acting_beats, velocityX: loco.velX, walkDistPx: loco.walkDistPx, wind: shotWind, rimColor: shotRim, spec });
     }).join("");
+    const shotSeed = (Number(String(shot.id || "1").replace(/\D/g, "")) || 1);
+    const isHeroCard = Boolean(shot.svg) || shot.grammar === "EYES_ECU";
+    const livingMid = isHeroCard ? "" : renderLivingStageMidgroundSvg(shot.mood || "", shot.grade || "", t, Boolean(shot.interior), shotSeed);
+    const livingFore = isHeroCard ? "" : renderLivingStageForegroundSvg(shot.mood || "", shot.grade || "", t, Boolean(shot.interior), shotSeed);
     const isInteriorWeather = Boolean(shot.interior && (shot.atmosphere === "snow" || shot.atmosphere === "rain" || shot.atmosphere === "petals"));
     const clip = shot.weather_clip;
     const fxMarkup = isInteriorWeather
@@ -612,12 +618,12 @@ const StudioFilm: React.FC = () => {
             </clipPath>
           </defs>
         )}
-        <g transform={cam.bgTransform} dangerouslySetInnerHTML={{ __html: STAGE_SVGS[shot.id] || "" }} />
+        <g transform={cam.bgTransform} dangerouslySetInnerHTML={{ __html: (STAGE_SVGS[shot.id] || "") + livingMid }} />
         {isInteriorWeather && clip && (
           <g transform={cam.bgTransform} clipPath={\`url(#\${clipId})\`} dangerouslySetInnerHTML={{ __html: fxMarkup }} />
         )}
         <g transform={cam.fgTransform} style={shot.grammar === "SILHOUETTE_BACKLIGHT" ? { filter: \`brightness(0.18) contrast(1.45) drop-shadow(0 0 10px \${shotRim})\` } : undefined} dangerouslySetInnerHTML={{ __html: actorsMarkup }} />
-        <g transform={isOts ? otsForeTransform : (shot.grammar === "MIRROR_POV" ? "" : cam.foreTransform)} dangerouslySetInnerHTML={{ __html: (FORE_SVGS[shot.id] || "") + (isInteriorWeather && clip ? "" : fxMarkup) }} />
+        <g transform={isOts ? otsForeTransform : (shot.grammar === "MIRROR_POV" ? "" : cam.foreTransform)} dangerouslySetInnerHTML={{ __html: (FORE_SVGS[shot.id] || "") + livingFore + (isInteriorWeather && clip ? "" : fxMarkup) }} />
         {grade && <rect width="1280" height="720" fill={grade.color} opacity={grade.opacity} />}
         {mirrorPulseOp > 0 && <rect width="1280" height="720" fill="#18d49c" opacity={mirrorPulseOp * 0.85} />}
         {flashOp > 0 && <rect width="1280" height="720" fill={shot.flash_color} opacity={flashOp} />}
@@ -660,9 +666,14 @@ const StudioFilm: React.FC = () => {
             <stop offset="68%" stopColor="#060b18" stopOpacity="0.34" />
             <stop offset="100%" stopColor="#060b18" stopOpacity="0" />
           </radialGradient>
+          <pattern id="ds_paper_weave" width="24" height="24" patternUnits="userSpaceOnUse">
+            <path d="M 0,6 L 24,6 M 0,18 L 24,18 M 6,0 L 6,24 M 18,0 L 18,24" stroke="#f5eedc" strokeWidth="0.6" opacity="0.55" />
+            <path d="M 0,0 L 24,24 M 24,0 L 0,24" stroke="#120f1c" strokeWidth="0.4" opacity="0.35" />
+          </pattern>
         </defs>
         {inDissolve && prev && renderLayer(prev, prev.end - prev.start, 1)}
         {cur && renderLayer(cur, lt, inDissolve ? clamp01(lt / d) : 1)}
+        <g dangerouslySetInnerHTML={{ __html: renderPureVectorOpticsOverlaySvg(frame) }} />
         <rect width="1280" height="720" fill="url(#ds_vig)" />
         {subText && (
           <g>
