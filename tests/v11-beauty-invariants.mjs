@@ -7,7 +7,6 @@ const ROOT = path.resolve(__dirname, "..");
 
 const esbuildCandidates = [
   path.join(ROOT, "node_modules", "esbuild", "lib", "main.js"),
-  path.resolve(ROOT, "..", "cinevec-remotion", "node_modules", "esbuild", "lib", "main.js"),
 ];
 const esbuildPath = esbuildCandidates.find((p) => fs.existsSync(p));
 if (!esbuildPath) {

@@ -14,7 +14,6 @@ const SRC_FILE = path.join(ENGINE_ROOT, "src", "film-composer.tsx");
 
 const esbuildCandidates = [
   path.join(ENGINE_ROOT, "node_modules", "esbuild", "lib", "main.js"),
-  path.resolve(ENGINE_ROOT, "..", "cinevec-remotion", "node_modules", "esbuild", "lib", "main.js"),
 ];
 const esbuildPath = esbuildCandidates.find((p) => fs.existsSync(p));
 const { build } = await import(pathToFileURL(esbuildPath).href);

@@ -1,7 +1,7 @@
 {
   "name": "@cinevec/engine",
-  "version": "15.0.0",
-  "description": "CineVec Pure-Vector Cinema Engine v15.0 — Universal FlatVectorActor (4 Views × 6 Actions + AI SVG Slots), One-Command cinevec-produce CLI, Real 24fps Waveform Lip-Sync & 15-Suite QA",
+  "version": "32.2.0",
+  "description": "CineVec Pure-Vector Cinema Engine & Self-Hosted Studio Monorepo v32.2 — 11-Pillar L0 Creative Bible, 5-Pack Actor Styles, Dual-Track Split-Edit NLE, 12-Axis Fact-Check, DirectorShell Preview & BT.709 MP4 Export",
   "type": "module",
   "main": "./src/index.ts",
   "exports": {

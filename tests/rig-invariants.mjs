@@ -3,7 +3,7 @@
  * Biomechanical Rig Invariant Test Suite (`tests/rig-invariants.mjs`)
  *
  * Uses esbuild/tsx-free Node check? Wait — compiles full-body-rig.tsx via esbuild
- * from sibling cinevec-remotion or local Node to test the REAL production `evaluatePose`.
+ * from local node_modules to test the REAL production `evaluatePose`.
  *
  * Automatically catches:
  *  - Ostrich hyperextended knees (positive knee bend in walk/run/kneel)
@@ -21,10 +21,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ENGINE_ROOT = path.resolve(__dirname, "..");
 const SRC_FILE = path.join(ENGINE_ROOT, "src", "full-body-rig.tsx");
 
-// Locate esbuild from engine or sibling cinevec-remotion
+// Locate esbuild from engine
 const esbuildCandidates = [
   path.join(ENGINE_ROOT, "node_modules", "esbuild", "lib", "main.js"),
-  path.resolve(ENGINE_ROOT, "..", "cinevec-remotion", "node_modules", "esbuild", "lib", "main.js"),
 ];
 const esbuildPath = esbuildCandidates.find((p) => fs.existsSync(p));
 if (!esbuildPath) {

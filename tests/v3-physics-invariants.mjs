@@ -5,10 +5,9 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 
-// Use esbuild from sibling cinevec-remotion or local node_modules to load TS module cleanly
+// Use esbuild from local node_modules to load TS module cleanly
 const esbuildCandidates = [
   path.join(ROOT, "node_modules", "esbuild", "lib", "main.js"),
-  path.resolve(ROOT, "..", "cinevec-remotion", "node_modules", "esbuild", "lib", "main.js"),
 ];
 const esbuildPath = esbuildCandidates.find((p) => fs.existsSync(p));
 if (!esbuildPath) {
