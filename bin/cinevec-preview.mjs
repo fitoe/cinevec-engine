@@ -17,11 +17,12 @@ const getFlag = (name, fallback) => {
   return i >= 0 && args[i + 1] ? args[i + 1] : fallback;
 };
 
+const ENGINE_ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "..");
 const CWD = process.cwd();
 const ENTRY = path.resolve(CWD, getFlag("--entry", "src/director-entry.tsx"));
 const PORT = Number(getFlag("--port", process.env.PORT || "7879"));
 const PUBLIC_DIR = path.resolve(CWD, getFlag("--public", "public"));
-const OUT_DIR = path.join(CWD, "out");
+const OUT_DIR = path.join(path.dirname(path.dirname(ENTRY)), "out");
 const DIST_DIR = path.join(OUT_DIR, "_director_ui");
 const VF_CLI = process.env.VECTORFILM_CLI || "C:\\Users\\imjzq\\Projects\\vectorfilm\\target\\release\\vectorfilm-cli.exe";
 
@@ -32,14 +33,14 @@ if (!fs.existsSync(ENTRY)) {
 
 fs.mkdirSync(DIST_DIR, { recursive: true });
 
-// Resolve esbuild from current show project or Remotion's node_modules
+// Resolve esbuild & unified node_modules from ENGINE_ROOT first (self-hosted monorepo!), fallback to CWD
 const esbuildCandidates = [
+  path.join(ENGINE_ROOT, "node_modules", "esbuild", "lib", "main.js"),
   path.join(CWD, "node_modules", "esbuild", "lib", "main.js"),
-  path.resolve(CWD, "..", "..", "cinevec-remotion", "node_modules", "esbuild", "lib", "main.js"),
 ];
 const esbuildPkg = esbuildCandidates.find((p) => fs.existsSync(p));
 if (!esbuildPkg) {
-  console.error("[cinevec-preview] esbuild not found. Run `npm install` in the show project first.");
+  console.error("[cinevec-preview] esbuild not found. Run `npm install` in cinevec-engine first.");
   process.exit(1);
 }
 
@@ -47,12 +48,25 @@ const { build } = await import(pathToFileURL(esbuildPkg).href);
 const bundlePath = path.join(DIST_DIR, "director-app.js");
 
 const t0 = Date.now();
-const sharedNm = path.join(CWD, "node_modules");
+const engineNm = path.join(ENGINE_ROOT, "node_modules");
+const sharedNm = fs.existsSync(path.join(engineNm, "remotion")) ? engineNm : path.join(CWD, "node_modules");
 const dedupeAlias = {};
 for (const pkg of ["react", "react-dom", "remotion"]) {
   const candidate = path.join(sharedNm, pkg);
   if (fs.existsSync(candidate)) dedupeAlias[pkg] = candidate;
 }
+const enginePkgJson = JSON.parse(fs.readFileSync(path.join(ENGINE_ROOT, "package.json"), "utf8"));
+const engineExportsPlugin = {
+  name: "cinevec-engine-self-resolve",
+  setup(b) {
+    b.onResolve({ filter: /^@cinevec\/engine(\/.*)?$/ }, (args) => {
+      const sub = args.path === "@cinevec/engine" ? "." : `.${args.path.slice("@cinevec/engine".length)}`;
+      const mapped = enginePkgJson.exports?.[sub];
+      if (mapped) return { path: path.resolve(ENGINE_ROOT, mapped) };
+      return null;
+    });
+  },
+};
 await build({
   entryPoints: [ENTRY],
   bundle: true,
@@ -61,6 +75,7 @@ await build({
   outfile: bundlePath,
   jsx: "automatic",
   alias: dedupeAlias,
+  plugins: [engineExportsPlugin],
   nodePaths: [sharedNm],
   define: { "process.env.NODE_ENV": '"production"' },
   minify: true,
@@ -144,7 +159,7 @@ function cleanupPaths(paths = []) {
 
 function spawnTracked(cmd, cmdArgs, onLine, meta) {
   return new Promise((resolve, reject) => {
-    const child = spawn(cmd, cmdArgs, { cwd: CWD, shell: true, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(cmd, cmdArgs, { cwd: ENGINE_ROOT, shell: true, stdio: ["ignore", "pipe", "pipe"] });
     if (meta) meta.child = child;
     let errBuf = "";
     const onBuf = (b) => {

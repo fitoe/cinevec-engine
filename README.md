@@ -1,65 +1,60 @@
 # @cinevec/engine
 
-**纯矢量电影动画核心引擎**（`2D Flat-Vector` + `Dual-Track Split-Edit NLE` + `12-Axis Fact-Check` + `Pre-Production Breakdown` + `<DirectorShell>` 审片台）。
+**一体化纯矢量电影动画引擎与制片工作台（v32.1 Self-Hosted Monorepo）**
+
+集成了核心纯矢量电影引擎（`2D Flat-Vector` + `5-Pack Actor Styles` + `11-Pillar L0 Creative Bible` + `Dual-Track Split-Edit NLE` + `12-Axis Fact-Check`）、内置 Remotion 审片与 MP4 导出服务（`<DirectorShell>`）、多 Agent 编排脚本（`scripts/`）与公版原著库（`stories/`）。
 
 ---
 
-## 在整个生态中的定位
+## 极简架构（合并 `cinevec-remotion` 与 `vectorfilm-works` 后）
 
 ```text
-vectorfilm-works   → 制片大脑（故事圣经 / 分场剧本 / 长篇切分）
-cinevec-engine     → 核心引擎（角色骨骼 / 镜头语法 / 硬门禁 / 资产拆解 / 审片与导出 CLI）
-cinevec-remotion   → Remotion 制片工作台（依赖 @cinevec/engine，负责预览、合成与渲染）
-vectorfilm         → VF02 纯矢量格式与 Rust 播放器运行时
+cinevec-engine     → 唯一主力仓库（核心引擎 / CLI / Remotion 审片导出宿主 / 工作流 / 原著库 / 31 套测试）
+X:\films\<slug>\   → 影片产物盘（与代码仓彻底解耦：剧本 / 总纲 / SVG / 音频 / 成片）
+vectorfilm         → 独立 Rust VF02 .vf 底层格式编译器与 MCP（可选按需使用）
 ```
 
-## 核心能力（v30）
+## 核心能力（v32.1）
 
-1. **双轨音画解耦（`dual-track-spine.mjs`）**
-   - **Track 1**：`lock-spine` 基于锁定的 `.fountain` 原文生成不可变语音脊柱 `01-audio-spine.json`（`<=26` 字字幕切分、`verbatim_hash` 原文校验、真实 `edge-tts` / 本地 `CosyVoice` 时长探测）。
-   - **Track 2**：`compile-visual` 支持自由跨句 **J-Cut / L-Cut 分轨剪辑**（`visual_timeline[]`）、镜内多拍微表演 `acting_beats[]`（自动 `0.18s Eye Lead`）、真实 24fps 波形口型同步与零打滑锁足位移。
-2. **筹备层资产拆解与镜头配方（`preprod-breakdown.mjs`，v30）**
-   - 集成开源 **`fountain-js`** 解析剧本结构；
-   - 借鉴 **Kitsu Casting Matrix** 模型自动比对 `01.5-shot-list.json` 与本地资产库，输出 `REUSE` / `DELTA_P0` / `DELTA_P1`；
-   - 内置 8 套电影镜头配方（`WINDOW_DOORWAY_STANDOFF`、`SECRET_CHAMBER_PLOT`、`CHASE_MULTIPLANE`、`HERO_COLLAPSE_REVEAL`、`AWAKENING_TENDER`、`MIRROR_JUDGMENT`、`ENSEMBLE_FINALE`、`SILENT_PILLOW_TRANSITION`）；
-   - `L4-SHOTLIST-COVERAGE` 门禁确保承诺的 P0 机位、道具与高光作画卡 100% 落地。
-3. **12 轴物理世界事实核对门禁（`fact-check-engine.mjs`）**
-   - 自动拦截室内雨雪穿帮（`FACT-WEATHER-INT`）、坐姿/站姿穿帮与跨镜瞬移（`FACT-POSTURE` / `FACT-POSTURE-CONTINUITY`）、发型/头饰缺失（`FACT-ANATOMY`）、道具比例失真（`FACT-PROP-SCALE`）、口型角色错配（`FACT-LIPSYNC`）、原地滑步/慢动作（`FACT-LOCOMOTION`，含 `walk >= 45px/s`、`run >= 100px/s`）、对着镜头乱挥手（`FACT-FOURTH-WALL`）、跳剪（`FACT-JUMP-CUT`）。
-4. **声明式角色骨骼与 8 种电影镜头语法**
-   - `flat-vector-runtime.mjs`：4 视角 × 15+ 动作 × 8 种表情 × 手持道具挂点（`embroidery`、`baby_bundle`、`heart_box`、`dagger`、`lantern`、`apple`、`poison_comb`）。
-   - `shot-grammar-engine.mjs`：`ESTABLISHING_WIDE`、`TWO_SHOT_STAGING`、`OTS_REVERSE`、`PORTRAIT_CU`（实景景深为主）、`INSERT_ECU`、`EYES_ECU`、`MIRROR_POV`、`SILHOUETTE_BACKLIGHT`。
-5. **内置 `<DirectorShell>` 审片台与导出服务（`cinevec-preview`）**
-   - 支持单幕/全片连播切换、帧级拖动与本地媒体流；
-   - 支持 **3 档 MP4 导出预设**（`fast` / `balanced` / `ultra`，强制锁定 `BT.709` + `yuv420p` 不发灰，开启 `--gl=angle` + `--concurrency=75%`）；
-   - 支持 **`/api/export-cancel`** 一键取消导出并清理临时文件。
-6. **省 Token 分层路由（`studio-model-tiers.mjs`）**
-   - 默认 **方案 A（0 Carbon）**：原著格式化/胶水用 `Helium Medium`，分镜导演与美术用 `Neon Medium`，编译与门禁为 **Tier 0 确定性脚本（0 LLM）**；按需可通过 `CINEVEC_MODEL_TIER1` 升配 `Carbon`。
+1. **L0 11 维总导演创作圣经（`creative-bible.mjs`，v32.0）**
+   - 开拍前强制锁定世界观、基调视角、画风/画质、视觉母题、分场色彩脚本、情绪节奏、镜头语法、表演站位、角色定妆、空间地理与音频预算；
+   - `init-bible` / `check-bible` / `approve-bible` + 自动跨产物风格漂移校验（`L0-STYLE-DRIFT`）。
+2. **5 套差异化角色画风引擎（`ACTOR_STYLE_PACKS`，v32.1）**
+   - `anime_cel`（日系赛璐璐动漫风）、`gothic_woodcut`（暗黑哥特木刻风）、`paper_cutout`（民族剪纸绘本风）、`storybook_cinema`（欧美电影绘本风）、`classic`（经典圆润绘本风）。
+3. **双轨音画解耦与自然动作物理（`dual-track-spine.mjs` & `flat-vector-runtime.mjs`）**
+   - **Track 1**：`lock-spine` 默认极速免费 `--tts edge`，按需开启高音质本地 `--tts cosyvoice`（Fun-CosyVoice 3.0）；禁用正弦波/白噪声假音效。
+   - **Track 2**：`compile-visual` 支持跨句 J-Cut/L-Cut、`0.55s` 冲击快切、自然步速到位停步（`180 px/s`）与全镜持续疾奔。
+4. **导演门禁与 12 轴事实核对（`fact-check-engine.mjs`）**
+   - 拦截同机位缩放乒乓（`FACT-NO-ZOOM-PINGPONG`）、声画场次漂移（`FACT-SCENE-BEAT-SYNC`）、室内雨雪穿帮、坐站瞬移、OTS 重影、原地滑步与色彩闪烁。
+5. **自托管 `<DirectorShell>` 审片台与 BT.709 MP4 导出（`cinevec-preview.mjs`）**
+   - 无需再切换工作目录，任意路径直接运行 `node bin/cinevec-preview.mjs` 即可启动审片与 3 档 `BT.709 / yuv420p` MP4 导出（支持随时取消并清理临时文件）。
+6. **分层模型路由（`studio-model-tiers.mjs`）**
+   - 默认 **0 Carbon**：导演编排与 SVG 精绘默认 **`Gemini Neon (Medium)`**（可选 `CINEVEC_ART_QUALITY=standard` 切 `Helium` 省流），文本/胶水用 `Helium Medium`，编译与门禁 0 LLM。
 
 ## 常用 CLI 命令
 
 ```powershell
-# 查看模型分层路由与镜头配方库
-node bin/cinevec-studio.mjs models
-node bin/cinevec-studio.mjs recipes
+# Stage 0 · 总导演创作总纲
+node bin/cinevec-studio.mjs init-bible <prodDir> --title "<片名>"
+node bin/cinevec-studio.mjs check-bible <prodDir>
+node bin/cinevec-studio.mjs approve-bible <prodDir>
 
-# 剧本校验 -> 锁定语音脊柱 -> 资产拆解矩阵
+# Stage 1 · 剧本校验 -> 语音脊柱 -> 资产拆解
 node bin/cinevec-studio.mjs script-check <01-act.fountain>
-node bin/cinevec-studio.mjs lock-spine <prodDir>
+node bin/cinevec-studio.mjs lock-spine <prodDir> --tts edge
 node bin/cinevec-studio.mjs breakdown <prodDir>
 
-# 编译分镜 -> 生成审片台入口 -> 全套硬门禁校验
+# Stage 2-4 · 编译分镜 -> 生成审片台入口 -> 6/6 硬门禁校验
 node bin/cinevec-studio.mjs compile-visual <prodDir>
 node bin/cinevec-studio.mjs director-entry <prodDir>
-node bin/cinevec-studio.mjs contact-sheet <prodDir>
-node bin/cinevec-studio.mjs audit <prodDir>
 node bin/cinevec-studio.mjs check <prodDir>
 
-# 启动内置 <DirectorShell> 审片与导出服务（默认端口 7879）
+# 自托管审片台（无需 cd 到其他项目，直接运行）
 node bin/cinevec-preview.mjs --entry <director-entry.tsx> --port 7879 --public <previewsDir>
 ```
 
 ## 运行测试
 
 ```powershell
-npm test   # 27 套确定性不变量与门禁测试
+npm test   # 31 套确定性不变量与门禁测试
 ```
