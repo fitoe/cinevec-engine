@@ -50,7 +50,7 @@ function isEmptyOrPlaceholder(val) {
 export function createCreativeBibleTemplate(opts = {}) {
   const title = opts.title || "Untitled Film";
   const slug = opts.slug || "untitled-film";
-  const artQuality = opts.artQuality === "high" ? "high" : "standard";
+  const artQuality = opts.artQuality === "standard" ? "standard" : "high";
   return {
     schema: CREATIVE_BIBLE_SCHEMA,
     project: slug,
@@ -233,7 +233,7 @@ export function gateCreativeBible(bible, plan = null, opts = {}) {
       pillarsRequired: REQUIRED_BIBLE_PILLARS.length,
       approvalStatus,
       artStyle: ad.artStyle || "unset",
-      artQuality: ad.default_art_quality || "standard",
+      artQuality: ad.default_art_quality || "high",
       colorScriptScenes: Object.keys(cs).length,
       crossChecks,
     },

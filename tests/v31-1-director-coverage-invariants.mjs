@@ -72,9 +72,9 @@ const compiled = compileVisualChoreographyToDirectorPlan(fastSpine, fastVis, { c
 const impactDur = Math.round((compiled.shots[1].end - compiled.shots[1].start) * 100) / 100;
 assert.equal(impactDur, 0.65, `Expected 0.65s impact cut to be preserved, got ${impactDur}s`);
 
-// 5. Selectable artQuality tier: standard (default Helium) vs high (Neon Medium)
-assert.equal(resolveRoleModel("stage_artist").model, "Gemini Helium (Medium)");
-assert.equal(resolveRoleModel("stage_artist", { artQuality: "high" }).model, "Gemini Neon (Medium)");
-assert.equal(resolveRoleModel("prop_artist", { env: { CINEVEC_ART_QUALITY: "high" } }).model, "Gemini Neon (Medium)");
+// 5. Selectable artQuality tier: high (default Neon Medium) vs standard (Helium economy opt-in)
+assert.equal(resolveRoleModel("stage_artist").model, "Gemini Neon (Medium)");
+assert.equal(resolveRoleModel("stage_artist", { artQuality: "standard" }).model, "Gemini Helium (Medium)");
+assert.equal(resolveRoleModel("prop_artist", { env: { CINEVEC_ART_QUALITY: "standard" } }).model, "Gemini Helium (Medium)");
 
 console.log("[PASS] v31.1 director coverage, scene-beat sync, impact-cut & artQuality tier invariants (5/5)");

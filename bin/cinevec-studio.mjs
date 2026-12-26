@@ -1183,7 +1183,7 @@ if (isMain) {
       const tpl = createCreativeBibleTemplate({
         slug: path.basename(abs),
         title: flags.title || path.basename(abs),
-        artQuality: flags["art-quality"] || "standard",
+        artQuality: flags["art-quality"] || "high",
       });
       fs.writeFileSync(outPath, JSON.stringify(tpl, null, 2), "utf8");
       console.log(`[CINEVEC-STUDIO INIT-BIBLE] Created 11-pillar L0 Creative Bible -> ${outPath}`);
