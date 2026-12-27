@@ -75,11 +75,19 @@ export function createCreativeBibleTemplate(opts = {}) {
       dramatic_intensity: "restrained_beauty_with_sharp_thriller_peaks",
     },
     art_direction: {
-      artStyle: "storybook_cinema",
+      artStyle: opts.artStyle || "storybook_cinema",
+      vector_generation_protocol: "vector_native_ligne_claire_2tone_cel",
       default_art_quality: artQuality,
       ink_contour_color: "#241720",
-      shading_method: "layered_vector_gradients_only",
+      shading_method: "hard_edge_2tone_cel_blocks_plus_svg_gradients",
       forbidden_fx: ["feGaussianBlur", "synthetic_light_overlays", "indoor_snow_leak"],
+      forbidden_vector_poisons: [
+        "soft_airbrush_gradients",
+        "volumetric_fog_haze_in_raster",
+        "dense_micro_brick_or_leaf_speckles",
+        "soft_radial_glow_halos",
+        "watercolor_paper_grain",
+      ],
     },
     visual_motifs: [
       { name: "Snow / Blood / Ebony", symbol: "Purity, sacrifice, and fate", colors: ["#F5F9FF", "#C90E22", "#140E1A"] },

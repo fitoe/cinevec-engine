@@ -19,31 +19,50 @@ import { spawnSync } from "node:child_process";
 const DEFAULT_VF_CLI_V40 = "c:\\Users\\imjzq\\Projects\\vectorfilm\\target\\release\\vectorfilm-cli-v40.exe";
 const DEFAULT_VF_CLI = "c:\\Users\\imjzq\\Projects\\vectorfilm\\target\\release\\vectorfilm-cli.exe";
 
+export const VECTOR_NATIVE_CEL_STYLE_GUIDE = {
+  protocol: "vector_native_ligne_claire_2tone_cel",
+  positivePrompt:
+    "Vector-native ligne-claire 2-tone hard-cel 2D animation art (Cartoon Saloon Song of the Sea / Wolfwalkers & crisp classic cel background style): " +
+    "bold continuous closed dark espresso/charcoal ink outlines around every form, strict 2-tone or 3-tone hard-edge flat cel shading with razor-sharp shadow boundaries, " +
+    "clean simplified large architectural & foliage color planes (group leaves into bold graphic silhouettes; suggest stonework with only 3-5 clean accent line seams).",
+  negativeVectorPoisons:
+    "STRICTLY FORBIDDEN: NO soft airbrush gradients, NO volumetric god-ray fog or mist haze, NO soft radial candle/moon glow gradients, " +
+    "NO hundreds of tiny brick grids or noisy grass/leaf speckles, NO bokeh depth-of-field blur, NO dust motes, NO watercolor paper grain.",
+};
+
+export function buildVectorNativeCelPrompt(subjectPrompt, kind = "stage") {
+  const framing =
+    kind === "pose"
+      ? "Full-body 2D cel character on solid uniform #00FF00 chroma-key green background, head-to-toe clearly visible with closed dark ink outlines and crisp 2-tone flat cel fills."
+      : "Clean 16:9 widescreen 2D animation background plate, completely empty of movable characters/people/text.";
+  return `${framing}\n${subjectPrompt}\n${VECTOR_NATIVE_CEL_STYLE_GUIDE.positivePrompt}\n${VECTOR_NATIVE_CEL_STYLE_GUIDE.negativeVectorPoisons}`;
+}
+
 export const TRACE_PROFILES = {
   lean: {
     id: "lean",
-    label: "v40 丝滑卡通清线+大色块赛璐璐（默认，流畅三次贝塞尔曲线、零杂乱噪点碎线）",
+    label: "v43.3 防碎块丝滑清线+硬边大色块赛璐璐（默认，Lanczos 1:1 无损抽线、零迷彩等高线碎块）",
     celQuantize: true,
     dualInkLayer: true,
-    medianRadius: 2,
-    colors: 20,
-    poseColors: 18,
-    partColors: 14,
-    maxDim: 640,
-    poseMaxDim: 540,
-    partMaxDim: 320,
-    inkMaxDim: 860,
-    poseInkMaxDim: 700,
-    partInkMaxDim: 440,
-    inkDarkCeiling: 118,
-    inkContrastMin: 18,
-    minArea: 28,
+    medianRadius: 1,
+    colors: 30,
+    poseColors: 26,
+    partColors: 18,
+    maxDim: 920,
+    poseMaxDim: 820,
+    partMaxDim: 420,
+    inkMaxDim: 1120,
+    poseInkMaxDim: 920,
+    partInkMaxDim: 520,
+    inkDarkCeiling: 138,
+    inkContrastMin: 11,
+    minArea: 34,
     poseMinArea: 14,
-    partMinArea: 10,
-    simplify: 0.62,
-    inlineSimplify: 0.52,
-    lineEps: 0.20,
-    rdpEps: 0.36,
+    partMinArea: 8,
+    simplify: 0.60,
+    inlineSimplify: 0.50,
+    lineEps: 0.18,
+    rdpEps: 0.32,
     step: 0.15,
   },
   high_craft: {
@@ -335,16 +354,18 @@ function extractHighResInkPaths(absInRaw, vfCli, {
   const tmpInkPng = path.join(os.tmpdir(), `cinevec_${uid}.png`);
   const tmpInkJson = path.join(os.tmpdir(), `cinevec_${uid}.symbol.json`);
   const diffGate = 128 + Number(inkContrastMin);
+  // Pre-scale with Lanczos inside FFmpeg so `vectorfilm-cli` traces 1:1 (bypassing nearest-neighbor row/column skipping on 1-2px ink lines!)
+  const inkScaleExpr = `scale=w='min(${inkMaxDim},iw)':h='min(${inkMaxDim},ih)':force_original_aspect_ratio=decrease:flags=lanczos,`;
 
   try {
     let fg;
     if (isInline) {
       fg =
-        `[0:v]${cropPrefix}format=rgba,split=2[raw][keysrc];` +
+        `[0:v]${cropPrefix}${inkScaleExpr}format=rgba,split=2[raw][keysrc];` +
         `[keysrc]colorkey=0x00ff00:0.29:0.0[fg_only];` +
         `color=c=0xd8d8d8:s=16x16[neutral_bg];[neutral_bg][fg_only]scale2ref[nbg][fg1];` +
         `[nbg][fg1]overlay=format=auto,format=gray,split=3[graw][ga][gb];` +
-        `[ga]gblur=sigma=3.0[gbl];[gbl][gb]blend=all_mode=grainextract[gdiff];` +
+        `[ga]gblur=sigma=2.6[gbl];[gbl][gb]blend=all_mode=grainextract[gdiff];` +
         `[graw][gdiff]blend=all_expr='if(lte(A,${inkDarkCeiling})*gte(B,${diffGate}),16,236)',format=rgb24[ink_rgb];` +
         `[raw]colorkey=0x00ff00:0.29:0.0,alphaextract,format=gray[fg_mask];` +
         `[ink_rgb][fg_mask]alphamerge[masked_char];` +
@@ -352,8 +373,8 @@ function extractHighResInkPaths(absInRaw, vfCli, {
         `[gbg][mc]overlay=format=auto,format=rgba`;
     } else {
       fg =
-        `[0:v]${cropPrefix}format=gray,split=3[graw][ga][gb];` +
-        `[ga]gblur=sigma=3.2[gbl];[gbl][gb]blend=all_mode=grainextract[gdiff];` +
+        `[0:v]${cropPrefix}${inkScaleExpr}format=gray,split=3[graw][ga][gb];` +
+        `[ga]gblur=sigma=2.8[gbl];[gbl][gb]blend=all_mode=grainextract[gdiff];` +
         `[graw][gdiff]blend=all_expr='if(lte(A,${inkDarkCeiling})*gte(B,${diffGate}),16,255)',format=rgba`;
     }
 
@@ -369,8 +390,8 @@ function extractHighResInkPaths(absInRaw, vfCli, {
       "--cutout",
       "--colors", isInline ? "4" : "2",
       "--max-dim", String(inkMaxDim),
-      "--simplify", isInline ? "0.42" : "0.52",
-      "--min-area", isInline ? "3" : "14",
+      "--simplify", isInline ? "0.40" : "0.48",
+      "--min-area", isInline ? "2" : "5",
       "--tolerance", String(tolerance),
       "--out", tmpInkJson,
     ];
@@ -431,28 +452,30 @@ export function tracePngToPureVectorSvg(inputImagePath, outSvgPath, opts = {}) {
   const profileKey = opts.profile === "high_craft" || opts.profile === "v37" ? "high_craft" : "lean";
   const prof = TRACE_PROFILES[profileKey];
   const preserveAccents = Boolean(opts.preserveAccents);
-  const colors = Number(opts.colors ?? (preserveAccents ? Math.max(25, prof.colors) : isPart ? prof.partColors : kind === "pose" ? prof.poseColors : prof.colors));
-  const paletteColors = Number(opts.paletteColors ?? Math.min(36, colors + 8));
-  const maxDim = Number(opts.maxDim ?? (preserveAccents ? Math.max(510, prof.maxDim) : isPart ? prof.partMaxDim : kind === "pose" ? prof.poseMaxDim : prof.maxDim));
+  const colors = Number(opts.colors ?? (preserveAccents ? Math.max(30, prof.colors) : isPart ? prof.partColors : kind === "pose" ? prof.poseColors : prof.colors));
+  const paletteColors = Number(opts.paletteColors ?? Math.min(48, colors + 8));
+  const maxDim = Number(opts.maxDim ?? (preserveAccents ? Math.max(640, prof.maxDim) : isPart ? prof.partMaxDim : kind === "pose" ? prof.poseMaxDim : prof.maxDim));
   const simplify = Number(opts.simplify ?? (isInline ? prof.inlineSimplify : prof.simplify));
   const minArea = Number(opts.minArea ?? (preserveAccents ? Math.min(14, prof.minArea) : isPart ? prof.partMinArea : kind === "pose" ? prof.poseMinArea : prof.minArea));
-  const tolerance = Number(opts.tolerance ?? 56);
+  const tolerance = Number(opts.tolerance ?? 36);
   const targetHeight = Number(opts.targetHeight ?? (kind === "part" ? 58 : kind === "part_top" ? 112 : 248));
   const dualInk = opts.dualInkLayer !== undefined ? Boolean(opts.dualInkLayer) : prof.dualInkLayer;
 
   const uid = `${id}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
   const tmpPng = path.join(os.tmpdir(), `cinevec_cel_${uid}.png`);
   const cropPrefix = opts.cropFilter ? `${opts.cropFilter},` : "";
+  // Pre-scale with Lanczos inside FFmpeg (`<= maxDim`) so Rust `trace_image` runs at `scale = 1.0` without nearest-neighbor aliasing!
+  const paintScaleExpr = `scale=w='min(${maxDim},iw)':h='min(${maxDim},ih)':force_original_aspect_ratio=decrease:flags=lanczos,`;
   const celQuantize = !preserveAccents && (opts.celQuantize !== undefined ? Boolean(opts.celQuantize) : prof.celQuantize);
   const ffArgs = ["-v", "error", "-y", "-i", absInRaw];
   if (celQuantize) {
-    // Edge-preserving `median=radius=2` melts away brush speckles/noise while keeping cartoon outlines razor-smooth!
-    const medFilter = prof.medianRadius && !isInline ? `median=radius=${prof.medianRadius},` : (isInline ? "median=radius=1," : "");
-    const fg = `[0:v]${cropPrefix}${medFilter}hqdn3d=6:5:8:6,split[s0][s1];[s0]palettegen=max_colors=${paletteColors}:stats_mode=diff[p];[s1][p]paletteuse=dither=none`;
+    // Use `stats_mode=full` (NOT GIF frame-diff `stats_mode=diff`!) + gentle 1px median denoise to keep flat cel regions cohesive without camouflage banding!
+    const medFilter = prof.medianRadius ? `median=radius=${prof.medianRadius},` : "";
+    const fg = `[0:v]${cropPrefix}${paintScaleExpr}${medFilter}hqdn3d=4:3:6:4,split[s0][s1];[s0]palettegen=max_colors=${paletteColors}:stats_mode=full[p];[s1][p]paletteuse=dither=none`;
     ffArgs.push("-lavfi", fg, tmpPng);
   } else {
-    const medFilter = isInline ? "median=radius=1," : "median=radius=2,";
-    const vf = `${cropPrefix}${opts.denoise === false ? "null" : `${medFilter}hqdn3d=5:4:7:6`}`;
+    const medFilter = isInline ? "median=radius=1," : "median=radius=1,";
+    const vf = `${cropPrefix}${paintScaleExpr}${opts.denoise === false ? "null" : `${medFilter}hqdn3d=4:3:6:4`}`;
     ffArgs.push("-vf", vf, tmpPng);
   }
 

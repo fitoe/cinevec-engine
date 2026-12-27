@@ -1,6 +1,6 @@
 {
   "name": "@cinevec/engine",
-  "version": "43.2.0",
+  "version": "43.3.0",
   "description": "CineVec x VectorFilm Unified Autonomous 2D Cinema Engine v43.0 — Single-Source Frame Compositor, Story-Agnostic Parametric Close-Up Action & Prop-Handoff DSL, 5 Universal 3-Elevation Stage Fixtures, Zero-Config CV Auto-Blink & Auto-Viseme Landmarks, L5-TEMPORAL-MOTION 8th Hard Gate & Full v43 One-Click Workflow",
   "type": "module",
   "main": "./src/index.ts",

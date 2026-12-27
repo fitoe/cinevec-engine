@@ -361,6 +361,7 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
         gaze: a.gaze || firstBeat?.gaze || "center",
       };
       if (a.prop) out.prop = a.prop;
+      if (a.lock_y) out.lock_y = true;
       if (Array.isArray(a.acting_beats) && a.acting_beats.length > 0) {
         out.acting_beats = a.acting_beats.map((b) => ({
           at: round2(Number(b.at || 0)),
