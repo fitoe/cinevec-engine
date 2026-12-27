@@ -46,6 +46,9 @@ import { resolveRoleModel, describeModelRoutingTable } from "../src/studio-model
 import { createCreativeBibleTemplate, loadAndGateCreativeBible, approveCreativeBible } from "../src/creative-bible.mjs";
 import { validateSoundscapeAsset } from "../src/soundscape-library.mjs";
 import { splitStageForegroundSvg } from "../src/living-svg-layers.mjs";
+import { tracePngToPureVectorSvg } from "../src/vtracer-bridge.mjs";
+import { buildVisualContactSheet } from "../src/visual-contact-sheet.mjs";
+import { renderSampledChamberScoreMp3 } from "../src/acoustic-score-renderer.mjs";
 import { syncStoryIrAudio, probeAudioEnvelope24fps } from "../src/audio-first-sync.mjs";
 import {
   auditProductionContinuity,
@@ -240,6 +243,35 @@ function loadInlineHighCraftRuntime() {
   return fs.readFileSync(rtPath, "utf8").replace(/\bexport\s+(?=(function|const|let|var)\b)/g, "");
 }
 
+/** Hydrate any `cast[cid].tracedPoses` file paths into `<defs>` symbol groups + `<use href="#..."/>` refs (zero per-frame DOM churn!) */
+function hydrateCastTracedPoses(absProdDir, rawCast = {}, useDefRefs = false) {
+  const hydrated = structuredClone(rawCast || {});
+  const poseDefs = [];
+  for (const [cid, spec] of Object.entries(hydrated)) {
+    if (!spec?.tracedPoses || typeof spec.tracedPoses !== "object") continue;
+    const poseSvgs = {};
+    for (const [poseKey, relPath] of Object.entries(spec.tracedPoses)) {
+      const fp = path.resolve(absProdDir, String(relPath));
+      if (fs.existsSync(fp)) {
+        const raw = fs.readFileSync(fp, "utf8");
+        const inner = raw.replace(/^[\s\S]*?<svg\b[^>]*>/i, "").replace(/<\/svg>\s*$/i, "");
+        const defId = `tp_def_${cid}_${poseKey}`;
+        const scoped = scopeShotSvgIds(inner, `pose_${cid}_${poseKey}`);
+        if (useDefRefs) {
+          poseDefs.push(`<g id="${defId}">${scoped}</g>`);
+          poseSvgs[poseKey] = `<use href="#${defId}"/>`;
+        } else {
+          poseSvgs[poseKey] = scoped;
+        }
+      }
+    }
+    if (Object.keys(poseSvgs).length > 0) {
+      spec.poseSvgs = poseSvgs;
+    }
+  }
+  return { cast: hydrated, poseDefsSvg: poseDefs.join("\n") };
+}
+
 /** Build a clean browser Asset Review Gallery showing ALL cast (front + 3/4 + side walk) and ALL stages/props for Director sign-off before continuing */
 export function buildAssetReviewHtml(prodDir, outHtmlPath) {
   const abs = path.resolve(prodDir);
@@ -248,7 +280,7 @@ export function buildAssetReviewHtml(prodDir, outHtmlPath) {
   const sourcePath = fs.existsSync(planPath) ? planPath : cfgPath;
   if (!fs.existsSync(sourcePath)) throw new Error(`Missing 04-director-plan.json or cast-stages.json in ${abs}`);
   const plan = JSON.parse(fs.readFileSync(sourcePath, "utf8"));
-  const cast = plan.cast || {};
+  const { cast } = hydrateCastTracedPoses(abs, plan.cast || {}, false);
   const inlineRuntime = loadInlineHighCraftRuntime();
 
   const stagesDir = path.join(abs, "stages");
@@ -382,6 +414,8 @@ export function generateDirectorEntry(prodDir, outEntryPath) {
     return `/media/${fname}`;
   };
   const stagedPlan = structuredClone(plan);
+  const { cast: hydratedCast, poseDefsSvg } = hydrateCastTracedPoses(abs, stagedPlan.cast || {}, true);
+  stagedPlan.cast = hydratedCast;
   if (stagedPlan.audio_tracks?.bgm?.src) {
     stagedPlan.audio_tracks.bgm.src = stageAudioUrl(stagedPlan.audio_tracks.bgm.src);
   }
@@ -404,13 +438,45 @@ export function generateDirectorEntry(prodDir, outEntryPath) {
   const contactForeSvgs = {};
   const foreSvgs = {};
   const castMap = stagedPlan.cast || {};
+  const sharedAssetDefs = [poseDefsSvg];
+  const cachedPlateByPath = new Map();
+  let plateSeq = 0;
+
+  const loadDeduplicatedSvgPlate = (fp) => {
+    if (cachedPlateByPath.has(fp)) return cachedPlateByPath.get(fp);
+    const pKey = `pl${++plateSeq}`;
+    const rawInner = fs.readFileSync(fp, "utf8")
+      .replace(/^[\s\S]*?<svg\b[^>]*>/i, "")
+      .replace(/<\/svg>\s*$/i, "");
+    const scoped = scopeShotSvgIds(rawInner, pKey);
+    const { skySvg, bgSvg, contactForeSvg, parallaxForeSvg } = splitStageForegroundSvg(scoped, pKey);
+
+    // Separate tiny 24fps `<g id="...living...">` overlays from heavy static vector paths so static paths mount ONCE in `<defs>`!
+    let livingOverlay = "";
+    const staticBg = bgSvg.replace(/<g\b[^>]*\bid=["'][^"']*(?:v37_living|v37_hero_living|v33_living_overlay)[^"']*["'][^>]*>[\s\S]*?<\/g>\s*(?:<!--\s*\/v33_living\s*-->)?/gi, (m) => {
+      livingOverlay += m;
+      return "";
+    });
+    const hasRemainingMotion = /data-motion=/i.test(staticBg);
+    let bgRefSvg = "";
+    if (!hasRemainingMotion && staticBg.trim().length > 0) {
+      const defId = `pbg_def_${pKey}`;
+      sharedAssetDefs.push(`<g id="${defId}">${staticBg}</g>`);
+      bgRefSvg = `<use href="#${defId}"/>${livingOverlay}`;
+    } else {
+      bgRefSvg = `${staticBg}${livingOverlay}`;
+    }
+
+    const entry = { skySvg, bgSvg: bgRefSvg, contactForeSvg, parallaxForeSvg };
+    cachedPlateByPath.set(fp, entry);
+    return entry;
+  };
+
   for (const s of shots) {
     const isInsert = s.size === "ECU" || s.type === "insert" || s.grammar === "INSERT_ECU";
     const mood = s.mood || resolveMoodKey(s.stage_preset || "", s.stage_id || "", s.atmosphere || "");
 
     if ((s.grammar === "EYES_ECU" && !s.svg) || s.grammar === "PORTRAIT_CU" || (s.size === "CU" && !isInsert)) {
-      // v35.0 True Contact-Locked Close-Up: keeps stage & contact furniture in exact 1:1 world space (`cam.fgTransform`)
-      // so chairs/tables/plinths NEVER detach from actors during 1.8x CU zooms, while deep bokeh floats in `skySvgs` (`cam.bgTransform`)!
       const plateCandidates = [
         s.stage_plate ? path.join(abs, "stages", `${s.stage_plate}.svg`) : "",
         s.stage_id ? path.join(abs, "stages", `${s.stage_id}.svg`) : "",
@@ -418,8 +484,7 @@ export function generateDirectorEntry(prodDir, outEntryPath) {
       const plateFp = plateCandidates.find((p) => p && fs.existsSync(p));
       const bokeh = renderPortraitBokehBackdropSvg(mood, s.id);
       if (plateFp) {
-        const scopedPlate = scopeShotSvgIds(fs.readFileSync(plateFp, "utf8"), `${s.id}_cu`);
-        const { skySvg, bgSvg, contactForeSvg, parallaxForeSvg } = splitStageForegroundSvg(scopedPlate, `${s.id}_cu`);
+        const { skySvg, bgSvg, contactForeSvg, parallaxForeSvg } = loadDeduplicatedSvgPlate(plateFp);
         skySvgs[s.id] = `${skySvg}<g opacity="0.22">${bokeh}</g>`;
         stageSvgs[s.id] = `${bgSvg}<g opacity="0.16">${bokeh}</g>`;
         contactForeSvgs[s.id] = contactForeSvg;
@@ -439,14 +504,22 @@ export function generateDirectorEntry(prodDir, outEntryPath) {
         s.scene ? path.join(abs, "stages", `${s.scene}.svg`) : "",
       ];
       const fp = candidates.find((p) => p && fs.existsSync(p));
-      const rawScoped = fp
-        ? scopeShotSvgIds(fs.readFileSync(fp, "utf8"), s.id)
-        : s.stage_preset
-        ? renderStagePresetSvg(s.stage_preset, { ...(s.stage_params || {}), uid: s.id })
-        : `<rect width="1280" height="720" fill="#101a30"/>`;
-      const { skySvg, bgSvg: baseStage, contactForeSvg, parallaxForeSvg } = (!isInsert && fp)
-        ? splitStageForegroundSvg(rawScoped, s.id)
-        : { skySvg: "", bgSvg: rawScoped, contactForeSvg: "", parallaxForeSvg: "" };
+      const loaded = fp
+        ? (isInsert
+          ? (() => {
+              const e = loadDeduplicatedSvgPlate(fp);
+              return { skySvg: "", bgSvg: `${e.skySvg}${e.bgSvg}${e.contactForeSvg}${e.parallaxForeSvg}`, contactForeSvg: "", parallaxForeSvg: "" };
+            })()
+          : loadDeduplicatedSvgPlate(fp))
+        : {
+            skySvg: "",
+            bgSvg: s.stage_preset
+              ? renderStagePresetSvg(s.stage_preset, { ...(s.stage_params || {}), uid: s.id })
+              : `<rect width="1280" height="720" fill="#101a30"/>`,
+            contactForeSvg: "",
+            parallaxForeSvg: "",
+          };
+      const { skySvg, bgSvg: baseStage, contactForeSvg, parallaxForeSvg } = loaded;
       const presetBeams = fp ? "" : renderVolumetricLightBeamsSvg(mood, s.id);
       const proceduralFore = (isInsert || (fp && !s.fg_occluder)) ? "" : renderForegroundDepthFrameSvg(mood, s.id, s.fg_occluder || "");
       skySvgs[s.id] = skySvg;
@@ -469,6 +542,7 @@ export function generateDirectorEntry(prodDir, outEntryPath) {
       }
     }
   }
+  const sharedDefsMarkup = sharedAssetDefs.filter(Boolean).join("\n");
   const tsx = `import React from "react";
 import { AbsoluteFill, Audio, Sequence, useCurrentFrame, useVideoConfig } from "remotion";
 import { mountDirectorShell } from "@cinevec/engine/director-shell";
@@ -478,6 +552,7 @@ import { animateLivingSvgLayers } from "@cinevec/engine/living-svg-layers";
 import { computeDuckedTrackVolume } from "@cinevec/engine/soundscape-library";
 
 const PLAN = ${JSON.stringify(stagedPlan)};
+const SHARED_ASSET_DEFS = ${JSON.stringify(sharedDefsMarkup)};
 const SKY_SVGS: Record<string, string> = ${JSON.stringify(skySvgs)};
 const STAGE_SVGS: Record<string, string> = ${JSON.stringify(stageSvgs)};
 const CONTACT_FORE_SVGS: Record<string, string> = ${JSON.stringify(contactForeSvgs)};
@@ -688,6 +763,7 @@ const StudioFilm: React.FC = () => {
             <path d="M 0,0 L 24,24 M 24,0 L 0,24" stroke="#120f1c" strokeWidth="0.4" opacity="0.35" />
           </pattern>
         </defs>
+        {SHARED_ASSET_DEFS && <defs dangerouslySetInnerHTML={{ __html: SHARED_ASSET_DEFS }} />}
         {inDissolve && prev && renderLayer(prev, prev.end - prev.start, 1)}
         {cur && renderLayer(cur, lt, inDissolve ? clamp01(lt / d) : 1)}
         {PLAN.enable_living_fx && <g dangerouslySetInnerHTML={{ __html: renderPureVectorOpticsOverlaySvg(frame) }} />}
@@ -1409,6 +1485,35 @@ ${eps.map((e) => `    { id: ${JSON.stringify(e.id)}, label: ${JSON.stringify(e.l
       global_note: flags.note || "",
     });
     console.log(`[CINEVEC-STUDIO APPROVE] ${record.status} -> ${fp}`);
+  } else if (cmd === "trace-art" && target) {
+    const outSvg = flags.out ? path.resolve(flags.out) : path.resolve(target).replace(/\.[a-z0-9]+$/i, ".svg");
+    const res = tracePngToPureVectorSvg(target, outSvg, {
+      kind: flags.kind || "stage",
+      id: flags.id,
+      colors: flags.colors ? Number(flags.colors) : undefined,
+      maxDim: flags["max-dim"] ? Number(flags["max-dim"]) : undefined,
+      simplify: flags.simplify ? Number(flags.simplify) : undefined,
+      minArea: flags["min-area"] ? Number(flags["min-area"]) : undefined,
+      tolerance: flags.tolerance ? Number(flags.tolerance) : undefined,
+      targetHeight: flags["target-height"] ? Number(flags["target-height"]) : undefined,
+      canvasCover: flags["canvas-cover"],
+    });
+    console.log(`[CINEVEC-STUDIO TRACE-ART] ${res.symbolId}: ${res.regionCount} Bezier color regions (${res.svgBytes} B) -> ${res.outSvgPath}`);
+  } else if (cmd === "visual-sheet" && target) {
+    const res = buildVisualContactSheet(target, {
+      cols: flags.cols ? Number(flags.cols) : 5,
+      maxShots: flags["max-shots"] ? Number(flags["max-shots"]) : undefined,
+      outPngPath: flags.out,
+    });
+    console.log(`[CINEVEC-STUDIO VISUAL-SHEET] Rendered ${res.shotCount} shots (${res.width}x${res.height}) -> ${res.outPngPath || res.outSvgPath}`);
+  } else if (cmd === "render-score" && target) {
+    const abs = path.resolve(target);
+    const outMp3 = flags.out ? path.resolve(flags.out) : path.join(abs, "audio", "bgm_chamber_score.mp3");
+    const res = renderSampledChamberScoreMp3(outMp3, {
+      theme: flags.theme || "melancholic_fairy_tale",
+      durationSec: flags.duration ? Number(flags.duration) : 64,
+    });
+    console.log(`[CINEVEC-STUDIO RENDER-SCORE] Mastered real DLS acoustic score '${res.theme}' (${res.durationSec}s, ${res.bytes} B) -> ${res.outMp3Path}`);
   } else if (cmd === "fact-check" && target) {
     const res = runFactCheckOnDir(target);
     console.log(JSON.stringify(res, null, 2));

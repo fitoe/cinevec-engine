@@ -913,17 +913,45 @@ function renderHighCraftHead(spec, view, t, mouthOpen, expr, uid, gaze = "center
 
   const mouthSvg = (cx, cy, wScale = 1.0) => {
     const lip = spec.lipColor || "#c94b5e";
-    if (mouthOpen > 0.08) {
+    if (mouthOpen > 0.07) {
       const m = clamp01(mouthOpen);
-      // 3-tier expressive viseme articulation (rounded o/u -> medium e -> wide a) synced to 24fps audio envelope
-      const rx = ((m < 0.34 ? 3.5 + m * 3.5 : 4.7 + m * 2.2) * wScale).toFixed(1);
-      const ry = (1.4 + m * 4.4).toFixed(1);
-      const showTeeth = m >= 0.32;
-      const showTongue = m >= 0.62;
-      return `<ellipse cx="${cx.toFixed(1)}" cy="${(cy + m * 0.8).toFixed(1)}" rx="${rx}" ry="${ry}" fill="#7f1d32"/>
-              ${showTongue ? `<ellipse cx="${cx.toFixed(1)}" cy="${(cy + m * 0.8 + Number(ry) * 0.42).toFixed(1)}" rx="${(Number(rx) * 0.58).toFixed(1)}" ry="${(Number(ry) * 0.34).toFixed(1)}" fill="#d45d72" opacity="0.88"/>` : ""}
-              ${showTeeth ? `<path d="M ${(cx - Number(rx) * 0.68).toFixed(1)},${(cy + m * 0.8 - Number(ry) * 0.62).toFixed(1)} Q ${cx.toFixed(1)},${(cy + m * 0.8 - Number(ry) * 0.35).toFixed(1)} ${(cx + Number(rx) * 0.68).toFixed(1)},${(cy + m * 0.8 - Number(ry) * 0.62).toFixed(1)} Z" fill="#fff9f9" opacity="0.92"/>` : ""}
-              <ellipse cx="${cx.toFixed(1)}" cy="${(cy + m * 0.8).toFixed(1)}" rx="${rx}" ry="${ry}" fill="none" stroke="${lip}" stroke-width="1.85"/>`;
+      // v37.0 5-Vowel Multi-Viseme Articulation (`ah`, `ee`, `oh`, `fv`) at ~8Hz syllable cadence
+      const VISEME_SEQ = ["ah", "ee", "oh", "ah", "fv", "ee", "oh", "ah"];
+      const sylIdx = Math.floor(Math.max(0, t * 24) / 3) % VISEME_SEQ.length;
+      const shape = (isShock && sylIdx % 2 === 0) ? "oh" : VISEME_SEQ[sylIdx];
+
+      if (shape === "fv") {
+        // Labiodental F/V/B tuck: upper teeth resting lightly on lower lip
+        const hw = (4.6 * wScale).toFixed(1);
+        return `<path d="M ${(cx - Number(hw)).toFixed(1)},${cy.toFixed(1)} Q ${cx.toFixed(1)},${(cy + 2.2).toFixed(1)} ${(cx + Number(hw)).toFixed(1)},${cy.toFixed(1)}" fill="#6e182a" stroke="${lip}" stroke-width="1.8" stroke-linecap="round"/>
+                <rect x="${(cx - Number(hw) * 0.62).toFixed(1)}" y="${(cy - 0.4).toFixed(1)}" width="${(Number(hw) * 1.24).toFixed(1)}" height="1.7" rx="0.6" fill="#fffafa" opacity="0.9"/>`;
+      }
+      if (shape === "oh") {
+        // Rounded pursed O/U vowel
+        const rx = ((2.7 + m * 2.1) * wScale).toFixed(1);
+        const ry = (2.4 + m * 3.8).toFixed(1);
+        const my = (cy + 0.6 + m * 0.7).toFixed(1);
+        return `<ellipse cx="${cx.toFixed(1)}" cy="${my}" rx="${rx}" ry="${ry}" fill="#6b1528"/>
+                <ellipse cx="${cx.toFixed(1)}" cy="${(Number(my) + Number(ry) * 0.35).toFixed(1)}" rx="${(Number(rx) * 0.55).toFixed(1)}" ry="${(Number(ry) * 0.32).toFixed(1)}" fill="#cc546a" opacity="0.85"/>
+                <ellipse cx="${cx.toFixed(1)}" cy="${my}" rx="${rx}" ry="${ry}" fill="none" stroke="${lip}" stroke-width="2.0"/>`;
+      }
+      if (shape === "ee") {
+        // Wide horizontal E/I vowel showing crisp upper teeth row
+        const rx = ((4.8 + m * 2.5) * wScale).toFixed(1);
+        const ry = (1.3 + m * 2.4).toFixed(1);
+        const my = (cy + 0.4 + m * 0.4).toFixed(1);
+        return `<ellipse cx="${cx.toFixed(1)}" cy="${my}" rx="${rx}" ry="${ry}" fill="#781a2f"/>
+                <path d="M ${(cx - Number(rx) * 0.76).toFixed(1)},${(Number(my) - Number(ry) * 0.32).toFixed(1)} L ${(cx + Number(rx) * 0.76).toFixed(1)},${(Number(my) - Number(ry) * 0.32).toFixed(1)} L ${(cx + Number(rx) * 0.66).toFixed(1)},${(Number(my) + 0.3).toFixed(1)} L ${(cx - Number(rx) * 0.66).toFixed(1)},${(Number(my) + 0.3).toFixed(1)} Z" fill="#fffafa" opacity="0.94"/>
+                <ellipse cx="${cx.toFixed(1)}" cy="${my}" rx="${rx}" ry="${ry}" fill="none" stroke="${lip}" stroke-width="1.8"/>`;
+      }
+      // Full open "ah" vowel
+      const rx = ((4.0 + m * 2.7) * wScale).toFixed(1);
+      const ry = (1.9 + m * 4.5).toFixed(1);
+      const my = (cy + m * 0.9).toFixed(1);
+      return `<ellipse cx="${cx.toFixed(1)}" cy="${my}" rx="${rx}" ry="${ry}" fill="#7f1d32"/>
+              <ellipse cx="${cx.toFixed(1)}" cy="${(Number(my) + Number(ry) * 0.42).toFixed(1)}" rx="${(Number(rx) * 0.58).toFixed(1)}" ry="${(Number(ry) * 0.34).toFixed(1)}" fill="#d45d72" opacity="0.88"/>
+              <path d="M ${(cx - Number(rx) * 0.68).toFixed(1)},${(Number(my) - Number(ry) * 0.62).toFixed(1)} Q ${cx.toFixed(1)},${(Number(my) - Number(ry) * 0.35).toFixed(1)} ${(cx + Number(rx) * 0.68).toFixed(1)},${(Number(my) - Number(ry) * 0.62).toFixed(1)} Z" fill="#fff9f9" opacity="0.92"/>
+              <ellipse cx="${cx.toFixed(1)}" cy="${my}" rx="${rx}" ry="${ry}" fill="none" stroke="${lip}" stroke-width="1.85"/>`;
     }
     if (isAngry) {
       return `<path d="M ${(cx - 6.8 * wScale).toFixed(1)},${(cy + 2.8).toFixed(1)} Q ${cx.toFixed(1)},${(cy - 2.6).toFixed(1)} ${(cx + 6.8 * wScale).toFixed(1)},${(cy + 2.8).toFixed(1)}" fill="none" stroke="${lip}" stroke-width="2.5" stroke-linecap="round"/>`;
@@ -1377,6 +1405,26 @@ export function renderHighCraftActorSvg({
   const safeFacing = normalizeFacing(facing);
   const safeLightDir = Number.isFinite(Number(lightDir)) ? Math.sign(Number(lightDir)) : 0;
 
+  // v37.0 Traced Pure-Vector Key-Pose Actor Renderer (Cartoon Saloon / Theatrical Limited-Animation Pose Sheets!)
+  if (rawSpec?.poseSvgs && typeof rawSpec.poseSvgs === "object" && Object.keys(rawSpec.poseSvgs).length > 0) {
+    return renderTracedPoseActorSvg({
+      x: safeX,
+      y: safeY,
+      scale: safeScale,
+      facing: safeFacing,
+      action: action !== "idle" ? action : (poseAlias || action),
+      t,
+      speechLevel: speechLevel ?? 0,
+      listenLevel: Number(listenLevel || 0),
+      expr,
+      actingBeats,
+      rimColor,
+      lightDir: safeLightDir,
+      ambientOpacity,
+      spec: { ...spec, ...rawSpec },
+    });
+  }
+
   // Dispatch v33 Multi-Species & Monumental Entity Rigs before humanoid solver!
   if (spec.rigType === "flyer") {
     return renderFlyerEntitySvg({
@@ -1699,5 +1747,141 @@ export function renderHighCraftActorSvg({
       </g>
     </g>
     ${seatFrontArmrestSvg}
+  </g>`;
+}
+
+/**
+ * v37.0 Theatrical Limited-Animation Pure-Vector Pose-Sheet Actor Renderer (`renderTracedPoseActorSvg`):
+ * Renders custom story-specific VTracer pure-vector character artwork (`poseSvgs` dictionary) with:
+ *   - Pose-to-Pose cross-dissolve & subtle spring settle across `actingBeats` (`sew <-> grief`, `idle <-> weep`)
+ *   - Monumental statue physics (`rigType === "statue"`: 0 breathing bounce, golden speech resonance halo, rolling crystal teardrops)
+ *   - Living humanoid secondary motion (gentle chest breathing, sewing/dialogue micro-sway, attentive listener nod)
+ *   - Live 5-Vowel Multi-Viseme Lip-Sync (`ah / ee / oh / fv`) anchored to `visemeOverlay`
+ *   - Grounded contact occlusion shadow & world-space directional lighting
+ */
+export function renderTracedPoseActorSvg({
+  x = 640,
+  y = 580,
+  scale = 1,
+  facing = 1,
+  action = "idle",
+  t = 0,
+  speechLevel = 0,
+  listenLevel = 0,
+  expr = "neutral",
+  actingBeats = null,
+  rimColor = "",
+  lightDir = 0,
+  ambientOpacity = 0,
+  spec = {},
+}) {
+  const poseMap = spec.poseSvgs || {};
+  const keys = Object.keys(poseMap);
+  if (keys.length === 0) return "";
+
+  const isStatue = spec.rigType === "statue";
+  const natFacing = spec.naturalFacing === -1 ? -1 : 1;
+  const flipX = facing * natFacing;
+  const localLight = lightDir !== 0 ? lightDir * flipX : 1;
+
+  const pickPoseKey = (actStr, exprStr) => {
+    const a = normalizeAction(actStr || "idle");
+    const e = String(exprStr || "").toLowerCase();
+    if (e && poseMap[e]) return e;
+    if ((/tear|sad|sorrow|plead|grief/.test(e)) && a === "sit" && poseMap.grief) return "grief";
+    if (poseMap[a]) return a;
+    if (/sew/.test(a) && poseMap.sit_sew) return "sit_sew";
+    if (/sit/.test(a) && poseMap.sit) return "sit";
+    return poseMap.default ? "default" : keys[0];
+  };
+
+  let curKey = pickPoseKey(action, expr);
+  let prevKey = curKey;
+  let blendAlpha = 1;
+
+  if (Array.isArray(actingBeats) && actingBeats.length > 0) {
+    let activeIdx = 0;
+    for (let i = 0; i < actingBeats.length; i++) {
+      if (t >= Number(actingBeats[i].at || 0)) activeIdx = i;
+    }
+    const curBeat = actingBeats[activeIdx];
+    curKey = pickPoseKey(curBeat.action || action, curBeat.expr || expr);
+    if (activeIdx > 0) {
+      const prevBeat = actingBeats[activeIdx - 1];
+      prevKey = pickPoseKey(prevBeat.action || action, prevBeat.expr || expr);
+      const blendDur = Math.max(0.18, Number(curBeat.blend || 0.36));
+      blendAlpha = clamp01((t - Number(curBeat.at || 0)) / blendDur);
+    }
+  }
+
+  // Secondary micro-motion: rigid zero-breath for statues; organic breathing & subtle acting sway for living characters!
+  const breathScaleY = isStatue ? 1 : (1 + Math.sin(t * 2.2) * 0.008);
+  const swayDeg = isStatue
+    ? 0
+    : (/sew/.test(String(action)) ? Math.sin(t * 4.6) * 0.85 : Math.sin(t * 1.4) * 0.45)
+      + (listenLevel > 0.05 ? listenLevel * 1.6 : 0)
+      + (speechLevel > 0.08 ? Math.sin(t * 6.4) * speechLevel * 1.1 : 0);
+
+  const uid = `tp_${Math.abs(Math.round(x * 13 + y * 7 + t * 100)) % 99991}`;
+  const shadowRx = isStatue ? 38 : 48;
+  const shadowSvg = `<ellipse cx="${(-localLight * 5).toFixed(1)}" cy="1.5" rx="${shadowRx}" ry="6.5" fill="#070c18" opacity="0.38"/>`;
+
+  // Statue Golden Speech Resonance Halo & Rolling Crystal Teardrops
+  let statueFxSvg = "";
+  if (isStatue) {
+    const isWeeping = Boolean(spec.weeping) || /tear|weep|cry|sad|sorrow/.test(String(expr || ""));
+    const resOp = speechLevel > 0.05 ? (0.14 + speechLevel * 0.24) : (0.05 + 0.03 * Math.sin(t * 2.0));
+    statueFxSvg += `<defs><radialGradient id="${uid}_aura" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#ffe899" stop-opacity="${resOp.toFixed(2)}"/><stop offset="100%" stop-color="#ffe899" stop-opacity="0"/></radialGradient></defs>
+      <circle cx="0" cy="-152" r="96" fill="url(#${uid}_aura)"/>`;
+    if (isWeeping) {
+      const tearPts = spec.tearAnchors || [[-11, -200], [6, -199]];
+      tearPts.forEach(([tx0, ty0], idx) => {
+        const cyc = (t * 0.56 + idx * 0.48) % 1;
+        const ty = ty0 + cyc * 26;
+        const op = cyc < 0.14 ? cyc / 0.14 : cyc > 0.85 ? (1 - cyc) / 0.15 : 0.94;
+        statueFxSvg += `<line x1="${tx0}" y1="${ty0}" x2="${tx0}" y2="${ty.toFixed(1)}" stroke="#d8f2ff" stroke-width="1.1" opacity="0.34"/>
+          <g transform="translate(${tx0}, ${ty.toFixed(1)})" opacity="${op.toFixed(2)}">
+            <path d="M 0,-4.5 C 2.6,-1 3.4,2.8 0,4.8 C -3.4,2.8 -2.6,-1 0,-4.5 Z" fill="#bfe8ff" stroke="#3b7ca8" stroke-width="0.7"/>
+            <circle cx="-0.8" cy="0.8" r="1.0" fill="#ffffff"/>
+          </g>`;
+      });
+    }
+    if (spec.hasSwordRuby === false && spec.rubyCoverAnchor) {
+      const [rx, ry] = spec.rubyCoverAnchor;
+      statueFxSvg += `<circle cx="${rx}" cy="${ry}" r="5.5" fill="#4a3510" stroke="#291c05" stroke-width="1.2"/>`;
+    }
+  }
+
+  // Optional 5-Vowel Viseme Overlay on Speaking Living Traced Characters!
+  let visemeSvg = "";
+  if (!isStatue && speechLevel > 0.08 && spec.visemeAnchor) {
+    const [vx, vy, vSc = 1] = spec.visemeAnchor;
+    const m = clamp01(speechLevel);
+    const VISEME_SEQ = ["ah", "ee", "oh", "ah", "fv", "ee", "oh", "ah"];
+    const shape = VISEME_SEQ[Math.floor(Math.max(0, t * 24) / 3) % VISEME_SEQ.length];
+    const lip = spec.lipColor || "#9e4a48";
+    const rx = (shape === "oh" ? 2.4 + m * 1.6 : shape === "ee" ? 3.8 + m * 1.8 : 3.2 + m * 2.0) * vSc;
+    const ry = (shape === "fv" ? 1.1 : shape === "ee" ? 1.4 + m * 1.6 : 1.8 + m * 3.0) * vSc;
+    visemeSvg = `<g transform="translate(${vx}, ${vy})">
+      <ellipse cx="0" cy="0" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}" fill="#5e1924" stroke="${lip}" stroke-width="1.1"/>
+      ${m > 0.35 && shape !== "oh" ? `<line x1="${(-rx * 0.55).toFixed(1)}" y1="${(-ry * 0.35).toFixed(1)}" x2="${(rx * 0.55).toFixed(1)}" y2="${(-ry * 0.35).toFixed(1)}" stroke="#fff8f2" stroke-width="1.1" stroke-linecap="round"/>` : ""}
+    </g>`;
+  }
+
+  const poseLayers = (prevKey !== curKey && blendAlpha < 0.99)
+    ? `<g opacity="${(1 - blendAlpha).toFixed(3)}">${poseMap[prevKey] || ""}</g><g opacity="${blendAlpha.toFixed(3)}">${poseMap[curKey] || ""}</g>`
+    : (poseMap[curKey] || "");
+
+  const brightFilter = ambientOpacity > 0.03
+    ? ` style="filter: brightness(${(1 - ambientOpacity * 0.36).toFixed(2)})"`
+    : "";
+
+  return `<g transform="translate(${x.toFixed(1)}, ${y.toFixed(1)}) scale(${(flipX * scale).toFixed(3)}, ${(scale * breathScaleY).toFixed(3)})"${brightFilter}>
+    ${shadowSvg}
+    <g transform="rotate(${swayDeg.toFixed(2)})">
+      ${poseLayers}
+      ${visemeSvg}
+      ${statueFxSvg}
+    </g>
   </g>`;
 }

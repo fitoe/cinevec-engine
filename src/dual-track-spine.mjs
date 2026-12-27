@@ -39,7 +39,8 @@ export function computeActorEyeWorldPos(actor = {}, castSpec = {}) {
   const act = normalizeAction(actor.action || "idle");
 
   if (rigType === "statue") {
-    return { x: ax, y: round2(ay - 196 * sc) };
+    const eyeY = Number.isFinite(Number(castSpec.eyeLocalY)) ? Number(castSpec.eyeLocalY) : -196;
+    return { x: ax, y: round2(ay + eyeY * sc) };
   }
   if (rigType === "flyer") {
     const isFlying = /fly|glide|hover|pluck|takeoff|swoop|land/.test(act);
@@ -51,7 +52,8 @@ export function computeActorEyeWorldPos(actor = {}, castSpec = {}) {
   }
   const isSeated = act === "sit" || act === "sit_sew" || act === "sit_prick" || act === "sit_wish";
   const isKneel = act === "kneel";
-  const localEyeY = isSeated ? -189 : isKneel ? -175 : -237;
+  const defaultEyeY = isSeated ? -189 : isKneel ? -175 : -237;
+  const localEyeY = Number.isFinite(Number(castSpec.eyeLocalY)) ? Number(castSpec.eyeLocalY) : defaultEyeY;
   return { x: ax, y: round2(ay + localEyeY * sc) };
 }
 
