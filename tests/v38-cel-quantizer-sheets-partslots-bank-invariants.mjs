@@ -7,6 +7,7 @@ import { optimizeSvgPathD, vectorSymbolToSvg, traceGridSheetToSvgs, TRACE_PROFIL
 import { renderHighCraftActorSvg } from "../src/flat-vector-runtime.mjs";
 import { computeEconomyArtBudget } from "../src/preprod-breakdown.mjs";
 import { generateDirectorEntry } from "../bin/cinevec-studio.mjs";
+import { indexSharedAssetDefs } from "../src/turbo-mp4-exporter.mjs";
 import { CINEVEC_ENGINE_VERSION } from "../src/engine-info.ts";
 
 assert.ok(Number.parseFloat(CINEVEC_ENGINE_VERSION) >= 38, "Engine version must be >= 38.0.0");
@@ -144,6 +145,8 @@ assert.equal(TRACE_PROFILES.high_craft.celQuantize, false);
     assert.ok(tsxSizeKB < 25, `director-entry.tsx must be lightweight (< 25 KB), got ${tsxSizeKB.toFixed(1)} KB`);
     const bankJson = JSON.parse(fs.readFileSync(bankPath, "utf8"));
     assert.ok(bankJson.sharedDefs.includes("pslot_def_hero_torso"), "External vector asset bank must pool partSlots in sharedDefs");
+    const defMap = indexSharedAssetDefs(bankJson.sharedDefs);
+    assert.ok(defMap.has("pslot_def_hero_torso"), "Turbo MP4 exporter must index pooled sharedDefs for per-frame isolation");
   } finally {
     fs.rmSync(tmpProd, { recursive: true, force: true });
   }

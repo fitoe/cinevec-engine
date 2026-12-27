@@ -64,6 +64,7 @@
     "./vtracer-bridge": "./src/vtracer-bridge.mjs",
     "./visual-contact-sheet": "./src/visual-contact-sheet.mjs",
     "./acoustic-score-renderer": "./src/acoustic-score-renderer.mjs",
+    "./turbo-mp4-exporter": "./src/turbo-mp4-exporter.mjs",
     "./creative-bible": "./src/creative-bible.mjs",
     "./broll-library": "./src/broll-library.tsx",
     "./exposition-montage": "./src/exposition-montage.tsx",
