@@ -188,18 +188,24 @@ export function gateDirectorPlan(plan: DirectorPlanSpec): GateResult {
           if (a.cast_id && !(a.cast_id in (plan.cast || {}))) {
             violations.push(`Shot ${s.id} references unknown cast_id '${a.cast_id}' not found in plan.cast.`);
           }
+          const actorRig = (a as any).rigType || (plan.cast?.[a.cast_id] as any)?.rigType || "humanoid";
+          const isFlyer = actorRig === "flyer";
           if (typeof a.x === "number") {
-            if (a.x < 70 || a.x > 1210) {
+            const minX = isFlyer ? 10 : 70;
+            const maxX = isFlyer ? 1270 : 1210;
+            if (a.x < minX || a.x > maxX) {
               violations.push(`Shot ${s.id} places actor '${a.cast_id || "?"}' off-screen (x=${a.x}).`);
             }
-            for (const ox of xs) {
-              if (Math.abs(ox - a.x) < 110) {
-                violations.push(`Shot ${s.id} overlaps two actors horizontally (x=${ox} & ${a.x}).`);
+            if (!isFlyer) {
+              for (const ox of xs) {
+                if (Math.abs(ox - a.x) < 110) {
+                  violations.push(`Shot ${s.id} overlaps two actors horizontally (x=${ox} & ${a.x}).`);
+                }
               }
+              xs.push(a.x);
             }
-            xs.push(a.x);
           }
-          if (typeof a.y === "number" && (s.size === "WS" || s.size === "MS") && (a.y < 430 || a.y > 635)) {
+          if (!isFlyer && typeof a.y === "number" && (s.size === "WS" || s.size === "MS") && (a.y < 430 || a.y > 635)) {
             violations.push(`Shot ${s.id} (${s.size}) places full-body actor at unnatural ground y=${a.y} (expected 430..635).`);
           }
         }
@@ -219,7 +225,8 @@ export function gateDirectorPlan(plan: DirectorPlanSpec): GateResult {
     if (i > 0) {
       const prev = shots[i - 1];
       const sameAngle = ((prev as any).stage_plate || prev.stage_id || "") === ((s as any).stage_plate || s.stage_id || "") &&
-        ((prev as any).grammar || "") === ((s as any).grammar || "");
+        ((prev as any).grammar || "") === ((s as any).grammar || "") &&
+        ((prev as any).svg || "") === ((s as any).svg || "");
       if (prev.size === s.size && prev.cam === s.cam && sameAngle) {
         consecutiveDupes++;
         violations.push(`Consecutive shots ${prev.id}->${s.id} repeat identical size+cam+plate (${s.size}/${s.cam}).`);
