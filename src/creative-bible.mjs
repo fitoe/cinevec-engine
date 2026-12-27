@@ -223,6 +223,15 @@ export function gateCreativeBible(bible, plan = null, opts = {}) {
     }
   }
 
+  // Optional Location Architecture Sheets consistency check (`bible.location_sheets`)
+  const locSheets = bible.location_sheets || {};
+  const locSheetCount = Object.keys(locSheets).length;
+  for (const [locId, sheet] of Object.entries(locSheets)) {
+    if (!sheet.wall_palette || !sheet.key_light_side) {
+      violations.push(`[L0-LOCATION-SHEET] location_sheets.${locId} must specify 'wall_palette' and 'key_light_side' so multi-angle plates share unified architecture.`);
+    }
+  }
+
   return {
     passed: violations.length === 0,
     gate: `L0-CREATIVE-BIBLE:${bible.project || "unknown"}`,
@@ -235,6 +244,7 @@ export function gateCreativeBible(bible, plan = null, opts = {}) {
       artStyle: ad.artStyle || "unset",
       artQuality: ad.default_art_quality || "high",
       colorScriptScenes: Object.keys(cs).length,
+      locationSheets: locSheetCount,
       crossChecks,
     },
   };

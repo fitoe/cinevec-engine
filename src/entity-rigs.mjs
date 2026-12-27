@@ -1,0 +1,372 @@
+/**
+ * @cinevec/engine v33.0 — Multi-Species & Universal Entity Rig System (`entity-rigs.mjs`)
+ *
+ * Breaks the "humanoid-only paper-doll" ceiling by providing first-class 24fps pure-vector
+ * skeletal & procedural rigs for non-human and specialized dramatic entities:
+ *   1. `flyer`    — Articulated birds/winged creatures (swallow, dove, raven) with curved 2D flight arcs,
+ *                   12Hz wingbeat dynamics, landing flare, perched head-tilt/beak speech, and beak-held props (`ruby`).
+ *   2. `statue`   — Monumental gilded/stone/bronze statues: ZERO chest breathing, ZERO cartoon mouth flapping,
+ *                   ZERO random blinking; features metallic foil specular sheen, faceted sapphire eyes,
+ *                   stateful sword-hilt ruby (`hasRuby`), and physically rolling crystal teardrops (`weeping`).
+ *   3. `prop_rig` — Articulated mechanical/sci-fi/symbolic entities (`radar_dish`, `droplet_probe`, `custom_parts`)
+ *                   ready for hard sci-fi (*Three-Body*) and mechanical props.
+ */
+
+const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+const lerp = (a, b, t) => a + (b - a) * t;
+
+let __entityUid = 0;
+
+/**
+ * Compute 2D curved trajectory & velocity vector for flyers and moving entities.
+ * Supports `x, y -> toX, toY` plus `arcY` (negative = upward swoop arc, positive = dip swoop).
+ */
+export function computeEntityFlight(actor, localT, dur) {
+  const x0 = Number(actor?.x ?? 640);
+  const y0 = Number(actor?.y ?? 360);
+  const hasToX = actor?.toX !== undefined && Number.isFinite(Number(actor.toX));
+  const hasToY = actor?.toY !== undefined && Number.isFinite(Number(actor.toY));
+  if (!hasToX && !hasToY) {
+    return { x: x0, y: y0, vx: 0, vy: 0, angleDeg: 0, progress: 0 };
+  }
+  const x1 = hasToX ? Number(actor.toX) : x0;
+  const y1 = hasToY ? Number(actor.toY) : y0;
+  const safeDur = Math.max(0.15, Number(dur || 1));
+  const act = String(actor?.action || "fly").toLowerCase();
+  // Landing finishes at ~72% of shot so bird settles onto perch cleanly
+  const moveSpan = act === "land" ? safeDur * 0.75 : safeDur;
+  const u = clamp01(Number(localT || 0) / Math.max(0.12, moveSpan));
+  const eased = act === "land" ? (1 - Math.pow(1 - u, 2.4)) : act === "takeoff" ? Math.pow(u, 1.8) : u;
+
+  const arcY = Number.isFinite(Number(actor?.arcY)) ? Number(actor.arcY) : (hasToY ? -36 : -22);
+  const parabola = 4 * eased * (1 - eased) * arcY;
+  const dParabolaDu = 4 * (1 - 2 * eased) * arcY;
+
+  const x = lerp(x0, x1, eased);
+  const y = lerp(y0, y1, eased) + parabola;
+  const moving = Number(localT || 0) < moveSpan;
+  const vx = moving ? (x1 - x0) / moveSpan : 0;
+  const vy = moving ? ((y1 - y0) + dParabolaDu) / moveSpan : 0;
+  const rawAngle = moving && (Math.abs(vx) > 2 || Math.abs(vy) > 2)
+    ? (Math.atan2(vy, Math.abs(vx)) * 180) / Math.PI
+    : 0;
+  const angleDeg = Math.max(-34, Math.min(34, rawAngle));
+  return { x, y, vx, vy, angleDeg, progress: u, landed: act === "land" && u >= 0.99 };
+}
+
+/**
+ * Render an articulated pure-vector Flyer (`species: "swallow" | "dove" | "raven"`).
+ */
+export function renderFlyerEntitySvg({
+  x = 640,
+  y = 360,
+  scale = 1,
+  facing = 1,
+  action = "fly",
+  t = 0,
+  speechLevel = 0,
+  expr = "neutral",
+  gaze = "center",
+  prop = "",
+  angleDeg = 0,
+  landed = false,
+  rimColor = "",
+  ambientShade = 0,
+  spec = {},
+}) {
+  const uid = `fly${++__entityUid}`;
+  const species = String(spec.species || "swallow").toLowerCase();
+  const act = landed ? "perch" : String(action || "perch").toLowerCase();
+  const isFlying = /fly|glide|hover|pluck|takeoff|swoop/.test(act) || (act === "land" && !landed);
+  const isHover = /hover|pluck/.test(act) || (act === "land" && !landed);
+  const isGlide = act === "glide";
+
+  const backCol = spec.colors?.top || (species === "dove" ? "#eef3fa" : species === "raven" ? "#171a26" : "#182b4d");
+  const backHi = spec.hairHi || (species === "dove" ? "#ffffff" : species === "raven" ? "#2e354d" : "#2f4f85");
+  const bellyCol = spec.colors?.skin || (species === "raven" ? "#232738" : "#f6f2e9");
+  const throatCol = spec.colors?.accent || (species === "dove" ? "#d9e2f0" : species === "raven" ? "#39304a" : "#c84630");
+  const lineCol = spec.lineCol || "#1e1620";
+  const sf = facing < 0 ? -1 : 1;
+
+  const wingFreq = isHover ? 19.0 : isGlide ? 3.2 : 13.5;
+  const flap = isGlide ? 0.35 + 0.12 * Math.sin(t * wingFreq) : Math.sin(t * wingFreq);
+  const beakOpen = speechLevel > 0.06 ? Math.min(1, speechLevel) * 7.5 : 0;
+  const headTilt = gaze === "up" ? -18 : gaze === "down" ? 14 : (act === "perch" ? Math.sin(t * 2.4) * 4 : 0);
+  const hasRuby = prop === "ruby" || spec.hasRubyInBeak;
+
+  const rubySvg = hasRuby
+    ? `<g transform="translate(27, ${2 + beakOpen * 0.3})">
+        <polygon points="0,-7 6,-2 4,6 -4,6 -6,-2" fill="#e01138" stroke="#590414" stroke-width="1.1"/>
+        <polygon points="0,-7 5,-2 0,2 -3,-2" fill="#ff758f" opacity="0.85"/>
+        <circle cx="-1.5" cy="-2.5" r="1.4" fill="#ffffff"/>
+      </g>`
+    : "";
+
+  const defs = `<defs>
+    <linearGradient id="${uid}_back" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="${backHi}"/><stop offset="55%" stop-color="${backCol}"/><stop offset="100%" stop-color="#0c1528"/>
+    </linearGradient>
+    <linearGradient id="${uid}_wing" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="${backHi}"/><stop offset="100%" stop-color="#0d172c"/>
+    </linearGradient>
+  </defs>`;
+
+  let bodyMarkup = "";
+  if (isFlying) {
+    // Aerodynamic flying swallow with swept forked tail & dual articulated flapping wings
+    const wingY = (-flap * 34).toFixed(1);
+    const farWingY = (-flap * 26 - 7).toFixed(1);
+    const wingMidY = (-flap * 18 - 8).toFixed(1);
+    const bodyBob = (flap * -2.8).toFixed(1);
+    const tilt = isHover ? -16 : angleDeg;
+    bodyMarkup = `<g transform="translate(0, ${bodyBob}) rotate(${tilt.toFixed(1)})">
+      <!-- Far Wing (behind body) -->
+      <path d="M -4,-4 Q 6,${farWingY} -22,${(Number(farWingY) * 1.15).toFixed(1)} Q -18,${(Number(farWingY) * 0.5).toFixed(1)} -12,0 Z" fill="#101d36" stroke="${lineCol}" stroke-width="1.2"/>
+      <!-- Signature Forked Swallow Tail Streamers -->
+      <path d="M -18,1 L -54,-11 L -34,1 L -56,12 L -18,5 Z" fill="url(#${uid}_back)" stroke="${lineCol}" stroke-width="1.3" stroke-linejoin="round"/>
+      <!-- Sleek Streamlined Belly & Back -->
+      <path d="M -22,2 C -12,-9 8,-10 20,-3 C 16,8 -4,11 -22,4 Z" fill="${bellyCol}" stroke="${lineCol}" stroke-width="1.3"/>
+      <path d="M -23,2 C -12,-10 10,-10 21,-3 C 8,-2 -6,0 -23,2 Z" fill="url(#${uid}_back)" stroke="${lineCol}" stroke-width="1.2"/>
+      <!-- Near Articulated Primary Wing -->
+      <path d="M -2,-2 Q 10,${wingMidY} -28,${wingY} Q -32,${(Number(wingY) * 0.55).toFixed(1)} -14,3 Z" fill="url(#${uid}_wing)" stroke="${lineCol}" stroke-width="1.4" stroke-linejoin="round"/>
+      <!-- Head, Russet Throat & Expressive Eye -->
+      <g transform="translate(18, -3) rotate(${(headTilt * 0.5).toFixed(1)})">
+        <circle cx="0" cy="0" r="8.2" fill="url(#${uid}_back)" stroke="${lineCol}" stroke-width="1.3"/>
+        <path d="M -1,1 C 3,1 7,3 7,6 C 3,8 -2,7 -4,4 Z" fill="${throatCol}"/>
+        <!-- Upper & Lower Beak -->
+        <polygon points="7,-2 17,0 7,1.5" fill="#231c21"/>
+        <polygon points="7,1.5 16,${(2.2 + beakOpen * 0.45).toFixed(1)} 6.5,${(3.2 + beakOpen * 0.3).toFixed(1)}" fill="#181217"/>
+        <circle cx="2.6" cy="-2.0" r="2.1" fill="#0d0e17"/>
+        <circle cx="3.3" cy="-2.7" r="0.8" fill="#ffffff"/>
+        ${rubySvg}
+      </g>
+    </g>`;
+  } else {
+    // Perched swallow: delicate talons gripping (0,0), folded wing primaries, forked tail resting down, lively head turns!
+    const shiver = act === "shiver" ? Math.sin(t * 28) * 1.4 : 0;
+    const breath = Math.sin(t * 3.8) * 0.7;
+    bodyMarkup = `<g transform="translate(${shiver.toFixed(1)}, 0)">
+      <!-- Delicate Bird Legs & Talons anchored precisely at y=0 perch -->
+      <path d="M -3,-11 L -2,0 M -5,0 L 2,0 M 3,-11 L 4,0 M 1,0 L 8,0" stroke="#2c2220" stroke-width="1.6" stroke-linecap="round"/>
+      <!-- Resting Forked Tail Extending Below Perch -->
+      <path d="M -12,-14 L -36,6 L -22,-5 L -32,12 L -9,-10 Z" fill="url(#${uid}_back)" stroke="${lineCol}" stroke-width="1.3" stroke-linejoin="round"/>
+      <!-- Cream Breast & Rounded Perched Body -->
+      <g transform="translate(0, ${breath.toFixed(2)})">
+        <ellipse cx="0" cy="-19" rx="13" ry="11" transform="rotate(-24 0 -19)" fill="${bellyCol}" stroke="${lineCol}" stroke-width="1.35"/>
+        <!-- Folded Indigo Wing Primaries -->
+        <path d="M -13,-14 C -8,-28 6,-30 11,-24 C 4,-15 -8,-10 -18,-8 Z" fill="url(#${uid}_wing)" stroke="${lineCol}" stroke-width="1.4"/>
+        <!-- Head, Russet Chin, Eye & Speaking Beak -->
+        <g transform="translate(8, -30) rotate(${headTilt.toFixed(1)})">
+          <circle cx="0" cy="0" r="8.6" fill="url(#${uid}_back)" stroke="${lineCol}" stroke-width="1.35"/>
+          <path d="M -1,2 C 4,1 8,3 8,7 C 4,9 -2,8 -4,5 Z" fill="${throatCol}"/>
+          <polygon points="7.5,-2 17.5,-0.5 7.5,1.5" fill="#231c21"/>
+          <polygon points="7.2,1.5 16.5,${(2.2 + beakOpen * 0.5).toFixed(1)} 6.8,${(3.4 + beakOpen * 0.35).toFixed(1)}" fill="#181217"/>
+          <circle cx="2.8" cy="-2.2" r="2.3" fill="#0d0e17"/>
+          <circle cx="3.5" cy="-2.9" r="0.85" fill="#ffffff"/>
+          ${rimColor ? `<path d="M -6,-7 Q 1,-10 7,-5" fill="none" stroke="${rimColor}" stroke-width="1.4" opacity="0.65" stroke-linecap="round"/>` : ""}
+          ${rubySvg}
+        </g>
+      </g>
+    </g>`;
+  }
+
+  const shadeOverlay = ambientShade > 0.02
+    ? `<g opacity="${Math.min(0.45, ambientShade).toFixed(2)}"><circle cx="0" cy="-16" r="1" fill="none"/></g>`
+    : "";
+
+  return `<g transform="translate(${x.toFixed(1)}, ${y.toFixed(1)}) scale(${(sf * scale).toFixed(3)}, ${scale.toFixed(3)})">
+    ${defs}${bodyMarkup}${shadeOverlay}
+  </g>`;
+}
+
+/**
+ * Render a Monumental Statue Entity (`rigType: "statue"` — e.g. Gilded Happy Prince).
+ * Strictly enforces statue physics:
+ *   - 0 chest breathing, 0 body bobbing, 0 cape flutter, 0 random blinking, 0 cartoon mouth flapping!
+ *   - Expresses speech & emotion through subtle golden aura resonance, sapphire eye gleam, and rolling crystal teardrops!
+ */
+export function renderStatueEntitySvg({
+  x = 640,
+  y = 560,
+  scale = 1,
+  view = "three_quarter",
+  facing = 1,
+  t = 0,
+  speechLevel = 0,
+  expr = "solemn",
+  gaze = "down",
+  rimColor = "#ffe599",
+  spec = {},
+}) {
+  const uid = `st${++__entityUid}`;
+  const isSide = view === "side";
+  const isThreeQ = view === "three_quarter";
+  const sf = facing < 0 ? -1 : 1;
+  const ex = String(expr || "solemn").toLowerCase();
+  const isWeeping = Boolean(spec.weeping) || /tear|weep|cry|sad|sorrow/.test(ex);
+  const hasSapphires = spec.hasSapphires !== false;
+  const hasSwordRuby = spec.hasSwordRuby !== false;
+  const hasPedestal = spec.hasPedestal !== false;
+
+  const goldLight = spec.hairHi || "#fff0a6";
+  const goldMid = spec.colors?.skin || "#f0c248";
+  const goldDeep = spec.colors?.topShadow || "#a87616";
+  const lineCol = "#3d2808";
+  const resonance = speechLevel > 0.05 ? 0.14 + speechLevel * 0.24 : 0.06 + 0.04 * Math.sin(t * 2.0);
+  const shimmerX = -18 + ((t * 16) % 56);
+
+  const gStr = String(gaze || "down").toLowerCase();
+  const gx = gStr.includes("left") ? -1.4 : gStr.includes("right") ? 1.4 : 0;
+  const gy = gStr.includes("down") ? 1.3 : gStr.includes("up") ? -1.2 : 0;
+
+  // Continuous rolling crystal teardrops down the gilded cheeks when weeping!
+  const renderRollingTear = (startX, startY, phaseOffset) => {
+    if (!isWeeping) return "";
+    const cycle = (t * 0.58 + phaseOffset) % 1;
+    const ty = startY + cycle * 28;
+    const op = cycle < 0.15 ? cycle / 0.15 : cycle > 0.85 ? (1 - cycle) / 0.15 : 0.92;
+    const rScale = 0.75 + 0.35 * Math.sin(cycle * Math.PI);
+    return `<g transform="translate(${startX.toFixed(1)}, ${ty.toFixed(1)}) scale(${rScale.toFixed(2)})" opacity="${op.toFixed(2)}">
+      <path d="M 0,-5 C 3,-1 3.8,3 0,5.2 C -3.8,3 -3,-1 0,-5 Z" fill="#bfe8ff" stroke="#4a8db8" stroke-width="0.7"/>
+      <circle cx="-0.9" cy="1.0" r="1.1" fill="#ffffff"/>
+    </g>`;
+  };
+
+  const renderSapphireEye = (cx, cy, rx) => {
+    if (!hasSapphires) {
+      // Plucked hollow lead eye socket (for later acts!)
+      return `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="4.6" fill="#3a3d47" stroke="${lineCol}" stroke-width="1.3"/>`;
+    }
+    return `<g>
+      <ellipse cx="${cx}" cy="${cy}" rx="${(rx * 1.15).toFixed(1)}" ry="5.4" fill="#e8f3ff" stroke="${lineCol}" stroke-width="1.2"/>
+      <polygon points="${cx + gx},${cy - 4.4 + gy} ${cx + rx * 0.88 + gx},${cy + gy} ${cx + gx},${cy + 4.4 + gy} ${cx - rx * 0.88 + gx},${cy + gy}" fill="#1b62db" stroke="#0b2d78" stroke-width="0.8"/>
+      <polygon points="${cx + gx},${cy - 2.4 + gy} ${cx + rx * 0.45 + gx},${cy + gy} ${cx + gx},${cy + 2.4 + gy} ${cx - rx * 0.45 + gx},${cy + gy}" fill="#6eb2ff"/>
+      <circle cx="${(cx + 1.4 + gx).toFixed(1)}" cy="${(cy - 1.5 + gy).toFixed(1)}" r="1.3" fill="#ffffff"/>
+    </g>`;
+  };
+
+  const fx = isThreeQ ? 5 : 0;
+  const eyesMarkup = isSide
+    ? renderSapphireEye(17, -196, 4.2) + renderRollingTear(18, -189, 0.0)
+    : renderSapphireEye(-11 + fx, -196, 4.6) + renderSapphireEye(12 + fx * 0.7, -196, isThreeQ ? 4.0 : 4.6)
+      + renderRollingTear(-11 + fx, -189, 0.0) + renderRollingTear(13 + fx * 0.7, -189, 0.48);
+
+  const pedestalSvg = hasPedestal
+    ? `<g id="${uid}_plinth">
+        <rect x="-54" y="0" width="108" height="16" rx="2" fill="#d9cbb8" stroke="#5c4f42" stroke-width="1.6"/>
+        <rect x="-46" y="16" width="92" height="140" fill="#cbbba6" stroke="#5c4f42" stroke-width="1.6"/>
+        <line x1="-26" y1="22" x2="-26" y2="150" stroke="#9e8d79" stroke-width="2"/>
+        <line x1="0" y1="22" x2="0" y2="150" stroke="#9e8d79" stroke-width="2"/>
+        <line x1="26" y1="22" x2="26" y2="150" stroke="#9e8d79" stroke-width="2"/>
+      </g>`
+    : "";
+
+  const swordHiltSvg = `<g transform="translate(${isSide ? -4 : -28}, -92) rotate(14)">
+    <!-- Ceremonial Gilded Sword Scabbard & Crossguard -->
+    <rect x="-3.5" y="0" width="7" height="68" rx="2" fill="url(#${uid}_goldDark)" stroke="${lineCol}" stroke-width="1.3"/>
+    <rect x="-13" y="-3" width="26" height="5.5" rx="2" fill="url(#${uid}_gold)" stroke="${lineCol}" stroke-width="1.3"/>
+    <rect x="-3" y="-17" width="6" height="14" rx="1.5" fill="url(#${uid}_goldDark)" stroke="${lineCol}" stroke-width="1.2"/>
+    ${hasSwordRuby
+      ? `<g transform="translate(0, -21)">
+          <circle cx="0" cy="0" r="10" fill="#ff2a55" opacity="${(0.22 + 0.14 * Math.sin(t * 3.4)).toFixed(2)}"/>
+          <polygon points="0,-7.5 6.8,-2 4.5,6.5 -4.5,6.5 -6.8,-2" fill="#d40e32" stroke="#4d0311" stroke-width="1.2"/>
+          <polygon points="0,-7.5 5,-2 0,2.5 -3.5,-2" fill="#ff7a93" opacity="0.88"/>
+          <circle cx="-1.8" cy="-2.5" r="1.5" fill="#ffffff"/>
+        </g>`
+      : `<circle cx="0" cy="-20" r="5.2" fill="#4a3714" stroke="${lineCol}" stroke-width="1.3"/>`}
+  </g>`;
+
+  return `<g transform="translate(${x.toFixed(1)}, ${y.toFixed(1)}) scale(${(sf * scale).toFixed(3)}, ${scale.toFixed(3)})">
+    <defs>
+      <linearGradient id="${uid}_gold" x1="0" y1="0" x2="1" y2="0.4">
+        <stop offset="0%" stop-color="${goldDeep}"/>
+        <stop offset="38%" stop-color="${goldMid}"/>
+        <stop offset="68%" stop-color="${goldLight}"/>
+        <stop offset="100%" stop-color="${goldDeep}"/>
+      </linearGradient>
+      <linearGradient id="${uid}_goldDark" x1="0" y1="0" x2="1" y2="0.8">
+        <stop offset="0%" stop-color="#78510a"/>
+        <stop offset="52%" stop-color="${goldMid}"/>
+        <stop offset="100%" stop-color="#5e3e06"/>
+      </linearGradient>
+      <radialGradient id="${uid}_aura" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="#ffe899" stop-opacity="${resonance.toFixed(2)}"/>
+        <stop offset="100%" stop-color="#ffe899" stop-opacity="0"/>
+      </radialGradient>
+    </defs>
+    ${pedestalSvg}
+    <!-- Telepathic Golden Heart Resonance Halo (replaces cartoon flapping jaw when speaking!) -->
+    <circle cx="0" cy="-148" r="95" fill="url(#${uid}_aura)"/>
+    <!-- Rigid Sculpted Gilded Cloak (0 wind flutter — carved metal drapery!) -->
+    <path d="M -30,-166 C -52,-120 -56,-52 -48,-4 L 42,-4 C 46,-54 42,-120 28,-166 Z" fill="url(#${uid}_goldDark)" stroke="${lineCol}" stroke-width="1.7" stroke-linejoin="round"/>
+    <!-- Gilded Boots Fastened Forever to Plinth at y=0 -->
+    <path d="M -22,-66 L -18,0 L -4,0 L -6,-66 Z M 6,-66 L 5,0 L 20,0 L 18,-66 Z" fill="url(#${uid}_gold)" stroke="${lineCol}" stroke-width="1.5"/>
+    <rect x="-23" y="-6" width="21" height="6" rx="2" fill="${goldDeep}" stroke="${lineCol}" stroke-width="1.3"/>
+    <rect x="3" y="-6" width="21" height="6" rx="2" fill="${goldDeep}" stroke="${lineCol}" stroke-width="1.3"/>
+    <!-- Sculpted Gilded Royal Tunic & Gold-Leaf Seam Lines -->
+    <path d="M -28,-166 L 26,-166 L 32,-64 L -32,-64 Z" fill="url(#${uid}_gold)" stroke="${lineCol}" stroke-width="1.6" stroke-linejoin="round"/>
+    <line x1="0" y1="-164" x2="0" y2="-64" stroke="${lineCol}" stroke-width="1.1" opacity="0.55"/>
+    <line x1="-26" y1="-114" x2="26" y2="-114" stroke="${goldDeep}" stroke-width="3.5"/>
+    <!-- Rigid Sculpted Arms (Right hand resting calmly on sword pommel, Left arm poised serenely) -->
+    <path d="M -28,-162 L -38,-112 L -28,-96 L -20,-102 L -20,-152 Z" fill="url(#${uid}_gold)" stroke="${lineCol}" stroke-width="1.5"/>
+    <path d="M 26,-162 L 35,-112 L 26,-88 L 18,-92 L 19,-152 Z" fill="url(#${uid}_gold)" stroke="${lineCol}" stroke-width="1.5"/>
+    ${swordHiltSvg}
+    <!-- Neck & Sculpted Gilded Prince Head (0 head bob, fixed solemn tilt) -->
+    <rect x="-7" y="-180" width="14" height="18" rx="4" fill="url(#${uid}_gold)" stroke="${lineCol}" stroke-width="1.3"/>
+    <path d="${isSide ? "M -14,-218 C 12,-222 28,-208 27,-186 C 26,-170 12,-162 -6,-164 C -20,-166 -24,-182 -22,-198 Z" : `M -26,-202 C -26,-222 -14,-228 ${fx * 0.3},-228 C ${14 + fx * 0.3},-228 26,-222 26,-202 C 26,-180 15,-164 0,-163 C -15,-164 -26,-180 -26,-202 Z`}" fill="url(#${uid}_gold)" stroke="${lineCol}" stroke-width="1.6"/>
+    <!-- Subtle Metallic Foil Shimmer Band -->
+    <line x1="${shimmerX.toFixed(1)}" y1="-160" x2="${(shimmerX + 12).toFixed(1)}" y2="-70" stroke="#ffffff" stroke-width="2.2" opacity="0.18" stroke-linecap="round"/>
+    <!-- Sculpted Golden Curls & Royal Crown -->
+    <path d="M -28,-204 C -28,-228 -12,-236 0,-236 C 12,-236 28,-228 28,-204 C 18,-215 8,-218 0,-210 C -8,-218 -18,-215 -28,-204 Z" fill="url(#${uid}_goldDark)" stroke="${lineCol}" stroke-width="1.4"/>
+    <path d="M -20,-226 L -16,-244 L -7,-233 L 0,-249 L 7,-233 L 16,-244 L 20,-226 Z" fill="${goldLight}" stroke="${lineCol}" stroke-width="1.4"/>
+    ${eyesMarkup}
+    <!-- Serene Engraved Statue Nose & Closed Melancholic Lips (NEVER flaps open!) -->
+    <path d="${isSide ? "M 24,-198 L 29,-190 L 24,-187" : `M ${fx * 0.7},-195 L ${fx * 0.7 + 2},-187 L ${fx * 0.7 - 1},-186`}" fill="none" stroke="${lineCol}" stroke-width="1.3" stroke-linecap="round"/>
+    <path d="${isSide ? "M 16,-178 Q 21,-180 25,-177" : `M ${-6 + fx * 0.7},-177 Q ${fx * 0.7},-179.5 ${6 + fx * 0.7},-177`}" fill="none" stroke="${lineCol}" stroke-width="1.5" stroke-linecap="round"/>
+    ${rimColor ? `<path d="M 20,-224 C 30,-206 30,-182 22,-166" fill="none" stroke="${rimColor}" stroke-width="2.0" opacity="0.55" stroke-linecap="round"/>` : ""}
+  </g>`;
+}
+
+/**
+ * Render an Articulated Prop/Sci-Fi Rig (`rigType: "prop_rig"` — radar dishes, probes, custom SVG parts).
+ */
+export function renderPropRigEntitySvg({
+  x = 640,
+  y = 560,
+  scale = 1,
+  t = 0,
+  action = "idle",
+  spec = {},
+}) {
+  const uid = `pr${++__entityUid}`;
+  const subtype = String(spec.subtype || "radar_dish").toLowerCase();
+  if (spec.customParts?.bodySvg) {
+    const rot = action === "spin" ? (t * 45) % 360 : Math.sin(t * 1.8) * 3;
+    return `<g transform="translate(${x.toFixed(1)}, ${y.toFixed(1)}) scale(${scale.toFixed(3)}) rotate(${rot.toFixed(1)})">${spec.customParts.bodySvg}</g>`;
+  }
+  if (subtype === "droplet_probe") {
+    const hoverY = Math.sin(t * 2.6) * 8;
+    return `<g transform="translate(${x.toFixed(1)}, ${(y + hoverY).toFixed(1)}) scale(${scale.toFixed(3)})">
+      <defs>
+        <linearGradient id="${uid}_chrome" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#ffffff"/><stop offset="45%" stop-color="#9ec5eb"/><stop offset="75%" stop-color="#1c2b42"/><stop offset="100%" stop-color="#d8ecff"/>
+        </linearGradient>
+      </defs>
+      <path d="M -52,0 C -52,-24 -18,-30 16,-14 C 42,-3 68,0 82,0 C 68,0 42,3 16,14 C -18,30 -52,24 -52,0 Z" fill="url(#${uid}_chrome)" stroke="#5c7fa6" stroke-width="1.2"/>
+      <ellipse cx="-24" cy="-9" rx="18" ry="5" fill="#ffffff" opacity="0.85"/>
+    </g>`;
+  }
+  // Default: Articulated Radio Telescope Dish (`radar_dish`)
+  const dishSweep = -24 + Math.sin(t * 0.45) * 14;
+  return `<g transform="translate(${x.toFixed(1)}, ${y.toFixed(1)}) scale(${scale.toFixed(3)})">
+    <polygon points="-38,0 -14,-92 14,-92 38,0" fill="#253042" stroke="#111722" stroke-width="2"/>
+    <line x1="-26" y1="-32" x2="22" y2="-64" stroke="#425470" stroke-width="2.2"/>
+    <line x1="26" y1="-32" x2="-22" y2="-64" stroke="#425470" stroke-width="2.2"/>
+    <g transform="translate(0, -96) rotate(${dishSweep.toFixed(1)})">
+      <path d="M -86,-36 Q 0,34 86,-36 Z" fill="#dce6f2" stroke="#1a2436" stroke-width="2.2"/>
+      <line x1="-58" y1="-26" x2="0" y2="-82" stroke="#536884" stroke-width="2"/>
+      <line x1="58" y1="-26" x2="0" y2="-82" stroke="#536884" stroke-width="2"/>
+      <circle cx="0" cy="-84" r="4.5" fill="#ff3355"/>
+    </g>
+  </g>`;
+}

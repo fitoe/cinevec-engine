@@ -13,6 +13,7 @@ export const PROP_SCALE_REGISTRY = {
   lantern: { scaleInHeads: 0.55, minH: 0.40, maxH: 0.75, label: "Iron & glass lantern" },
   apple: { scaleInHeads: 0.26, minH: 0.20, maxH: 0.35, label: "Apple" },
   poison_comb: { scaleInHeads: 0.38, minH: 0.28, maxH: 0.55, label: "Jeweled ornate poisoned comb" },
+  ruby: { scaleInHeads: 0.22, minH: 0.14, maxH: 0.36, label: "Faceted crimson sword-hilt ruby" },
 };
 
 export function renderHandSocketPropSvg(propKind, sideSign, uid, worldArmDeg = 0) {

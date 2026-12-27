@@ -127,14 +127,30 @@ export function runDeterministicFactCheck(plan, spine = null) {
     }
   }
 
-  // Axis 3 · FACT-ANATOMY: Every cast member's headKind must render complete hairline/cowl (zero baldness!)
+  // Axis 3 · FACT-ANATOMY & FACT-ENTITY-SPECIES: Validate rig anatomy and prevent non-human characters (birds/statues) from using humanoid boy/girl dolls!
   let castChecked = 0;
   for (const [cid, spec] of Object.entries(cast)) {
     castChecked++;
-    const sampleSvg = renderHighCraftActorSvg({ x: 640, y: 580, scale: 1, view: "three_quarter", facing: 1, action: "idle", spec });
-    const hasForeheadCoverage = /M -4[02],-16|M -36,-2[02]|M -42,-16|hatSvg|#234730|#23103c/.test(sampleSvg);
-    if (!hasForeheadCoverage) {
-      violations.push(`[FACT-ANATOMY] Cast '${cid}' (headKind=${spec.headKind || "default"}) appears missing forehead hairline/cowl coverage (bald-head regression).`);
+    const rigType = spec.rigType || "humanoid";
+    const nameRoleHint = `${cid} ${spec.name || ""} ${spec.role || ""}`.toLowerCase();
+    if (rigType === "humanoid" && /(燕子|小鸟|白鸽|乌鸦|雄鹰|swallow|sparrow|dove|raven|bird)/.test(nameRoleHint)) {
+      violations.push(`[FACT-ENTITY-SPECIES] Cast '${cid}' (${spec.name || cid}) is an avian/bird character but uses humanoid rigType — set rigType: 'flyer'!`);
+      continue;
+    }
+    if (rigType === "humanoid" && /(雕像|铜像|石像|金像|statue)/.test(`${spec.role || ""}`)) {
+      violations.push(`[FACT-ENTITY-SPECIES] Cast '${cid}' (${spec.name || cid}) is a statue but uses breathing/blinking humanoid rigType — set rigType: 'statue'!`);
+      continue;
+    }
+    const sampleSvg = renderHighCraftActorSvg({ x: 640, y: 580, scale: 1, view: "three_quarter", facing: 1, action: rigType === "flyer" ? "perch" : "idle", spec });
+    if (rigType === "flyer" || rigType === "statue" || rigType === "prop_rig") {
+      if (!sampleSvg || sampleSvg.length < 250 || sampleSvg.includes("NaN")) {
+        violations.push(`[FACT-ANATOMY] Non-humanoid cast '${cid}' (rigType=${rigType}) failed clean SVG rendering.`);
+      }
+    } else {
+      const hasForeheadCoverage = /M -4[02],-16|M -36,-2[02]|M -42,-16|hatSvg|#234730|#23103c/.test(sampleSvg);
+      if (!hasForeheadCoverage) {
+        violations.push(`[FACT-ANATOMY] Cast '${cid}' (headKind=${spec.headKind || "default"}) appears missing forehead hairline/cowl coverage (bald-head regression).`);
+      }
     }
   }
 
@@ -186,7 +202,11 @@ export function runDeterministicFactCheck(plan, spine = null) {
             }
           }
         }
-      } else if (a.toX !== undefined && Math.abs(Number(a.toX) - Number(a.x)) >= 5) {
+      } else if (
+        (a.rigType || cast[a.cast_id]?.rigType || "humanoid") === "humanoid"
+        && !/fly|glide|land|takeoff|hover/.test(String(a.action || ""))
+        && a.toX !== undefined && Math.abs(Number(a.toX) - Number(a.x)) >= 5
+      ) {
         locoChecked++;
         violations.push(`[FACT-LOCOMOTION] Shot ${s.id} standing actor '${a.cast_id}' has horizontal toX (${a.x}->${a.toX}) without walk/run action — causes foot-sliding!`);
       }

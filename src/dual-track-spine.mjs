@@ -276,6 +276,11 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
       }
       if (Number.isFinite(a.toX)) out.toX = a.toX;
       if (Number.isFinite(a.toY)) out.toY = a.toY;
+      if (Number.isFinite(a.arcY)) out.arcY = a.arcY;
+      if (a.rigType || cast[cast_id]?.rigType) out.rigType = a.rigType || cast[cast_id].rigType;
+      if (a.hasSwordRuby !== undefined) out.hasSwordRuby = Boolean(a.hasSwordRuby);
+      if (a.hasSapphires !== undefined) out.hasSapphires = Boolean(a.hasSapphires);
+      if (a.weeping !== undefined) out.weeping = Boolean(a.weeping);
       return out;
     });
   };
@@ -344,6 +349,7 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
       focus_y: Number.isFinite(spec.focus_y) ? spec.focus_y : (size === "CU" ? 368 : size === "OTS" ? 362 : 365),
       ...(spec.ots_actor ? { ots_actor: spec.ots_actor, ots_side: spec.ots_side || "left" } : {}),
       ...(spec.fg_occluder ? { fg_occluder: spec.fg_occluder } : {}),
+      ...(spec.camera_angle ? { camera_angle: spec.camera_angle } : /(low|upward)/i.test(`${spec.stage_plate || ""} ${stage_id}`) ? { camera_angle: "low_angle" } : /(high|canopy|downward)/i.test(`${spec.stage_plate || ""} ${stage_id}`) ? { camera_angle: "high_angle" } : {}),
       ...(spec.rim_color ? { rim_color: spec.rim_color } : {}),
       ...(spec.interior !== undefined ? { interior: Boolean(spec.interior) } : isInterior ? { interior: true } : {}),
       ...(weatherClip ? { weather_clip: weatherClip } : {}),

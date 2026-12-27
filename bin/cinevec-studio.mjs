@@ -44,6 +44,7 @@ import {
 import { compileStoryIrToDirectorPlan } from "../src/story-ir-compiler.mjs";
 import { resolveRoleModel, describeModelRoutingTable } from "../src/studio-model-tiers.mjs";
 import { createCreativeBibleTemplate, loadAndGateCreativeBible, approveCreativeBible } from "../src/creative-bible.mjs";
+import { validateSoundscapeAsset } from "../src/soundscape-library.mjs";
 import { syncStoryIrAudio } from "../src/audio-first-sync.mjs";
 import {
   auditProductionContinuity,
@@ -442,14 +443,8 @@ export function generateDirectorEntry(prodDir, outEntryPath) {
     const isInsert = s.size === "ECU" || s.type === "insert" || s.grammar === "INSERT_ECU";
     const mood = s.mood || resolveMoodKey(s.stage_preset || "", s.stage_id || "", s.atmosphere || "");
 
-    if (s.grammar === "EYES_ECU") {
-      const hero = (s.actors && s.actors[0]) || {};
-      const heroSpec = (hero.cast_id && castMap[hero.cast_id]) || {};
-      const rim = resolveMoodRimColor(mood, s.grade || "");
-      stageSvgs[s.id] = renderEyesEcuSvg(heroSpec, hero.expr || "neutral", hero.gaze || "center", s.id, rim);
-      foreSvgs[s.id] = "";
-    } else if (s.grammar === "PORTRAIT_CU" || (s.size === "CU" && !isInsert)) {
-      // Scene-Matched Depth-of-Field Portrait Close-Up: softly blends real stage architecture behind bokeh wash!
+    if ((s.grammar === "EYES_ECU" && !s.svg) || s.grammar === "PORTRAIT_CU" || (s.size === "CU" && !isInsert)) {
+      // Scene-Matched Depth-of-Field Close-Up / Eyes ECU: uses real stage architecture (NEVER the legacy full-screen flesh-wall renderEyesEcuSvg!)
       const plateCandidates = [
         s.stage_plate ? path.join(abs, "stages", `${s.stage_plate}.svg`) : "",
         s.stage_id ? path.join(abs, "stages", `${s.stage_id}.svg`) : "",
@@ -458,7 +453,8 @@ export function generateDirectorEntry(prodDir, outEntryPath) {
       const bokeh = renderPortraitBokehBackdropSvg(mood, s.id);
       if (plateFp) {
         const scopedPlate = scopeShotSvgIds(fs.readFileSync(plateFp, "utf8"), `${s.id}_cu`);
-        stageSvgs[s.id] = `<g transform="translate(640,360) scale(1.18) translate(-640,-360)">${scopedPlate}</g><g opacity="0.22">${bokeh}</g>${renderVolumetricLightBeamsSvg(mood, s.id)}`;
+        const cuScale = s.grammar === "EYES_ECU" ? "1.28" : "1.18";
+        stageSvgs[s.id] = `<g transform="translate(640,360) scale(${cuScale}) translate(-640,-360)">${scopedPlate}</g><g opacity="0.18">${bokeh}</g>`;
       } else {
         stageSvgs[s.id] = bokeh;
       }
@@ -477,20 +473,21 @@ export function generateDirectorEntry(prodDir, outEntryPath) {
         : s.stage_preset
         ? renderStagePresetSvg(s.stage_preset, { ...(s.stage_params || {}), uid: s.id })
         : `<rect width="1280" height="720" fill="#101a30"/>`;
+      const presetBeams = fp ? "" : renderVolumetricLightBeamsSvg(mood, s.id);
 
       if (s.grammar === "OTS_REVERSE" || s.size === "OTS") {
-        stageSvgs[s.id] = `<g opacity="0.82">${baseStage}</g><rect width="1280" height="720" fill="#070c18" opacity="0.22"/>${renderVolumetricLightBeamsSvg(mood, s.id)}`;
+        stageSvgs[s.id] = `<g opacity="0.86">${baseStage}</g><rect width="1280" height="720" fill="#070c18" opacity="0.18"/>${presetBeams}`;
         const otsSpec = (s.ots_actor && castMap[s.ots_actor]) || {};
         foreSvgs[s.id] = renderOtsForegroundSilhouetteSvg(otsSpec, s.ots_side || "left", s.id);
       } else if (s.grammar === "MIRROR_POV") {
-        stageSvgs[s.id] = `${baseStage}${renderVolumetricLightBeamsSvg(mood, s.id)}`;
+        stageSvgs[s.id] = `${baseStage}${presetBeams}`;
         foreSvgs[s.id] = renderMirrorPovFrameSvg(s.id, resolveMoodRimColor(mood, s.grade || "emerald_mirror"));
       } else if (s.grammar === "SILHOUETTE_BACKLIGHT") {
         stageSvgs[s.id] = `${baseStage}${renderSilhouetteBacklightOverlaySvg(mood, s.id)}`;
-        foreSvgs[s.id] = renderForegroundDepthFrameSvg(mood, s.id, s.fg_occluder || "");
+        foreSvgs[s.id] = fp ? "" : renderForegroundDepthFrameSvg(mood, s.id, s.fg_occluder || "");
       } else {
-        stageSvgs[s.id] = `${baseStage}${isInsert ? "" : renderVolumetricLightBeamsSvg(mood, s.id)}`;
-        foreSvgs[s.id] = isInsert ? "" : renderForegroundDepthFrameSvg(mood, s.id, s.fg_occluder || "");
+        stageSvgs[s.id] = `${baseStage}${isInsert ? "" : presetBeams}`;
+        foreSvgs[s.id] = (isInsert || (fp && !s.fg_occluder)) ? "" : renderForegroundDepthFrameSvg(mood, s.id, s.fg_occluder || "");
       }
     }
   }
@@ -499,6 +496,8 @@ import { AbsoluteFill, Audio, Sequence, useCurrentFrame, useVideoConfig } from "
 import { mountDirectorShell } from "@cinevec/engine/director-shell";
 import { evaluateSnappyCamera, renderHighCraftActorSvg, computeActorLocomotion, clamp01, lerp } from "@cinevec/engine/flat-vector-runtime";
 import { renderLivingStageMidgroundSvg, renderLivingStageForegroundSvg, renderActorCastShadowSvg, renderPureVectorOpticsOverlaySvg } from "@cinevec/engine/living-stage-fx";
+import { animateLivingSvgLayers } from "@cinevec/engine/living-svg-layers";
+import { computeDuckedTrackVolume } from "@cinevec/engine/soundscape-library";
 
 const PLAN = ${JSON.stringify(stagedPlan)};
 const STAGE_SVGS: Record<string, string> = ${JSON.stringify(stageSvgs)};
@@ -530,14 +529,6 @@ function renderAtmosphereSvg(kind: string, t: number): string {
       const pulse = 0.28 + 0.58 * (0.5 + 0.5 * Math.sin(t * 2.8 + i * 1.7));
       out += \`<circle cx="\${x.toFixed(1)}" cy="\${y.toFixed(1)}" r="\${(2.6 + (i % 3) * 1.3).toFixed(1)}" fill="#ffe89e" opacity="\${pulse.toFixed(2)}"/>\`;
     }
-  } else {
-    // Subtle floating golden dust motes in interior halls for 3-plane parallax depth
-    for (let i = 0; i < 14; i++) {
-      const x = ((i * 211 + t * (8 + (i % 3) * 4)) % 1280);
-      const y = 120 + ((i * 71 + Math.sin(t * 0.5 + i) * 24 + 520) % 520);
-      const pulse = 0.12 + 0.18 * (0.5 + 0.5 * Math.sin(t * 1.6 + i));
-      out += \`<circle cx="\${x.toFixed(1)}" cy="\${y.toFixed(1)}" r="\${(1.6 + (i % 3) * 0.9).toFixed(1)}" fill="#ffdca8" opacity="\${pulse.toFixed(2)}"/>\`;
-    }
   }
   return out;
 }
@@ -558,7 +549,11 @@ const StudioFilm: React.FC = () => {
   const lt = cur ? t - cur.start : 0;
   const d = cur?.dissolve_in ?? 0;
   const inDissolve = Boolean(prev && d > 0 && lt < d);
-  const bgmVol = cur?.bgm_mute ? 0.03 : activeV ? (PLAN.audio_tracks?.bgm?.duck_to ?? 0.11) : (PLAN.audio_tracks?.bgm?.volume ?? 0.24);
+  const bgmVol = computeDuckedTrackVolume(t, voices, {
+    volume: PLAN.audio_tracks?.bgm?.volume ?? 0.24,
+    duckTo: PLAN.audio_tracks?.bgm?.duck_to ?? 0.09,
+    muteShot: Boolean(cur?.bgm_mute),
+  });
 
   const renderLayer = (shot: any, localT: number, opacity: number) => {
     const dur = Math.max(0.1, shot.end - shot.start);
@@ -572,10 +567,18 @@ const StudioFilm: React.FC = () => {
     const shotWind = shot.atmosphere === "snow" ? 0.65 : shot.atmosphere === "fireflies" ? 0.38 : 0.22;
     const shotRim = shot.rim_color || (shot.grade === "emerald_mirror" ? "#2ef2a8" : shot.grade === "crimson_rage" ? "#ff6b81" : shot.grade === "golden_bloom" || shot.grade === "winter_warm" ? "#ffe299" : shot.mood === "winter_palace" ? "#b5dcff" : shot.mood === "royal_hall" ? "#c89eff" : shot.mood === "enchanted_forest" ? "#7be6e0" : "#9ec5ff");
     const isOtsShot = shot.grammar === "OTS_REVERSE" || shot.size === "OTS" || Boolean(shot.ots_actor);
-    const actorsMarkup = shot.grammar === "EYES_ECU" ? "" : (shot.actors || []).filter((a: any) => !(isOtsShot && shot.ots_actor && a.cast_id === shot.ots_actor)).map((a: any) => {
-      const spec = a.spec || cast[a.cast_id];
-      if (!spec) return "";
-      const loco = computeActorLocomotion(a, localT, dur);
+    const grade = shot.grade ? GRADE_TINTS[shot.grade] : null;
+    const ambientOp = (shot.grade === "night_moon" || shot.grade === "gothic_violet" || shot.grade === "forest_dusk") ? 0.22 : 0;
+    const actorsMarkup = (shot.svg && shot.grammar === "INSERT_ECU") ? "" : (shot.actors || []).filter((a: any) => !(isOtsShot && shot.ots_actor && a.cast_id === shot.ots_actor)).map((a: any) => {
+      const baseSpec = a.spec || cast[a.cast_id];
+      if (!baseSpec) return "";
+      const spec = {
+        ...baseSpec,
+        ...(a.hasSwordRuby !== undefined ? { hasSwordRuby: a.hasSwordRuby } : {}),
+        ...(a.hasSapphires !== undefined ? { hasSapphires: a.hasSapphires } : {}),
+        ...(a.weeping !== undefined ? { weeping: a.weeping } : {}),
+      };
+      const loco = computeActorLocomotion({ ...a, rigType: spec.rigType }, localT, dur);
       let sp = 0;
       if (activeV && activeV.speaker_cast_id === a.cast_id) {
         const relT = t - activeV.start;
@@ -590,7 +593,7 @@ const StudioFilm: React.FC = () => {
         }
       }
       const castShadow = PLAN.enable_living_fx ? renderActorCastShadowSvg(loco.x, loco.y, a.scale || 1, shot.interior ? 1 : -1) : "";
-      return castShadow + renderHighCraftActorSvg({ x: loco.x, y: loco.y, scale: a.scale || 1, view: a.view || "three_quarter", facing: a.facing ?? 1, action: a.action || a.pose || "idle", t: localT, speechLevel: sp, expr: a.expr || "neutral", gaze: a.gaze || "center", prop: a.prop || "", actingBeats: a.acting_beats, velocityX: loco.velX, walkDistPx: loco.walkDistPx, wind: shotWind, rimColor: shotRim, spec });
+      return castShadow + renderHighCraftActorSvg({ x: loco.x, y: loco.y, scale: a.scale || 1, view: a.view || "three_quarter", facing: a.facing ?? 1, action: a.action || a.pose || "idle", t: localT, speechLevel: sp, expr: a.expr || "neutral", gaze: a.gaze || "center", prop: a.prop || "", actingBeats: a.acting_beats, velocityX: loco.velX, walkDistPx: loco.walkDistPx, angleDeg: loco.angleDeg || 0, landed: Boolean(loco.landed), cameraAngle: shot.camera_angle || "eye_level", ambientTint: grade?.color || "", ambientOpacity: ambientOp, wind: shotWind, rimColor: shotRim, spec });
     }).join("");
     const shotSeed = (Number(String(shot.id || "1").replace(/\D/g, "")) || 1);
     const isHeroCard = Boolean(shot.svg) || shot.grammar === "EYES_ECU";
@@ -604,7 +607,6 @@ const StudioFilm: React.FC = () => {
     const clipId = \`wclip_\${shot.id}\`;
     const isOts = shot.grammar === "OTS_REVERSE" || shot.size === "OTS" || Boolean(shot.ots_actor);
     const otsForeTransform = \`translate(\${(-cam.tx * 0.45).toFixed(1)},\${(-cam.ty * 0.35).toFixed(1)})\`;
-    const grade = shot.grade ? GRADE_TINTS[shot.grade] : null;
     const mirrorPulseOp = shot.mirror_pulse ? (0.13 + 0.11 * Math.sin(t * 4.5)) : 0;
     const flashOp = shot.flash_color && localT < 0.24 ? (1 - localT / 0.24) * 0.42 : 0;
     const blackFadeIn = shot.fade_in_black && localT < shot.fade_in_black ? 1 - clamp01(localT / shot.fade_in_black) : 0;
@@ -620,12 +622,12 @@ const StudioFilm: React.FC = () => {
             </clipPath>
           </defs>
         )}
-        <g transform={cam.bgTransform} dangerouslySetInnerHTML={{ __html: (STAGE_SVGS[shot.id] || "") + livingMid }} />
+        <g transform={cam.bgTransform} dangerouslySetInnerHTML={{ __html: animateLivingSvgLayers(STAGE_SVGS[shot.id] || "", t, cam) + livingMid }} />
         {isInteriorWeather && clip && (
           <g transform={cam.bgTransform} clipPath={\`url(#\${clipId})\`} dangerouslySetInnerHTML={{ __html: fxMarkup }} />
         )}
         <g transform={cam.fgTransform} style={shot.grammar === "SILHOUETTE_BACKLIGHT" ? { filter: \`brightness(0.18) contrast(1.45) drop-shadow(0 0 10px \${shotRim})\` } : undefined} dangerouslySetInnerHTML={{ __html: actorsMarkup }} />
-        <g transform={isOts ? otsForeTransform : (shot.grammar === "MIRROR_POV" ? "" : cam.foreTransform)} dangerouslySetInnerHTML={{ __html: (FORE_SVGS[shot.id] || "") + livingFore + (isInteriorWeather && clip ? "" : fxMarkup) }} />
+        <g transform={isOts ? otsForeTransform : (shot.grammar === "MIRROR_POV" ? "" : cam.foreTransform)} dangerouslySetInnerHTML={{ __html: animateLivingSvgLayers(FORE_SVGS[shot.id] || "", t, cam) + livingFore + (isInteriorWeather && clip ? "" : fxMarkup) }} />
         {grade && <rect width="1280" height="720" fill={grade.color} opacity={grade.opacity} />}
         {mirrorPulseOp > 0 && <rect width="1280" height="720" fill="#18d49c" opacity={mirrorPulseOp * 0.85} />}
         {flashOp > 0 && <rect width="1280" height="720" fill={shot.flash_color} opacity={flashOp} />}
@@ -974,10 +976,15 @@ function cmdCheck(prodDir) {
     const checkAudioSrc = (label, src) => {
       if (!src || /^https?:|^data:/i.test(src)) return;
       const resolved = path.resolve(previewBase, src);
-      if (!fs.existsSync(resolved)) {
-        audioViolations.push(`Missing audio file for ${label}: '${src}' (resolved: ${resolved}).`);
-      } else if (fs.statSync(resolved).size < 512) {
-        audioViolations.push(`Corrupted/empty audio file for ${label}: '${src}' (${fs.statSync(resolved).size} bytes < 512).`);
+      const check = validateSoundscapeAsset(resolved);
+      if (!check.valid) {
+        if (check.reason === "banned_synthetic_oscillator_sfx") {
+          audioViolations.push(`Banned synthetic oscillator SFX for ${label}: '${src}' — use real recorded CC0 Foley or leave sfx empty.`);
+        } else if (check.reason === "missing_file") {
+          audioViolations.push(`Missing audio file for ${label}: '${src}' (resolved: ${resolved}).`);
+        } else {
+          audioViolations.push(`Corrupted/empty audio file for ${label}: '${src}'.`);
+        }
       }
     };
     if (plan.audio_tracks?.bgm?.src) checkAudioSrc("bgm", plan.audio_tracks.bgm.src);

@@ -390,6 +390,7 @@ export const MOTION_CLIPS = {
  * Enforces real-world physical proportions so containers (like `heart_box`) are never tiny cards!
  */
 import { PROP_SCALE_REGISTRY, renderHandSocketPropSvg } from "./hand-props-library.mjs";
+import { computeEntityFlight, renderFlyerEntitySvg, renderStatueEntitySvg, renderPropRigEntitySvg } from "./entity-rigs.mjs";
 export { PROP_SCALE_REGISTRY };
 
 export function registerMotionClip(name, clip) {
@@ -443,6 +444,11 @@ export function sampleMotionClip(clipName, t = 0) {
  * and returns exact `walkDistPx` for zero-slip stride-locked leg phase!
  */
 export function computeActorLocomotion(actor, localT, dur) {
+  const actRaw = String(actor?.action || "idle").toLowerCase();
+  if (actor?.rigType === "flyer" || /fly|glide|land|takeoff|swoop|hover/.test(actRaw)) {
+    const fl = computeEntityFlight(actor, localT, dur);
+    return { x: fl.x, y: fl.y, velX: fl.vx, walkDistPx: 0, angleDeg: fl.angleDeg, landed: fl.landed };
+  }
   const startX = Number(actor?.x ?? 640);
   const startY = Number(actor?.y ?? 580);
   const hasToX = actor?.toX !== undefined && Number.isFinite(Number(actor.toX));
@@ -687,8 +693,12 @@ export function normalizeActorSpec(raw = {}) {
     else accessory = "none";
   }
 
+  const rigType = raw.rigType || (/^(swallow|bird|dove|raven|eagle|owl)/.test(hint) ? "flyer" : /statue/.test(hint) ? "statue" : "humanoid");
+
   return {
     ...raw,
+    rigType,
+    seatStyle: raw.seatStyle || "royal_chair",
     headKind,
     outfit,
     accessory,
@@ -1164,7 +1174,15 @@ export function normalizeAction(action) {
     "idle", "walk", "run", "wave", "talk", "bow", "command", "shock",
     "sew", "prick_recoil", "wish_clasp", "cradle", "plead", "draw_blade", "lower_blade", "cower",
     "sit", "sit_sew", "sit_prick", "sit_wish", "kneel",
+    "fly", "glide", "land", "takeoff", "perch", "hover", "shiver", "pluck", "spin",
   ].includes(s)) return s;
+  if (/fly|soar|swoop/.test(s)) return "fly";
+  if (/glide/.test(s)) return "glide";
+  if (/land|alight/.test(s)) return "land";
+  if (/takeoff|launch/.test(s)) return "takeoff";
+  if (/perch|roost/.test(s)) return "perch";
+  if (/hover|flutter/.test(s)) return "hover";
+  if (/pluck|peck/.test(s)) return "pluck";
   if (/sit_sew|seated_sew/.test(s)) return "sit_sew";
   if (/sit_prick|seated_prick/.test(s)) return "sit_prick";
   if (/sit_wish|seated_wish/.test(s)) return "sit_wish";
@@ -1341,6 +1359,11 @@ export function renderHighCraftActorSvg({
   actingBeats,
   velocityX = 0,
   walkDistPx,
+  angleDeg = 0,
+  landed = false,
+  cameraAngle = "eye_level",
+  ambientTint = "",
+  ambientOpacity = 0,
   wind = 0.25,
   rimColor = "",
   spec: rawSpec,
@@ -1350,6 +1373,53 @@ export function renderHighCraftActorSvg({
   const safeY = Number.isFinite(Number(y)) ? Number(y) : 600;
   const safeScale = Number.isFinite(Number(scale)) && Number(scale) > 0 ? Number(scale) : 1;
   const safeFacing = normalizeFacing(facing);
+
+  // Dispatch v33 Multi-Species & Monumental Entity Rigs before humanoid solver!
+  if (spec.rigType === "flyer") {
+    return renderFlyerEntitySvg({
+      x: safeX,
+      y: safeY,
+      scale: safeScale,
+      facing: safeFacing,
+      action: action !== "idle" ? action : (poseAlias || action),
+      t,
+      speechLevel: speechLevel ?? 0,
+      expr,
+      gaze: typeof gaze === "string" ? gaze : "center",
+      prop,
+      angleDeg,
+      landed,
+      rimColor,
+      ambientShade: ambientOpacity,
+      spec,
+    });
+  }
+  if (spec.rigType === "statue") {
+    return renderStatueEntitySvg({
+      x: safeX,
+      y: safeY,
+      scale: safeScale,
+      view,
+      facing: safeFacing,
+      t,
+      speechLevel: speechLevel ?? 0,
+      expr,
+      gaze: typeof gaze === "string" ? gaze : "down",
+      rimColor,
+      spec,
+    });
+  }
+  if (spec.rigType === "prop_rig") {
+    return renderPropRigEntitySvg({
+      x: safeX,
+      y: safeY,
+      scale: safeScale,
+      t,
+      action: action !== "idle" ? action : (poseAlias || action),
+      spec,
+    });
+  }
+
   const baseAction = normalizeAction(action !== "idle" ? action : (poseAlias || action));
   const uid = `hc${++__actorUidCounter}`;
 
@@ -1532,9 +1602,17 @@ export function renderHighCraftActorSvg({
   const floorRimSvg = rimColor
     ? `<ellipse cx="0" cy="2" rx="${isSide ? 42 : 48 * wMul}" ry="7" fill="${rimColor}" opacity="0.16"/>`
     : "";
-  // Ornate Carved Royal High-Back Armchair (Backrest rises majestically above head, Carved Foreground Armrest rests at hip/lap level!)
-  const seatBackSvg = isSeated
-    ? `<g id="${uid}_seat_furniture">
+  const seatStyle = spec.seatStyle || "royal_chair";
+  // Configurable Seat Furniture: royal_chair (palace default), wooden_stool (humble attic/cottage), or none (stage-painted chair!)
+  const seatBackSvg = !isSeated || seatStyle === "none"
+    ? ""
+    : seatStyle === "wooden_stool"
+    ? `<g id="${uid}_seat_stool">
+        <rect x="-46" y="-82" width="88" height="12" rx="4" fill="#5c3d28" stroke="#2c1b10" stroke-width="1.8"/>
+        <path d="M -38,-70 L -44,0 L -33,0 L -28,-70 Z M 26,-70 L 32,0 L 21,0 L 16,-70 Z" fill="#472e1d" stroke="#2c1b10" stroke-width="1.5"/>
+        <rect x="-36" y="-28" width="62" height="6" rx="2" fill="#543723" stroke="#2c1b10" stroke-width="1.2"/>
+      </g>`
+    : `<g id="${uid}_seat_furniture">
         <!-- Tall Carved Mahogany & Gold High-Back Royal Throne Chair framing head & shoulders -->
         <path d="M -72,-78 L -78,-258 C -78,-282 -44,-296 -14,-296 C 16,-296 42,-282 44,-258 L 38,-78 Z" fill="#3a1c14" stroke="#d4af37" stroke-width="3.6"/>
         <!-- Ornate Golden Baroque Crest Finial rising cleanly ABOVE the Queen's crown -->
@@ -1554,9 +1632,8 @@ export function renderHighCraftActorSvg({
         <path d="M -60,-56 C -66,-36 -60,-16 -66,0 L -52,0 C -48,-16 -50,-36 -46,-56 Z" fill="#2c140e" stroke="#b58d24" stroke-width="1.4"/>
         <path d="M 42,-56 C 48,-36 46,-16 52,0 L 38,0 C 34,-16 34,-36 28,-56 Z" fill="#2c140e" stroke="#b58d24" stroke-width="1.4"/>
         <rect x="-54" y="-24" width="96" height="6" rx="3" fill="#3a1c14" stroke="#b58d24" stroke-width="1.1"/>
-      </g>`
-    : "";
-  const seatFrontArmrestSvg = isSeated
+      </g>`;
+  const seatFrontArmrestSvg = (isSeated && seatStyle === "royal_chair")
     ? `<g id="${uid}_seat_armrest_fg">
         <!-- Near-side (left) Carved Scroll Armrest tucked cleanly beside the left hip ONLY (x=-74..-22, NEVER crossing her front lap!) -->
         <path d="M -72,-96 C -54,-98 -36,-97 -24,-92 C -18,-89 -18,-82 -24,-80 C -30,-79 -36,-83 -42,-83 L -70,-84 Z" fill="#4a2419" stroke="#d4af37" stroke-width="2.2"/>
@@ -1572,13 +1649,21 @@ export function renderHighCraftActorSvg({
   const lineCol = stylePack.lineCol;
   const lineW = stylePack.lineW;
   const hasLine = lineCol !== "none";
-  const propScaleX = stylePack.propScaleX;
-  const propScaleY = stylePack.propScaleY;
-  const headScaleFactor = stylePack.headScale;
+  // Camera-angle foreshortening: subtle perspective compression on high_angle, imposing verticality on low_angle
+  const angleMulY = cameraAngle === "high_angle" ? 0.93 : cameraAngle === "low_angle" ? 1.05 : 1.0;
+  const angleMulX = cameraAngle === "high_angle" ? 1.03 : cameraAngle === "low_angle" ? 0.98 : 1.0;
+  const propScaleX = stylePack.propScaleX * angleMulX;
+  const propScaleY = stylePack.propScaleY * angleMulY;
+  const headScaleFactor = stylePack.headScale * (cameraAngle === "high_angle" ? 1.06 : cameraAngle === "low_angle" ? 0.95 : 1.0);
+  const customHeadSvg = spec.customParts?.headSvg || "";
+  const customTorsoSvg = spec.customParts?.torsoSvg || "";
+  const ambientFilterStyle = ambientTint && ambientOpacity > 0.02
+    ? ` style="filter: brightness(${(1 - ambientOpacity * 0.42).toFixed(2)})"`
+    : "";
 
-  return `<g transform="translate(${safeX.toFixed(1)}, ${safeY.toFixed(1)}) scale(${(safeFacing * safeScale * propScaleX).toFixed(3)}, ${(safeScale * propScaleY).toFixed(3)})"${hasLine ? ` stroke="${lineCol}" stroke-width="${lineW}" stroke-linejoin="round"` : ""}>
+  return `<g transform="translate(${safeX.toFixed(1)}, ${safeY.toFixed(1)}) scale(${(safeFacing * safeScale * propScaleX).toFixed(3)}, ${(safeScale * propScaleY).toFixed(3)})"${hasLine ? ` stroke="${lineCol}" stroke-width="${lineW}" stroke-linejoin="round"` : ""}${ambientFilterStyle}>
     ${bodyDefs}
-    <ellipse cx="0" cy="0" rx="${isSeated ? 64 : isSide ? 52 : 58 * wMul}" ry="10" fill="#091224" opacity="0.48" stroke="none"/>
+    <ellipse cx="0" cy="0" rx="${isSeated ? 56 : isSide ? 52 : 58 * wMul}" ry="${cameraAngle === "high_angle" ? 14 : 10}" fill="#091224" opacity="0.48" stroke="none"/>
     ${floorRimSvg}
     ${seatBackSvg}
     <g transform="translate(0, ${(pose.bobY + pelvisDrop).toFixed(2)})">
@@ -1589,13 +1674,13 @@ export function renderHighCraftActorSvg({
         ${pose.leftArmLayer === "back" ? leftArmEl : ""}${pose.rightArmLayer === "back" ? rightArmEl : ""}
         ${lowerOutfitSvg}
         <rect x="${waistL - 1}" y="-5" width="${waistR - waistL + 2}" height="9" rx="4.5" fill="${c.accent}"/>
-        ${bodiceSvg}
+        ${customTorsoSvg || bodiceSvg}
         ${rimShoulderSvg}
         ${spec.hasCollar ? `<path d="${isSide ? "M -22,-54 L -30,-70 L -4,-54 Z" : `M ${bodiceL - 2},-54 L ${bodiceL - 8},-72 L -10,-54 Z M ${bodiceR + 2},-54 L ${bodiceR + 8},-72 L 10,-54 Z`}" fill="#fff9ec" stroke="${c.skinShadow}" stroke-width="0.9"/>` : ""}
         <rect x="-8.5" y="-82" width="17" height="32" rx="8" fill="${c.skin}"/>
         <ellipse cx="0" cy="-64" rx="9.5" ry="5.5" fill="${c.skinShadow}" opacity="0.68" stroke="none"/>
         ${pose.leftArmLayer === "front" ? leftArmEl : ""}${pose.rightArmLayer === "front" ? rightArmEl : ""}
-        <g transform="translate(0, -102) rotate(${headNod.toFixed(1)}) scale(${headScaleFactor.toFixed(2)})" stroke="none">${renderHighCraftHead(spec, view, t, pose.mouthOpen, activeExpr, uid, activeGaze, rimColor)}</g>
+        <g transform="translate(0, -102) rotate(${headNod.toFixed(1)}) scale(${headScaleFactor.toFixed(2)})" stroke="none">${customHeadSvg || renderHighCraftHead(spec, view, t, pose.mouthOpen, activeExpr, uid, activeGaze, rimColor)}</g>
         ${babyPropSvg}
       </g>
     </g>
