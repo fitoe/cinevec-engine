@@ -143,24 +143,21 @@ Return `{plan_path}` via `finish`.""",
         if not os.path.exists(os.path.join(PROD_DIR, "stages", f"{p}.svg"))
     ][:6]
 
-    # Stage 3: Multi-Angle Location Layout Artists (Tier 2 Neon Medium default)
+    # Stage 3: Cloud-Lean 2x2 Sheet Cel-Vector Layout Dept (v38.0 Economy Standard: <= 3-5 cloud image calls / Act!)
     if missing_plates:
-        phase(f"3 · 多机位场景美术部门 [art_quality={ART_QUALITY}]（并行绘制: {', '.join(missing_plates)}）")
-
-        async def paint_plate(plate_id):
-            return await agent(
-                f"""You are a 2D Multi-Angle Layout Background Artist for "{TITLE}".
-Read `{bible_path}` and `{cfg_path}`.
-Paint a crisp 1280x720 pure-SVG background layout plate to `{PROD_DIR}\\stages\\{plate_id}.svg` matching its camera angle.
-- ZERO `<feGaussianBlur>` filters (use `<linearGradient>` / `<radialGradient>` only).
-- NEVER draw human characters inside stage SVGs; interior stages MUST have ZERO indoor snow.
-Return `{PROD_DIR}\\stages\\{plate_id}.svg` via `finish`.""",
-                schema={"type": "string"},
-                role=f"Dept 3 · Layout Artist ({plate_id}) [Tier 2]",
-                model=TIER2_MODEL,
-            )
-
-        await parallel(missing_plates, paint_plate)
+        phase(f"3 · 极简混合平涂美术部门 [v38 4合1合图切分, art_quality={ART_QUALITY}]（待补齐: {', '.join(missing_plates)}）")
+        await agent(
+            f"""You are the Lead v38 Cloud-Lean Hybrid Cel-Vector Art Director for "{TITLE}".
+Read `{bible_path}` and `{cfg_path}`. Missing stage plates: {missing_plates}.
+STRICT ECONOMY & LEAN-PATH RULES (v38.0):
+1. Batch up to 4 plates into ONE single `2x2` flat cel-shaded grid illustration (`NO watercolor paper grain`, clean flat Ghibli/storybook cel regions, empty plinths/chairs, NO baked characters) via `image-generator`, then slice & cel-vectorize all 4 in 1 command via:
+   `node "{STUDIO_CLI}" trace-sheet "<sheet.jpg>" --manifest "<manifest.json>"` (keeps every stage `< 95 KB` and cuts cloud image calls by 75%-80%!).
+2. Wrap 2.5D foreground contact furniture in `<g data-layer="foreground">` and add lightweight `<g data-motion="pulse|shimmer|drift">` living accents (`0 <feGaussianBlur>`).
+Return `{PROD_DIR}\\stages` via `finish`.""",
+            schema={"type": "string"},
+            role=f"Dept 3 · Cloud-Lean 2x2 Sheet Art Director [Tier 2]",
+            model=TIER2_MODEL,
+        )
 
     # Stage 4: Build DirectorShell Entry & Run 6/6 Deterministic Hard Gates (0 browser screenshots)
     phase("4 · 编译审片台入口与 6/6 确定性硬门禁终审 [Tier 0]")

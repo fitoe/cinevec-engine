@@ -1552,10 +1552,13 @@ export function renderHighCraftActorSvg({
 
   const renderHand = (skinFill, sideSign, worldArmDeg) => {
     const tx = sideSign * 6.4;
+    const customHandProp = (sideSign > 0 && spec.customParts?.propSvg && (!spec.customParts.propId || activeProp === spec.customParts.propId || activeProp === "custom"))
+      ? `<g transform="translate(2, 4) rotate(${(-worldArmDeg * 0.65).toFixed(1)})" stroke="none">${spec.customParts.propSvg}</g>`
+      : renderHandSocketPropSvg(activeProp, sideSign, uid, worldArmDeg);
     return `<g transform="translate(0, 35)">
       <path d="M -5.5,-2 C -7.5,3 -6.8,10 -1,11.5 C 4.5,12 7.5,7 6.5,1 C 6,-2 3,-3 -5.5,-2 Z" fill="${skinFill}" stroke="${c.skinShadow}" stroke-width="1.0"/>
       <ellipse cx="${tx.toFixed(1)}" cy="2.5" rx="3.1" ry="5.0" fill="${skinFill}" stroke="${c.skinShadow}" stroke-width="0.9" transform="rotate(${sideSign * -28} ${tx.toFixed(1)} 2.5)"/>
-      ${renderHandSocketPropSvg(activeProp, sideSign, uid, worldArmDeg)}
+      ${customHandProp}
     </g>`;
   };
 
@@ -1718,7 +1721,27 @@ export function renderHighCraftActorSvg({
   const propScaleY = stylePack.propScaleY * angleMulY;
   const headScaleFactor = stylePack.headScale * (cameraAngle === "high_angle" ? 1.06 : cameraAngle === "low_angle" ? 0.95 : 1.0);
   const customHeadSvg = spec.customParts?.headSvg || "";
-  const customTorsoSvg = spec.customParts?.torsoSvg || "";
+  const customHeadgearSvg = spec.customParts?.headgearSvg || "";
+  const customTorsoSvg = spec.customParts?.torsoSvg
+    ? `<g data-part-slot="torso" stroke="none">${spec.customParts.torsoSvg}</g>`
+    : "";
+  const customSkirtSvg = spec.customParts?.skirtSvg
+    ? (isSeated
+      ? `<g data-part-slot="skirt" transform="translate(8, 2) rotate(-42) scale(1, 0.88)" stroke="none">${spec.customParts.skirtSvg}</g>`
+      : `<g data-part-slot="skirt" transform="skewX(${(Number(hemLagX) * 0.35).toFixed(2)})" stroke="none">${spec.customParts.skirtSvg}</g>`)
+    : "";
+  const customCapeSvg = spec.customParts?.capeSvg
+    ? `<g data-part-slot="cape" transform="translate(0, -184) rotate(${(pose.torsoLean * 0.5 + capeSwayDeg - (isSide ? (isRun ? 24 : 12) : 0)).toFixed(1)})" stroke="none">${spec.customParts.capeSvg}</g>`
+    : "";
+  const customHeadViseme = (customHeadSvg && pose.mouthOpen > 0.08)
+    ? (() => {
+        const [vx, vy, vSc = 0.85] = spec.headVisemeAnchor || [6, 14, 0.85];
+        return `<g transform="translate(${vx}, ${vy}) scale(${vSc})">${mouthSvg(pose.mouthOpen, activeExpr, spec.lipColor || "#9e4a48", isSide, t)}</g>`;
+      })()
+    : "";
+  const headSlotMarkup = customHeadSvg
+    ? `<g data-part-slot="head">${customHeadSvg}${customHeadViseme}</g>`
+    : `${renderHighCraftHead(spec, view, t, pose.mouthOpen, activeExpr, uid, activeGaze, rimColor)}${customHeadgearSvg ? `<g data-part-slot="headgear" transform="translate(0, -24)">${customHeadgearSvg}</g>` : ""}`;
   const ambientFilterStyle = ambientTint && ambientOpacity > 0.02
     ? ` style="filter: brightness(${(1 - ambientOpacity * 0.42).toFixed(2)})"`
     : "";
@@ -1729,12 +1752,12 @@ export function renderHighCraftActorSvg({
     ${floorRimSvg}
     ${seatBackSvg}
     <g transform="translate(0, ${(pose.bobY + pelvisDrop).toFixed(2)})">
-      ${capeSvg}
+      ${customCapeSvg || capeSvg}
       ${!isSeated ? (pose.leftLegLayer === "back" ? leftLegEl : "") : ""}${!isSeated ? (pose.rightLegLayer === "back" ? rightLegEl : "") : ""}
       ${isGown && !isSeated ? ((pose.leftLegLayer === "front" ? leftLegEl : "") + (pose.rightLegLayer === "front" ? rightLegEl : "")) : ""}
       <g transform="translate(0, ${(-135 + chestBreathY).toFixed(2)}) rotate(${pose.torsoLean.toFixed(1)})">
         ${pose.leftArmLayer === "back" ? leftArmEl : ""}${pose.rightArmLayer === "back" ? rightArmEl : ""}
-        ${lowerOutfitSvg}
+        ${customSkirtSvg || lowerOutfitSvg}
         <rect x="${waistL - 1}" y="-5" width="${waistR - waistL + 2}" height="9" rx="4.5" fill="${c.accent}"/>
         ${customTorsoSvg || bodiceSvg}
         ${rimShoulderSvg}
@@ -1742,7 +1765,7 @@ export function renderHighCraftActorSvg({
         <rect x="-8.5" y="-82" width="17" height="32" rx="8" fill="${c.skin}"/>
         <ellipse cx="0" cy="-64" rx="9.5" ry="5.5" fill="${c.skinShadow}" opacity="0.68" stroke="none"/>
         ${pose.leftArmLayer === "front" ? leftArmEl : ""}${pose.rightArmLayer === "front" ? rightArmEl : ""}
-        <g transform="translate(0, -102) rotate(${headNod.toFixed(1)}) scale(${headScaleFactor.toFixed(2)})" stroke="none">${customHeadSvg || renderHighCraftHead(spec, view, t, pose.mouthOpen, activeExpr, uid, activeGaze, rimColor)}</g>
+        <g transform="translate(0, -102) rotate(${headNod.toFixed(1)}) scale(${headScaleFactor.toFixed(2)})" stroke="none">${headSlotMarkup}</g>
         ${babyPropSvg}
       </g>
     </g>

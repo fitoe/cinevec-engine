@@ -82,7 +82,7 @@ await build({
 });
 console.log(`[cinevec-preview] Built show UI bundle in ${Date.now() - t0}ms`);
 
-const INDEX_HTML = (standalone = false, inlineScript = "", inlineAudioJson = "", defaultEp = "") => `<!doctype html>
+const INDEX_HTML = (standalone = false, inlineScript = "", inlineAudioJson = "", defaultEp = "", inlineVectorBankJson = "") => `<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
@@ -95,6 +95,7 @@ const INDEX_HTML = (standalone = false, inlineScript = "", inlineAudioJson = "",
 window.__STANDALONE_HTML5__=true;
 window.__DEFAULT_EP__=${JSON.stringify(defaultEp)};
 window.__INLINE_AUDIO__=${inlineAudioJson || "{}"};
+${inlineVectorBankJson ? `window.__INLINE_VECTOR_BANK__=${inlineVectorBankJson};` : ""}
 (function(){
   const map=window.__INLINE_AUDIO__;
   const resolve=(u)=>{if(typeof u!=="string")return u;const k=u.replace(/^(\\.?\\/|public\\/)+/,"");return map[k]||u;};
@@ -242,7 +243,9 @@ const server = http.createServer((req, res) => {
             }
           };
           collect(path.join(PUBLIC_DIR, "audio"));
-          fs.writeFileSync(outHtml, INDEX_HTML(true, jsCode, JSON.stringify(audioMap), epId), "utf8");
+          const bankFile = path.join(PUBLIC_DIR, "vector-asset-bank.json");
+          const inlineBank = fs.existsSync(bankFile) ? fs.readFileSync(bankFile, "utf8").replace(/<\/script>/gi, "<\\/script>") : "";
+          fs.writeFileSync(outHtml, INDEX_HTML(true, jsCode, JSON.stringify(audioMap), epId, inlineBank), "utf8");
           const sz = fs.statSync(outHtml).size;
           Object.assign(job, {
             status: "done", percent: 100, fileName,
@@ -273,7 +276,12 @@ const server = http.createServer((req, res) => {
             const tmpDir = path.join(entryDir, "_remotion_export");
             fs.mkdirSync(tmpDir, { recursive: true });
             meta.tempDirs.push(tmpDir);
-            const rewriteMedia = (code) => code.replaceAll('"/media/', `"http://127.0.0.1:${PORT}/media/`).replaceAll("'/media/", `'http://127.0.0.1:${PORT}/media/`);
+            const rewriteMedia = (code) =>
+              code
+                .replaceAll('"/media/', `"http://127.0.0.1:${PORT}/media/`)
+                .replaceAll("'/media/", `'http://127.0.0.1:${PORT}/media/`)
+                .replaceAll('"/vector-asset-bank.json"', `"http://127.0.0.1:${PORT}/vector-asset-bank.json"`)
+                .replaceAll("'/vector-asset-bank.json'", `'http://127.0.0.1:${PORT}/vector-asset-bank.json'`);
             let patchedEntry = rewriteMedia(entrySrc);
             // Copy/rewrite local relative imports (./Act1Film etc.) so <Audio src="http://127.0.0.1:PORT/media/..."> resolves cleanly in headless Chromium
             for (const m of entrySrc.matchAll(/from\s+["'](\.\/[^"']+)["']/g)) {

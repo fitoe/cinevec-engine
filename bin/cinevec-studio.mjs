@@ -46,7 +46,7 @@ import { resolveRoleModel, describeModelRoutingTable } from "../src/studio-model
 import { createCreativeBibleTemplate, loadAndGateCreativeBible, approveCreativeBible } from "../src/creative-bible.mjs";
 import { validateSoundscapeAsset } from "../src/soundscape-library.mjs";
 import { splitStageForegroundSvg } from "../src/living-svg-layers.mjs";
-import { tracePngToPureVectorSvg } from "../src/vtracer-bridge.mjs";
+import { tracePngToPureVectorSvg, traceGridSheetToSvgs } from "../src/vtracer-bridge.mjs";
 import { buildVisualContactSheet } from "../src/visual-contact-sheet.mjs";
 import { renderSampledChamberScoreMp3 } from "../src/acoustic-score-renderer.mjs";
 import { syncStoryIrAudio, probeAudioEnvelope24fps } from "../src/audio-first-sync.mjs";
@@ -243,30 +243,63 @@ function loadInlineHighCraftRuntime() {
   return fs.readFileSync(rtPath, "utf8").replace(/\bexport\s+(?=(function|const|let|var)\b)/g, "");
 }
 
-/** Hydrate any `cast[cid].tracedPoses` file paths into `<defs>` symbol groups + `<use href="#..."/>` refs (zero per-frame DOM churn!) */
+/** Hydrate any `cast[cid].tracedPoses` AND `cast[cid].partSlots` file paths into `<defs>` symbol groups + `<use href="#..."/>` refs (zero per-frame DOM churn!) */
 function hydrateCastTracedPoses(absProdDir, rawCast = {}, useDefRefs = false) {
   const hydrated = structuredClone(rawCast || {});
   const poseDefs = [];
   for (const [cid, spec] of Object.entries(hydrated)) {
-    if (!spec?.tracedPoses || typeof spec.tracedPoses !== "object") continue;
-    const poseSvgs = {};
-    for (const [poseKey, relPath] of Object.entries(spec.tracedPoses)) {
-      const fp = path.resolve(absProdDir, String(relPath));
-      if (fs.existsSync(fp)) {
-        const raw = fs.readFileSync(fp, "utf8");
-        const inner = raw.replace(/^[\s\S]*?<svg\b[^>]*>/i, "").replace(/<\/svg>\s*$/i, "");
-        const defId = `tp_def_${cid}_${poseKey}`;
-        const scoped = scopeShotSvgIds(inner, `pose_${cid}_${poseKey}`);
-        if (useDefRefs) {
-          poseDefs.push(`<g id="${defId}">${scoped}</g>`);
-          poseSvgs[poseKey] = `<use href="#${defId}"/>`;
-        } else {
-          poseSvgs[poseKey] = scoped;
+    if (spec?.tracedPoses && typeof spec.tracedPoses === "object") {
+      const poseSvgs = {};
+      for (const [poseKey, relPath] of Object.entries(spec.tracedPoses)) {
+        const fp = path.resolve(absProdDir, String(relPath));
+        if (fs.existsSync(fp)) {
+          const raw = fs.readFileSync(fp, "utf8");
+          const inner = raw.replace(/^[\s\S]*?<svg\b[^>]*>/i, "").replace(/<\/svg>\s*$/i, "");
+          const defId = `tp_def_${cid}_${poseKey}`;
+          const scoped = scopeShotSvgIds(inner, `pose_${cid}_${poseKey}`);
+          if (useDefRefs) {
+            poseDefs.push(`<g id="${defId}">${scoped}</g>`);
+            poseSvgs[poseKey] = `<use href="#${defId}"/>`;
+          } else {
+            poseSvgs[poseKey] = scoped;
+          }
         }
       }
+      if (Object.keys(poseSvgs).length > 0) {
+        spec.poseSvgs = poseSvgs;
+      }
     }
-    if (Object.keys(poseSvgs).length > 0) {
-      spec.poseSvgs = poseSvgs;
+    if (spec?.partSlots && typeof spec.partSlots === "object") {
+      const customParts = { ...(spec.customParts || {}) };
+      if (spec.partSlots.propId) customParts.propId = String(spec.partSlots.propId);
+      const slotMap = {
+        headgear: "headgearSvg",
+        head: "headSvg",
+        torso: "torsoSvg",
+        skirt: "skirtSvg",
+        cape: "capeSvg",
+        prop: "propSvg",
+      };
+      for (const [slotKey, targetField] of Object.entries(slotMap)) {
+        const relPath = spec.partSlots[slotKey];
+        if (!relPath) continue;
+        const fp = path.resolve(absProdDir, String(relPath));
+        if (fs.existsSync(fp)) {
+          const raw = fs.readFileSync(fp, "utf8");
+          const inner = raw.replace(/^[\s\S]*?<svg\b[^>]*>/i, "").replace(/<\/svg>\s*$/i, "");
+          const defId = `pslot_def_${cid}_${slotKey}`;
+          const scoped = scopeShotSvgIds(inner, `pslot_${cid}_${slotKey}`);
+          if (useDefRefs) {
+            poseDefs.push(`<g id="${defId}">${scoped}</g>`);
+            customParts[targetField] = `<use href="#${defId}"/>`;
+          } else {
+            customParts[targetField] = scoped;
+          }
+        }
+      }
+      if (Object.keys(customParts).length > 0) {
+        spec.customParts = customParts;
+      }
     }
   }
   return { cast: hydrated, poseDefsSvg: poseDefs.join("\n") };
@@ -451,20 +484,19 @@ export function generateDirectorEntry(prodDir, outEntryPath) {
     const scoped = scopeShotSvgIds(rawInner, pKey);
     const { skySvg, bgSvg, contactForeSvg, parallaxForeSvg } = splitStageForegroundSvg(scoped, pKey);
 
-    // Separate tiny 24fps `<g id="...living...">` overlays from heavy static vector paths so static paths mount ONCE in `<defs>`!
-    let livingOverlay = "";
-    const staticBg = bgSvg.replace(/<g\b[^>]*\bid=["'][^"']*(?:v37_living|v37_hero_living|v33_living_overlay)[^"']*["'][^>]*>[\s\S]*?<\/g>\s*(?:<!--\s*\/v33_living\s*-->)?/gi, (m) => {
-      livingOverlay += m;
-      return "";
-    });
-    const hasRemainingMotion = /data-motion=/i.test(staticBg);
-    let bgRefSvg = "";
-    if (!hasRemainingMotion && staticBg.trim().length > 0) {
+    // Pool static `<g transform="translate(640,360)">...</g>` VTracer path groups (or pure static backgrounds) ONCE in `<defs>`!
+    let pooled = false;
+    let bgRefSvg = bgSvg.replace(/<g\b[^>]*\btransform=["']translate\(640,360\)["'][^>]*>[\s\S]*?<\/g>/i, (staticGroup) => {
+      if (/data-motion=/i.test(staticGroup)) return staticGroup;
+      pooled = true;
       const defId = `pbg_def_${pKey}`;
-      sharedAssetDefs.push(`<g id="${defId}">${staticBg}</g>`);
-      bgRefSvg = `<use href="#${defId}"/>${livingOverlay}`;
-    } else {
-      bgRefSvg = `${staticBg}${livingOverlay}`;
+      sharedAssetDefs.push(`<g id="${defId}">${staticGroup}</g>`);
+      return `<use href="#${defId}"/>`;
+    });
+    if (!pooled && !/data-motion=/i.test(bgSvg) && bgSvg.trim().length > 0) {
+      const defId = `pbg_def_${pKey}`;
+      sharedAssetDefs.push(`<g id="${defId}">${bgSvg}</g>`);
+      bgRefSvg = `<use href="#${defId}"/>`;
     }
 
     const entry = { skySvg, bgSvg: bgRefSvg, contactForeSvg, parallaxForeSvg };
@@ -543,20 +575,39 @@ export function generateDirectorEntry(prodDir, outEntryPath) {
     }
   }
   const sharedDefsMarkup = sharedAssetDefs.filter(Boolean).join("\n");
-  const tsx = `import React from "react";
-import { AbsoluteFill, Audio, Sequence, useCurrentFrame, useVideoConfig } from "remotion";
+  const vectorAssetBank = {
+    schema: "cinevec.vector-asset-bank/v38",
+    sharedDefs: sharedDefsMarkup,
+    skySvgs,
+    stageSvgs,
+    contactForeSvgs,
+    foreSvgs,
+  };
+  const previewsDir = path.join(abs, "previews");
+  fs.mkdirSync(previewsDir, { recursive: true });
+  const bankPath = path.join(previewsDir, "vector-asset-bank.json");
+  fs.writeFileSync(bankPath, JSON.stringify(vectorAssetBank), "utf8");
+
+  const tsx = `import React, { useEffect, useState } from "react";
+import { AbsoluteFill, Audio, Sequence, continueRender, delayRender, useCurrentFrame, useVideoConfig } from "remotion";
 import { mountDirectorShell } from "@cinevec/engine/director-shell";
 import { evaluateSnappyCamera, renderHighCraftActorSvg, computeActorLocomotion, clamp01, lerp } from "@cinevec/engine/flat-vector-runtime";
 import { renderLivingStageMidgroundSvg, renderLivingStageForegroundSvg, renderActorCastShadowSvg, renderPureVectorOpticsOverlaySvg } from "@cinevec/engine/living-stage-fx";
 import { animateLivingSvgLayers } from "@cinevec/engine/living-svg-layers";
 import { computeDuckedTrackVolume } from "@cinevec/engine/soundscape-library";
 
+type VectorAssetBank = {
+  sharedDefs: string;
+  skySvgs: Record<string, string>;
+  stageSvgs: Record<string, string>;
+  contactForeSvgs: Record<string, string>;
+  foreSvgs: Record<string, string>;
+};
+
+const EMPTY_BANK: VectorAssetBank = { sharedDefs: "", skySvgs: {}, stageSvgs: {}, contactForeSvgs: {}, foreSvgs: {} };
+let __CACHED_BANK__: VectorAssetBank | null = (globalThis as any).__INLINE_VECTOR_BANK__ || null;
+
 const PLAN = ${JSON.stringify(stagedPlan)};
-const SHARED_ASSET_DEFS = ${JSON.stringify(sharedDefsMarkup)};
-const SKY_SVGS: Record<string, string> = ${JSON.stringify(skySvgs)};
-const STAGE_SVGS: Record<string, string> = ${JSON.stringify(stageSvgs)};
-const CONTACT_FORE_SVGS: Record<string, string> = ${JSON.stringify(contactForeSvgs)};
-const FORE_SVGS: Record<string, string> = ${JSON.stringify(foreSvgs)};
 
 const GRADE_TINTS: Record<string, { color: string; opacity: number }> = {
   winter_cool: { color: "#1d4470", opacity: 0.09 },
@@ -589,6 +640,28 @@ function renderAtmosphereSvg(kind: string, t: number): string {
 }
 
 const StudioFilm: React.FC = () => {
+  const [bank, setBank] = useState<VectorAssetBank>(() => __CACHED_BANK__ || EMPTY_BANK);
+  useEffect(() => {
+    if (__CACHED_BANK__) return;
+    const handle = delayRender("Loading CineVec external pure-vector asset bank");
+    fetch("/vector-asset-bank.json")
+      .then((r) => r.json())
+      .then((data: VectorAssetBank) => {
+        __CACHED_BANK__ = data;
+        setBank(data);
+        continueRender(handle);
+      })
+      .catch(() => {
+        __CACHED_BANK__ = EMPTY_BANK;
+        continueRender(handle);
+      });
+  }, []);
+  const SHARED_ASSET_DEFS = bank.sharedDefs;
+  const SKY_SVGS = bank.skySvgs;
+  const STAGE_SVGS = bank.stageSvgs;
+  const CONTACT_FORE_SVGS = bank.contactForeSvgs;
+  const FORE_SVGS = bank.foreSvgs;
+
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const t = frame / Math.max(1, fps);
@@ -1355,6 +1428,11 @@ if (isMain) {
           fs.copyFileSync(path.join(mediaSrc, f), path.join(mediaDst, f));
         }
       }
+      const bankSrc = path.join(actDir, "previews", "vector-asset-bank.json");
+      if (fs.existsSync(bankSrc)) {
+        fs.mkdirSync(mediaDst, { recursive: true });
+        fs.copyFileSync(bankSrc, path.join(mediaDst, "vector-asset-bank.json"));
+      }
       const planFp = path.join(actDir, "04-director-plan.json");
       const planMeta = fs.existsSync(planFp) ? JSON.parse(fs.readFileSync(planFp, "utf8")) : {};
       let src = fs.readFileSync(path.join(actDir, "src", "director-entry.tsx"), "utf8");
@@ -1362,7 +1440,7 @@ if (isMain) {
       const frames = m ? Number(m[1]) : 0;
       totalFrames += frames;
       const compName = `SeriesEp${idx + 1}Film`;
-      src = src.replaceAll('"/media/', `"/media/${dirName}/`);
+      src = src.replaceAll('"/media/', `"/media/${dirName}/`).replaceAll('"/vector-asset-bank.json"', `"/media/${dirName}/vector-asset-bank.json"`);
       src = src.replace(/import\s+\{\s*mountDirectorShell\s*\}\s+from\s+["']@cinevec\/engine\/director-shell["'];?\r?\n?/, "");
       src = src.replace(/mountDirectorShell\([\s\S]*?\);\s*$/, `export { StudioFilm as ${compName} };\nexport const ${compName}Frames = ${frames};\n`);
       fs.writeFileSync(path.join(rootDir, "src", `${compName}.tsx`), src, "utf8");
@@ -1498,7 +1576,21 @@ ${eps.map((e) => `    { id: ${JSON.stringify(e.id)}, label: ${JSON.stringify(e.l
       targetHeight: flags["target-height"] ? Number(flags["target-height"]) : undefined,
       canvasCover: flags["canvas-cover"],
     });
-    console.log(`[CINEVEC-STUDIO TRACE-ART] ${res.symbolId}: ${res.regionCount} Bezier color regions (${res.svgBytes} B) -> ${res.outSvgPath}`);
+    console.log(`[CINEVEC-STUDIO TRACE-ART] ${res.symbolId}: ${res.regionCount} Bezier color regions (${res.svgKB} KB) -> ${res.outSvgPath}`);
+  } else if (cmd === "trace-sheet" && target) {
+    let manifestOpts = {};
+    if (flags.manifest) {
+      manifestOpts = JSON.parse(fs.readFileSync(path.resolve(flags.manifest), "utf8"));
+    }
+    const res = traceGridSheetToSvgs(target, {
+      ...manifestOpts,
+      cols: flags.cols ? Number(flags.cols) : (manifestOpts.cols || 2),
+      rows: flags.rows ? Number(flags.rows) : (manifestOpts.rows || 2),
+      kind: flags.kind || manifestOpts.kind || "hero",
+      outDir: flags["out-dir"] ? path.resolve(flags["out-dir"]) : (manifestOpts.outDir ? path.resolve(manifestOpts.outDir) : undefined),
+      baseId: flags.id || manifestOpts.baseId,
+    });
+    console.log(`[CINEVEC-STUDIO TRACE-SHEET] Sliced ${res.panelCount} panels (${res.cols}x${res.rows}, total ${res.totalKB} KB) from 1 cloud image -> ${res.results.map((r) => `${r.symbolId}(${r.svgKB}KB)`).join(", ")}`);
   } else if (cmd === "visual-sheet" && target) {
     const res = buildVisualContactSheet(target, {
       cols: flags.cols ? Number(flags.cols) : 5,

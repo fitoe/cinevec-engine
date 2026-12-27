@@ -30,18 +30,44 @@ function findHeadlessBrowserExe() {
 function loadTracedPosesForCast(absProdDir, cast = {}) {
   const hydrated = structuredClone(cast);
   for (const [cid, spec] of Object.entries(hydrated)) {
-    if (!spec?.tracedPoses || typeof spec.tracedPoses !== "object") continue;
-    const poseSvgs = {};
-    for (const [poseKey, relPath] of Object.entries(spec.tracedPoses)) {
-      const fp = path.resolve(absProdDir, String(relPath));
-      if (fs.existsSync(fp)) {
-        const raw = fs.readFileSync(fp, "utf8");
-        const inner = raw.replace(/^[\s\S]*?<svg\b[^>]*>/i, "").replace(/<\/svg>\s*$/i, "");
-        poseSvgs[poseKey] = scopeSvgFragmentIds(inner, `pose_${cid}_${poseKey}`);
+    if (spec?.tracedPoses && typeof spec.tracedPoses === "object") {
+      const poseSvgs = {};
+      for (const [poseKey, relPath] of Object.entries(spec.tracedPoses)) {
+        const fp = path.resolve(absProdDir, String(relPath));
+        if (fs.existsSync(fp)) {
+          const raw = fs.readFileSync(fp, "utf8");
+          const inner = raw.replace(/^[\s\S]*?<svg\b[^>]*>/i, "").replace(/<\/svg>\s*$/i, "");
+          poseSvgs[poseKey] = scopeSvgFragmentIds(inner, `pose_${cid}_${poseKey}`);
+        }
+      }
+      if (Object.keys(poseSvgs).length > 0) {
+        spec.poseSvgs = poseSvgs;
       }
     }
-    if (Object.keys(poseSvgs).length > 0) {
-      spec.poseSvgs = poseSvgs;
+    if (spec?.partSlots && typeof spec.partSlots === "object") {
+      const customParts = { ...(spec.customParts || {}) };
+      if (spec.partSlots.propId) customParts.propId = String(spec.partSlots.propId);
+      const slotMap = {
+        headgear: "headgearSvg",
+        head: "headSvg",
+        torso: "torsoSvg",
+        skirt: "skirtSvg",
+        cape: "capeSvg",
+        prop: "propSvg",
+      };
+      for (const [slotKey, targetField] of Object.entries(slotMap)) {
+        const relPath = spec.partSlots[slotKey];
+        if (!relPath) continue;
+        const fp = path.resolve(absProdDir, String(relPath));
+        if (fs.existsSync(fp)) {
+          const raw = fs.readFileSync(fp, "utf8");
+          const inner = raw.replace(/^[\s\S]*?<svg\b[^>]*>/i, "").replace(/<\/svg>\s*$/i, "");
+          customParts[targetField] = scopeSvgFragmentIds(inner, `pslot_${cid}_${slotKey}`);
+        }
+      }
+      if (Object.keys(customParts).length > 0) {
+        spec.customParts = customParts;
+      }
     }
   }
   return hydrated;

@@ -2,7 +2,7 @@
  * @cinevec/engine v10.0 — Engine Version & Capability Registry
  */
 
-export const CINEVEC_ENGINE_VERSION = "37.0.0";
+export const CINEVEC_ENGINE_VERSION = "38.0.0";
 
 export const ENGINE_CAPABILITIES = [
   "cinema_optics_luts",
