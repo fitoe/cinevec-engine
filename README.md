@@ -46,10 +46,11 @@ node bin/cinevec-studio.mjs lock-spine <prodDir> --tts edge
 node bin/cinevec-studio.mjs breakdown <prodDir>
 node bin/cinevec-studio.mjs render-score <prodDir> --theme melancholic_fairy_tale
 
-# Stage 2 · 平涂原画 / 4合1 合图极速纯矢量化 (v38 Cloud-Lean Cel Hybrid)
+# Stage 2 · 双档原画纯矢量化（默认 v38 --profile lean 省流减路径；可选 v37 --profile high_craft 高精全彩水彩）
 node bin/cinevec-studio.mjs trace-sheet <quad_sheet.jpg> --cols 2 --rows 2 --kind hero --out-dir <shots/>
 node bin/cinevec-studio.mjs trace-sheet <char_parts_2x2.jpg> --cols 2 --rows 2 --kind part --out-dir <parts/>
-node bin/cinevec-studio.mjs trace-art <in.jpg> <stages/plate.svg> --kind stage
+node bin/cinevec-studio.mjs trace-art <in.jpg> <stages/plate.svg> --kind stage --profile lean
+node bin/cinevec-studio.mjs trace-art <in.jpg> <stages/plate.svg> --kind stage --profile high_craft
 
 # Stage 3-5 · 编译分镜 -> 审片台入口 -> 6/6 硬门禁 -> 单图全片视觉总表自检
 node bin/cinevec-studio.mjs compile-visual <prodDir>

@@ -20,6 +20,52 @@ import { spawnSync } from "node:child_process";
 
 const DEFAULT_VF_CLI = "c:\\Users\\imjzq\\Projects\\vectorfilm\\target\\release\\vectorfilm-cli.exe";
 
+/**
+ * Dual selectable vectorization profiles:
+ *   - `lean` (v38 default): Flat-Cel K-Means quantizer + RDP curve simplification (< 95 KB / stage, 80%+ cost savings with 2x2 sheets)
+ *   - `high_craft` (v37 preserved option): Full-detail watercolor/gouache VTracer (36 colors, 780px, fine Bézier curves, ~800-1500 KB / stage)
+ */
+export const TRACE_PROFILES = {
+  lean: {
+    id: "lean",
+    label: "v38 平涂减路径极简混合（默认，< 100 KB/幅，路径减少 89%）",
+    celQuantize: true,
+    colors: 18,
+    poseColors: 15,
+    partColors: 12,
+    maxDim: 490,
+    poseMaxDim: 390,
+    partMaxDim: 260,
+    minArea: 24,
+    poseMinArea: 14,
+    partMinArea: 10,
+    simplify: 1.18,
+    inlineSimplify: 0.95,
+    lineEps: 0.78,
+    rdpEps: 1.05,
+    step: 0.5,
+  },
+  high_craft: {
+    id: "high_craft",
+    label: "v37 高精全彩水彩手绘（保留全细节笔触，~800-1500 KB/幅）",
+    celQuantize: false,
+    colors: 36,
+    poseColors: 30,
+    partColors: 24,
+    maxDim: 780,
+    poseMaxDim: 620,
+    partMaxDim: 420,
+    minArea: 14,
+    poseMinArea: 10,
+    partMinArea: 8,
+    simplify: 0.72,
+    inlineSimplify: 0.68,
+    lineEps: 0.28,
+    rdpEps: 0.36,
+    step: 0.1,
+  },
+};
+
 export function resolveVectorFilmCli(customPath = "") {
   const candidates = [
     customPath,
@@ -269,21 +315,22 @@ export function tracePngToPureVectorSvg(inputImagePath, outSvgPath, opts = {}) {
   const isInline = kind === "pose" || isPart;
   const id = opts.id || path.basename(outSvgPath || inputImagePath, path.extname(outSvgPath || inputImagePath));
 
-  // v38.0 Ultra-Lean Flat-Cel Defaults: 75-115 regions (< 95 KB / stage, < 30 KB / pose or part)
-  // Optional `preserveAccents: true` skips global median-cut palettegen so tiny jewel accents (<0.4% area, e.g. sapphire eyes) keep 100% vivid hue!
+  // Selectable profile: `lean` (v38 default) or `high_craft` (v37 full watercolor detail preserved as opt-in!)
+  const profileKey = opts.profile === "high_craft" || opts.profile === "v37" ? "high_craft" : "lean";
+  const prof = TRACE_PROFILES[profileKey];
   const preserveAccents = Boolean(opts.preserveAccents);
-  const colors = Number(opts.colors ?? (preserveAccents ? 25 : isPart ? 12 : kind === "pose" ? 15 : 18));
+  const colors = Number(opts.colors ?? (preserveAccents ? Math.max(25, prof.colors) : isPart ? prof.partColors : kind === "pose" ? prof.poseColors : prof.colors));
   const paletteColors = Number(opts.paletteColors ?? Math.min(32, colors + 4));
-  const maxDim = Number(opts.maxDim ?? (preserveAccents ? 500 : isPart ? 260 : kind === "pose" ? 390 : 490));
-  const simplify = Number(opts.simplify ?? (isInline ? 0.95 : 1.18));
-  const minArea = Number(opts.minArea ?? (preserveAccents ? 15 : isPart ? 10 : kind === "pose" ? 14 : 24));
+  const maxDim = Number(opts.maxDim ?? (preserveAccents ? Math.max(500, prof.maxDim) : isPart ? prof.partMaxDim : kind === "pose" ? prof.poseMaxDim : prof.maxDim));
+  const simplify = Number(opts.simplify ?? (isInline ? prof.inlineSimplify : prof.simplify));
+  const minArea = Number(opts.minArea ?? (preserveAccents ? Math.min(15, prof.minArea) : isPart ? prof.partMinArea : kind === "pose" ? prof.poseMinArea : prof.minArea));
   const tolerance = Number(opts.tolerance ?? 56);
   const targetHeight = Number(opts.targetHeight ?? (kind === "part" ? 58 : kind === "part_top" ? 112 : 248));
 
   const uid = `${id}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
   const tmpPng = path.join(os.tmpdir(), `cinevec_cel_${uid}.png`);
   const cropPrefix = opts.cropFilter ? `${opts.cropFilter},` : "";
-  const celQuantize = !preserveAccents && opts.celQuantize !== false;
+  const celQuantize = !preserveAccents && (opts.celQuantize !== undefined ? Boolean(opts.celQuantize) : prof.celQuantize);
   const ffArgs = ["-v", "error", "-y", "-i", absInRaw];
   if (celQuantize) {
     const fg = `[0:v]${cropPrefix}hqdn3d=8:6:12:9,split[s0][s1];[s0]palettegen=max_colors=${paletteColors}:stats_mode=single[p];[s1][p]paletteuse=dither=none`;
@@ -331,9 +378,9 @@ export function tracePngToPureVectorSvg(inputImagePath, outSvgPath, opts = {}) {
       livingOverlaySvg: opts.livingOverlaySvg || "",
       foregroundLayerSvg: opts.foregroundLayerSvg || "",
       backdropColor: opts.backdropColor || "#0b1326",
-      lineEps: opts.lineEps,
-      rdpEps: opts.rdpEps,
-      step: opts.step,
+      lineEps: opts.lineEps ?? prof.lineEps,
+      rdpEps: opts.rdpEps ?? prof.rdpEps,
+      step: opts.step ?? prof.step,
     });
 
     if (outSvgPath) {

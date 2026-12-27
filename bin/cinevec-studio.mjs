@@ -1567,6 +1567,8 @@ ${eps.map((e) => `    { id: ${JSON.stringify(e.id)}, label: ${JSON.stringify(e.l
     const outSvg = flags.out ? path.resolve(flags.out) : path.resolve(target).replace(/\.[a-z0-9]+$/i, ".svg");
     const res = tracePngToPureVectorSvg(target, outSvg, {
       kind: flags.kind || "stage",
+      profile: flags.profile || "lean",
+      preserveAccents: Boolean(flags["preserve-accents"]),
       id: flags.id,
       colors: flags.colors ? Number(flags.colors) : undefined,
       maxDim: flags["max-dim"] ? Number(flags["max-dim"]) : undefined,
@@ -1584,6 +1586,7 @@ ${eps.map((e) => `    { id: ${JSON.stringify(e.id)}, label: ${JSON.stringify(e.l
     }
     const res = traceGridSheetToSvgs(target, {
       ...manifestOpts,
+      profile: flags.profile || manifestOpts.profile || "lean",
       cols: flags.cols ? Number(flags.cols) : (manifestOpts.cols || 2),
       rows: flags.rows ? Number(flags.rows) : (manifestOpts.rows || 2),
       kind: flags.kind || manifestOpts.kind || "hero",

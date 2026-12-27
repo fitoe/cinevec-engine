@@ -276,8 +276,16 @@ const server = http.createServer((req, res) => {
             const tmpDir = path.join(entryDir, "_remotion_export");
             fs.mkdirSync(tmpDir, { recursive: true });
             meta.tempDirs.push(tmpDir);
+            const rewriteEngineImports = (code) =>
+              code.replace(/from\s+["'](@cinevec\/engine(?:\/[^"']+)?)["']/g, (m, spec) => {
+                const sub = spec === "@cinevec/engine" ? "." : `.${spec.slice("@cinevec/engine".length)}`;
+                const mapped = enginePkgJson.exports?.[sub];
+                if (!mapped) return m;
+                const absTarget = path.resolve(ENGINE_ROOT, mapped).replace(/\\/g, "/");
+                return `from "${absTarget}"`;
+              });
             const rewriteMedia = (code) =>
-              code
+              rewriteEngineImports(code)
                 .replaceAll('"/media/', `"http://127.0.0.1:${PORT}/media/`)
                 .replaceAll("'/media/", `'http://127.0.0.1:${PORT}/media/`)
                 .replaceAll('"/vector-asset-bank.json"', `"http://127.0.0.1:${PORT}/vector-asset-bank.json"`)
@@ -296,7 +304,7 @@ const server = http.createServer((req, res) => {
             const tmpEntry = path.join(tmpDir, "root.tsx");
             const patched = patchedEntry
               .replace(
-                /import\s+\{\s*mountDirectorShell\s*\}\s+from\s+["']@cinevec\/engine\/director-shell["'];?/,
+                /import\s+\{\s*mountDirectorShell\s*\}\s+from\s+["'][^"']*director-shell[^"']*["'];?/,
                 `import { Composition, registerRoot } from "remotion";`
               )
               .replace(
@@ -411,6 +419,7 @@ const server = http.createServer((req, res) => {
       if (start <= end && start < stat.size) {
         res.writeHead(206, {
           "Content-Type": contentType,
+          "Access-Control-Allow-Origin": "*",
           "Accept-Ranges": "bytes",
           "Content-Range": `bytes ${start}-${end}/${stat.size}`,
           "Content-Length": end - start + 1,
@@ -421,6 +430,7 @@ const server = http.createServer((req, res) => {
     }
     res.writeHead(200, {
       "Content-Type": contentType,
+      "Access-Control-Allow-Origin": "*",
       "Accept-Ranges": "bytes",
       "Content-Length": stat.size,
     });

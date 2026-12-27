@@ -3,13 +3,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { optimizeSvgPathD, vectorSymbolToSvg, traceGridSheetToSvgs } from "../src/vtracer-bridge.mjs";
+import { optimizeSvgPathD, vectorSymbolToSvg, traceGridSheetToSvgs, TRACE_PROFILES } from "../src/vtracer-bridge.mjs";
 import { renderHighCraftActorSvg } from "../src/flat-vector-runtime.mjs";
 import { computeEconomyArtBudget } from "../src/preprod-breakdown.mjs";
 import { generateDirectorEntry } from "../bin/cinevec-studio.mjs";
 import { CINEVEC_ENGINE_VERSION } from "../src/engine-info.ts";
 
 assert.ok(Number.parseFloat(CINEVEC_ENGINE_VERSION) >= 38, "Engine version must be >= 38.0.0");
+assert.ok(TRACE_PROFILES.lean && TRACE_PROFILES.high_craft, "Must preserve both v38 'lean' (default) and v37 'high_craft' selectable profiles");
+assert.equal(TRACE_PROFILES.lean.celQuantize, true);
+assert.equal(TRACE_PROFILES.high_craft.celQuantize, false);
 
 // 1. Sub-Pixel Collinear-Cubic -> Line + RDP SVG Path Optimizer (`optimizeSvgPathD`)
 {
