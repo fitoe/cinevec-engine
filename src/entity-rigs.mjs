@@ -286,6 +286,89 @@ export function renderStatueEntitySvg({
   spec = {},
 }) {
   const uid = `st${++__entityUid}`;
+  const isMagicMirror =
+    spec.entityKind === "magic_mirror" ||
+    /mirror|魔镜/i.test(String(spec.name || spec.id || ""));
+
+  if (isMagicMirror) {
+    // v45.0 100% Pure-Vector Theatrical Baroque Floor Magic Mirror & Speaking Emerald Spirit Mask Rig
+    // Stand & bronze frame have 0.00px breathing/wobble; inner emerald mist swirls at 24fps and spirit mask tracks gaze & 5-vowel speech!
+    const sfMirror = facing < 0 ? -1 : 1;
+    const gStrM = String(gaze || "left").toLowerCase();
+    const mgx = (gStrM.includes("left") ? -2.2 : gStrM.includes("right") ? 2.2 : 0) * sfMirror;
+    const mgy = gStrM.includes("down") ? 1.4 : gStrM.includes("up") ? -1.4 : 0;
+    const mOpen = speechLevel > 0.06 ? clamp01(speechLevel) : 0;
+    const mistA = (Math.sin(t * 1.9) * 8).toFixed(1);
+    const mistB = (Math.cos(t * 1.5) * 9).toFixed(1);
+    const pulseOp = (0.18 + (mOpen > 0 ? mOpen * 0.28 : 0.06 * Math.sin(t * 2.4))).toFixed(2);
+    const VISEME_SEQ = ["ah", "ee", "oh", "ah", "fv", "ee", "oh", "ah"];
+    const vShape = VISEME_SEQ[Math.floor(Math.max(0, t * 24) / 3) % VISEME_SEQ.length];
+    const mRx = mOpen > 0 ? (vShape === "oh" ? 3.4 + mOpen * 1.8 : vShape === "ee" ? 5.6 + mOpen * 2.0 : 4.6 + mOpen * 2.2) : 5.2;
+    const mRy = mOpen > 0 ? (vShape === "fv" ? 1.1 : vShape === "ee" ? 1.6 + mOpen * 1.8 : 2.0 + mOpen * 3.6) : 0.8;
+
+    return `<g transform="translate(${x.toFixed(1)}, ${y.toFixed(1)}) scale(${scale.toFixed(3)}, ${scale.toFixed(3)})">
+      <defs>
+        <linearGradient id="${uid}_bronze" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#f2cf78"/><stop offset="45%" stop-color="#b88732"/><stop offset="100%" stop-color="#5e3e10"/>
+        </linearGradient>
+        <radialGradient id="${uid}_glass" cx="50%" cy="44%" r="58%">
+          <stop offset="0%" stop-color="#15473e"/><stop offset="65%" stop-color="#092420"/><stop offset="100%" stop-color="#041110"/>
+        </radialGradient>
+        <radialGradient id="${uid}_aura" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#2ef2a8" stop-opacity="${pulseOp}"/><stop offset="100%" stop-color="#2ef2a8" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <!-- Floor contact shadow -->
+      <ellipse cx="0" cy="2" rx="54" ry="8" fill="#060913" opacity="0.48"/>
+      <!-- Ambient emerald resonance halo -->
+      <circle cx="0" cy="-148" r="118" fill="url(#${uid}_aura)"/>
+      <!-- Rigid Carved Lion-Claw Bronze Pedestal & Trunnion Yoke -->
+      <g stroke="#2a1a08" stroke-width="1.5" stroke-linejoin="round">
+        <path d="M -46,0 C -36,-12 -20,-16 -12,-28 L 12,-28 C 20,-16 36,-12 46,0 L 32,2 C 22,-5 12,-8 0,-8 C -12,-8 -22,-5 -32,2 Z" fill="url(#${uid}_bronze)"/>
+        <rect x="-11" y="-62" width="22" height="36" rx="4" fill="url(#${uid}_bronze)"/>
+        <ellipse cx="0" cy="-44" rx="15" ry="5" fill="#d9a84e"/>
+        <!-- Yoke arms holding the oval mirror -->
+        <path d="M -8,-58 C -58,-64 -78,-104 -76,-148 L -68,-148 C -70,-108 -52,-72 -6,-66 Z" fill="url(#${uid}_bronze)"/>
+        <path d="M 8,-58 C 58,-64 78,-104 76,-148 L 68,-148 C 70,-108 52,-72 6,-66 Z" fill="url(#${uid}_bronze)"/>
+        <circle cx="-73" cy="-148" r="5.5" fill="#f0c869"/><circle cx="73" cy="-148" r="5.5" fill="#f0c869"/>
+        <!-- Ornate Baroque Dragon-Crest Outer Frame -->
+        <path d="M 0,-256 L -14,-236 L -28,-242 L -22,-224 L 22,-224 L 28,-242 L 14,-236 Z" fill="url(#${uid}_bronze)"/>
+        <ellipse cx="0" cy="-148" rx="65" ry="88" fill="url(#${uid}_bronze)"/>
+        <ellipse cx="0" cy="-148" rx="56" ry="79" fill="#6e4914"/>
+        <ellipse cx="0" cy="-148" rx="52" ry="75" fill="url(#${uid}_glass)"/>
+        <!-- Emerald cabochon jewels at cardinal points -->
+        <circle cx="0" cy="-239" r="4.2" fill="#2ef2a8"/><circle cx="-60" cy="-148" r="3.6" fill="#2ef2a8"/><circle cx="60" cy="-148" r="3.6" fill="#2ef2a8"/><circle cx="0" cy="-64" r="3.8" fill="#2ef2a8"/>
+      </g>
+      <!-- Swirling 24fps Emerald Mist Ribbons inside Mirror Glass -->
+      <g opacity="0.45">
+        <ellipse cx="${mistA}" cy="-148" rx="38" ry="58" fill="none" stroke="#2ef2a8" stroke-width="2.2" stroke-dasharray="18 12"/>
+        <ellipse cx="${mistB}" cy="-146" rx="44" ry="64" fill="none" stroke="#18a87c" stroke-width="1.6" stroke-dasharray="24 14"/>
+      </g>
+      <!-- Sculpted Theatrical Emerald Spirit Mask -->
+      <g transform="translate(${(mgx * 0.6).toFixed(1)}, ${(-148 + Math.sin(t * 1.7) * 1.6).toFixed(1)})">
+        <path d="M -25,-20 C -25,-40 -12,-48 0,-48 C 12,-48 25,-40 25,-20 C 24,6 15,26 0,36 C -15,26 -24,6 -25,-20 Z" fill="#1c6b58" stroke="#42e6b0" stroke-width="1.3" opacity="0.92"/>
+        <path d="M 0,-47 C 12,-47 23,-39 23,-20 C 22,5 14,24 0,35 Z" fill="#11473b" opacity="0.52"/>
+        <!-- Solemn arched brows -->
+        <path d="M -18,-17 Q -10,-23 -3,-17 M 3,-17 Q 10,-23 18,-17" fill="none" stroke="#85ffd2" stroke-width="1.8" stroke-linecap="round"/>
+        <!-- Glowing jade spirit eyes tracking speaker -->
+        <ellipse cx="-10.5" cy="-10" rx="5.6" ry="3.4" fill="#08241e" stroke="#5cf2be" stroke-width="1.0"/>
+        <ellipse cx="10.5" cy="-10" rx="5.6" ry="3.4" fill="#08241e" stroke="#5cf2be" stroke-width="1.0"/>
+        <circle cx="${(-10.5 + mgx * 0.55).toFixed(1)}" cy="${(-10 + mgy * 0.4).toFixed(1)}" r="2.2" fill="#a8ffe0"/>
+        <circle cx="${(10.5 + mgx * 0.55).toFixed(1)}" cy="${(-10 + mgy * 0.4).toFixed(1)}" r="2.2" fill="#a8ffe0"/>
+        <!-- Sculpted nose bridge -->
+        <path d="M 0,-11 L -2.2,5 Q 0,7.5 2.4,5" fill="none" stroke="#75f0c4" stroke-width="1.35" stroke-linecap="round"/>
+        <!-- Live 24fps 5-Vowel Speaking Spirit Mouth -->
+        ${mOpen > 0
+          ? `<g data-auto-viseme="1" data-viseme-open="1" transform="translate(0, 17.5)">
+              <ellipse cx="0" cy="0" rx="${mRx.toFixed(1)}" ry="${mRy.toFixed(1)}" fill="#051c17" stroke="#5cf2be" stroke-width="1.3"/>
+              <ellipse cx="0" cy="${(mRy * 0.3).toFixed(1)}" rx="${(mRx * 0.5).toFixed(1)}" ry="${(mRy * 0.3).toFixed(1)}" fill="#29b88a" opacity="0.65"/>
+            </g>`
+          : `<path d="M -6.5,17.5 Q 0,19.5 6.5,17.5" fill="none" stroke="#6ef7c8" stroke-width="1.6" stroke-linecap="round"/>`}
+      </g>
+      <!-- Diagonal Specular Glass Glint -->
+      <path d="M -32,-202 L -18,-208 L 24,-96 L 10,-90 Z" fill="#ffffff" opacity="0.07"/>
+    </g>`;
+  }
   const isSide = view === "side";
   const isThreeQ = view === "three_quarter";
   const sf = facing < 0 ? -1 : 1;

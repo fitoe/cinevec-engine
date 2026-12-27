@@ -70,6 +70,9 @@ export function runTemporalMotionGate(prodDir) {
       if (/feGaussianBlur/i.test(xml)) {
         violations.push(`[MOTION-NO-BLUR] Shot '${shot.id}' (u=${u}) emitted banned <feGaussianBlur>!`);
       }
+      if (/<image\b|data:image\//i.test(xml)) {
+        violations.push(`[MOTION-NO-RASTER-BITMAP] Shot '${shot.id}' (u=${u}) emitted a banned raster bitmap (<image> / data:image/*)!`);
+      }
       if (/\bNaN\b|\bundefined\b/.test(xml)) {
         violations.push(`[MOTION-NO-NAN] Shot '${shot.id}' (u=${u}) emitted NaN or undefined coordinate/attribute!`);
       }
@@ -153,7 +156,7 @@ export function runTemporalMotionGate(prodDir) {
         activeVoiceLevel,
       });
       if (
-        /data-auto-viseme=["']1["']|_aura\)|data-flyer-beak-open|rx=["'][2-9]\.\d["']\s+ry=["'][1-9]\.\d["']\s+fill=["']#(5e1924|4f121d|8f2136)/i.test(
+        /data-auto-viseme=["']1["']|data-viseme-open=["']1["']|_aura\)|data-flyer-beak-open|rx=["'][1-9]\.\d["']\s+ry=["'][1-9]\.\d["']\s+fill=["']#(5e1924|4f121d|8f2136|7f1d32|781a2f|6b1528)/i.test(
           ev.actorsMarkup
         )
       ) {

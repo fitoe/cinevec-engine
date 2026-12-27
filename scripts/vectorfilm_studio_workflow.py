@@ -1,13 +1,14 @@
 """
-CineVec Studio v43.0 Autonomous One-Click Theatrical 2D Cel-Animation Workflow (`run_workflow` entry script)
+CineVec Studio v45.0 Autonomous One-Click 100% Pure-Vector Theatrical 2D Cel-Animation Workflow (`run_workflow` entry script)
 
 End-to-end story-agnostic pipeline inside `cinevec-engine`:
   - Stage 0 · L0 Executive Creative Bible (`00-creative-bible.json`, 11 mandatory pillars + `location_sheets`)
   - Stage 1 · Verbatim Screenplay + Pre-Production Breakdown + Real Sampled Roland DLS Chamber Score & Foley
-              (`script-check` -> `lock-spine` 24fps PCM envelope -> `breakdown` zoom-safe 1x1/2x2 budget -> `render-score` -> `render-foley`)
-  - Stage 2 · Clean-Plate Dual-Channel Cel-Ink Art Dept (`trace-art`/`trace-sheet` with `--cutout` cartoon lines,
-              `relight-stage` 0-cost day-to-night vector counterparts, `mount-fixture` 3-elevation architectural pedestals/tables/consoles,
-              actor-free clean close-ups, and `#00FF00` chroma-key elevation-matched `tracedPoses` / `partSlots` with CV auto-blink & auto-viseme!)
+              (`script-check` -> `lock-spine` 24fps PCM envelope -> `breakdown` -> `render-score` -> `render-foley`)
+  - Stage 2 · 100% Pure-Vector 4-Plane 2.5D Living Stages & Full-Joint Articulated Rigs (`FACT-NO-RASTER-BITMAP`:
+              ZERO `<image>` / `data:image/*` Base64 bitmaps, true `<g data-layer="sky">` + `Z=0` contact architecture +
+              `<g data-layer="foreground" data-parallax="near">` + `<g data-motion="...">` 24fps environment life, and
+              articulated multi-joint humanoid/flyer/statue/mirror vector rigs with 5-vowel lip-sync & secondary hair/cloth physics!)
   - Stage 3 · Split-Edit v27/v43 Visual Choreography (`02-visual-choreography.json`: `visual_timeline`, `cut_at` J/L-cuts,
               cinema silent emotional breathing holds, `OTS_REVERSE` dialogue coverage, and `closeup_fx[]` live 12fps/24fps foreground close-ups)
   - Stage 4 · Single-Image All-Shot Look-Dev Audit (`visual-sheet` -> `previews/visual_contact_sheet.png`) & Asset Review Gate
@@ -100,25 +101,27 @@ Return `{fountain_path}` via `finish`.""",
             raise RuntimeError(f"Command {' '.join(cmd_args)} failed:\n{proc.stderr or proc.stdout}")
         log(proc.stdout.strip())
 
-    # Stage 2: v44.0 Lossless HD-Cel Master-Style Art Dept (Decoupled Furniture + Multi-Frame Walk Cycles + Zero VTracer Shatter!)
-    phase(f"2 · v44 无损原画级赛璐珞分层美术部门 [统一主设定画风 + 椅人物理拆层 + 真实步态序列, art_quality={ART_QUALITY}]")
+    # Stage 2: v45.0 100% Pure-Vector 4-Plane 2.5D Living Stages & Articulated Rigs (ZERO Base64 Bitmaps!)
+    phase(f"2 · v45 100% 纯矢量四层景深动态舞台与全关节角色美术部门 [0 位图内嵌 + 24fps 骨骼/发丝/衣摆物理, art_quality={ART_QUALITY}]")
     await agent(
-        f"""You are the Lead v44.0 HD-2D Cel-Animation Art Director for "{TITLE}".
-Read `{bible_path}`, `{cfg_path}`, and `{breakdown_path}` (`economy_art_budget` zoom-safe `1x1` vs `2x2` plan).
-MANDATORY v44.0 LOSSLESS HD-CEL, FURNITURE-DECOUPLED & WALK-CYCLE ART RULES (ZERO AD-HOC SCRIPTS, ZERO OLD ASSET REUSE!):
-1. Unified Master Studio Ghibli / Storybook Cel Aesthetic (`--profile hd_cel` DEFAULT — ZERO VTRACER SHATTER!):
-   - Paint all stages, ECUs, and characters in a SINGLE cohesive Studio Ghibli / classic theatrical 2D hand-painted cel-gouache aesthetic (matching head-to-body ratio, warm dark-sepia ink line weight, and soft rosy facial styling across ALL characters!).
-   - Pack background stages & `2x2` ECU sheets via `node "{STUDIO_CLI}" pack-cel <in.jpg> --out <stages/id.svg> --kind stage` and `pack-cel-sheet <sheet.jpg> --cols 2 --rows 2 --kind hero` so delicate diamond window mullions, stonework, and brushstrokes retain 100% lossless artist fidelity (`data-hd-cel="1"`, ZERO VTracer wax-melting!). (`--profile lean` / `high_craft` remain opt-in only when pure Bézier vectorization is explicitly requested.)
-2. Strict Furniture-Body Decoupling (ZERO WOBBLING CHAIRS!):
-   - NEVER paint chairs, thrones, stools, or pedestals attached to a `#00FF00` character sprite!
-   - Paint seated characters WITHOUT furniture (`pack-cel <in.jpg> --out <poses/char_sit.svg> --kind pose`) and pack the chair separately (`pack-cel <chair.jpg> --out <poses/chair_static.svg> --kind pose --furniture`), wiring `"seat_static": "poses/chair_static.svg"` in `{cfg_path}` so the furniture stays 100.00% motionless while the character breathes and acts!
-3. Mandatory Multi-Frame Cel Walk Cycle (`FACT-NO-STATIC-SLIDE` Hard Gate!):
-   - For ANY character that walks or runs across the screen (`|toX - x| > 24`), you MUST paint a `1x2` or `2x2` `#00FF00` stride sheet (`walk_0`, `walk_1` alternating feet & arm swing) and wire `tracedPoses.walk_0` & `tracedPoses.walk_1` (or `partSlots` biomechanical legs) — single static standing cutouts sliding sideways across the floor are HARD-BLOCKED by `FACT-NO-STATIC-SLIDE`!
-4. Elevation-Matched Chroma-Key Poses & Actor-Free Close-Ups:
-   - Include `low_angle` poses if `low_angle` shots appear, and keep Hero/ECU plates free of frozen foreground droplets/needles so Stage 3's live 24fps `closeup_fx[]` animate cleanly!
+        f"""You are the Lead v45.0 100% Pure-Vector 2D Cel-Animation Art Director for "{TITLE}".
+Read `{bible_path}`, `{cfg_path}`, and `{breakdown_path}`.
+MANDATORY v45.0 100% PURE-VECTOR MULTIPLANE & FULL-JOINT RIG RULES (ZERO `<image>` / `data:image/*` RASTER BITMAPS!):
+1. 100% Pure-Vector Iron Law (`FACT-NO-RASTER-BITMAP` & `MOTION-NO-RASTER-BITMAP` Hard Gates!):
+   - NEVER embed `<image>` or `data:image/png|jpeg|webp` inside ANY `stages/*.svg`, `shots/*.svg`, or `poses/*.svg`! Every pixel on screen MUST be rendered from clean, crisp `<path>`, `<polygon>`, `<circle>`, `<ellipse>`, `<rect>`, and `<linearGradient>/<radialGradient>` vector geometry (`0` `<feGaussianBlur>`).
+2. True 4-Plane 2.5D Living Stages (`foreground25dStages == totalStages`):
+   - Author every `stages/<id>.svg` (`>= 10 KB`, `>= 45` vector elements) with explicit 4-plane depth & 24fps internal life:
+     * `<g data-layer="sky">` (`0.62x` deep sky/horizon/distant architecture + `<g data-motion="fall|drift|shimmer">` snow/clouds/stars),
+     * `Z=0` architectural midground & contact floor (using `fill-rule="evenodd"` window/arch cutouts so exterior sky/snow shows cleanly ONLY through windows without leaking indoors!),
+     * `<g data-layer="foreground">` (`Z=0` contact furniture) and `<g data-layer="foreground" data-parallax="near">` (`1.32x` near-camera framing pillars, tree trunks, foreground tables/foliage),
+     * `<g data-motion="sway|flutter|pulse|shimmer|fall|drift">` living candle flames, swaying vines/branches, light shafts, and particles so locked-tripod shots breathe continuously at 24fps!
+3. Full-Joint Articulated Pure-Vector Skeletal & Entity Rigs (ZERO Frozen Static Cutout Slides!):
+   - Configure `cast` in `{cfg_path}` to drive `@cinevec/engine`'s native articulated pure-vector rigs (`artStyle: "cel_anime"`, `rigType: "humanoid"|"flyer"|"statue"|"prop_rig"`, `entityKind: "magic_mirror"` where applicable, plus optional pure-vector `partSlots` `< 22 KB`), preserving 24fps limb kinematics, `180 px/s` zero-slip walking, motionless `royal_chair` / `wooden_stool` seating, `0.18s` Eye Lead, 5-vowel lip-sync, and secondary hair/braid/cape pendulum sway!
+4. Actor-Free Animated Pure-Vector Insert Close-Ups (`shots/*.svg`, `>= 7 KB`, `>= 35` vector elements):
+   - Author clean pure-vector close-up plates with `<g data-motion="...">` ambient life, leaving foreground droplets/needles/glints to Stage 3's live 24fps `closeup_fx[]`!
 Return `{PROD_DIR}\\stages` via `finish`.""",
         schema={"type": "string"},
-        role="Dept 2 · v44 HD-Cel & Walk-Cycle Art Director [Tier 2]",
+        role="Dept 2 · v45 Pure-Vector Multiplane & Rig Art Director [Tier 2]",
         model=TIER2_MODEL,
     )
 
@@ -192,7 +195,7 @@ Return `{plan_path}` via `finish`.""",
     log("Total workflow tokens:", tokens_used(scope)["total_tokens"])
     return {
         "passed": True,
-        "engine_version": "43.0.0",
+        "engine_version": "45.0.0",
         "entry": os.path.join(PROD_DIR, "src", "director-entry.tsx"),
         "visual_contact_sheet": os.path.join(PROD_DIR, "previews", "visual_contact_sheet.png"),
         "mp4": out_mp4,

@@ -574,6 +574,7 @@ export function runFactCheckOnDir(prodDir) {
   //   1. FACT-CLEAN-STAGE : stages/*.svg must be pure architectural/environmental plates (zero baked `hc*` runtime paper-doll rigs!)
   //   2. FACT-HERO-BESPOKE: shots/*.svg hero/ECU keyframes must be true bespoke artwork (zero dumped `hc*` paper-doll rigs!)
   //   3. FACT-ART-DENSITY : when L0 bible locks `default_art_quality: "high"`, block 5-10KB LLM hand-coded geometric stick-SVGs & 2KB procedural paper-dolls!
+  const RASTER_BITMAP_RE = /<image\b|data:image\/(?:png|jpeg|jpg|webp|gif)/i;
   const DUMPED_RIG_RE = /\bhc\d+_(top|bot|skin|hair|blush)\b/;
   let stagesScanned = 0;
   let heroShotsScanned = 0;
@@ -584,17 +585,20 @@ export function runFactCheckOnDir(prodDir) {
       stagesScanned++;
       const fp = path.join(stagesDir, f);
       const svg = fs.readFileSync(fp, "utf8");
+      if (RASTER_BITMAP_RE.test(svg)) {
+        res.violations.push(`[FACT-NO-RASTER-BITMAP] Stage SVG 'stages/${f}' embeds a raster bitmap (<image> / data:image/*)! 100% pure-vector geometry is mandatory.`);
+      }
       if (DUMPED_RIG_RE.test(svg)) {
         res.violations.push(`[FACT-CLEAN-STAGE] Stage SVG 'stages/${f}' bakes a dumped runtime paper-doll character rig (hc*_*) into the background plate! Stages must contain pure environment/architecture only.`);
       }
       if (/data-layer=["']foreground["']/i.test(svg)) foreground25dStages++;
       if (requireHighCraftVectors) {
         const bytes = Buffer.byteLength(svg, "utf8");
-        const isHdCel = /data-hd-cel=["']1["']/i.test(svg);
+        const vecElemCount = (svg.match(/<(?:path|polygon|polyline|circle|ellipse|rect|line)\b/gi) || []).length;
         const subpathCount = (svg.match(/[Mm]\s*[-+0-9.]/g) || []).length;
-        if (bytes < 22000 || (!isHdCel && subpathCount < 28)) {
+        if (bytes < 9500 || (subpathCount < 28 && vecElemCount < 45)) {
           res.violations.push(
-            `[FACT-ART-DENSITY] Stage 'stages/${f}' is only ${(bytes / 1024).toFixed(1)}KB (${subpathCount} subpaths) — below high-craft HD-Cel / VTracer threshold (>= 22KB; LLM geometric programmer-SVG fallback is forbidden when artQuality='high')!`
+            `[FACT-ART-DENSITY] Stage 'stages/${f}' is only ${(bytes / 1024).toFixed(1)}KB (${vecElemCount} vector elements, ${subpathCount} subpaths) — below high-craft multi-layer pure-vector threshold (>= 9.5KB & >= 45 vector elements)!`
           );
         }
       }
@@ -606,43 +610,30 @@ export function runFactCheckOnDir(prodDir) {
       heroShotsScanned++;
       const fp = path.join(shotsDir, f);
       const svg = fs.readFileSync(fp, "utf8");
+      if (RASTER_BITMAP_RE.test(svg)) {
+        res.violations.push(`[FACT-NO-RASTER-BITMAP] Hero/ECU SVG 'shots/${f}' embeds a raster bitmap (<image> / data:image/*)! 100% pure-vector geometry is mandatory.`);
+      }
       if (DUMPED_RIG_RE.test(svg)) {
         res.violations.push(`[FACT-HERO-BESPOKE] Hero/ECU SVG 'shots/${f}' dumps a raw runtime paper-doll humanoid rig (hc*_*) instead of bespoke vector keyframe artwork!`);
       }
       if (requireHighCraftVectors) {
         const bytes = Buffer.byteLength(svg, "utf8");
-        const isHdCel = /data-hd-cel=["']1["']/i.test(svg);
+        const vecElemCount = (svg.match(/<(?:path|polygon|polyline|circle|ellipse|rect|line)\b/gi) || []).length;
         const subpathCount = (svg.match(/[Mm]\s*[-+0-9.]/g) || []).length;
-        if (bytes < 18000 || (!isHdCel && subpathCount < 25)) {
+        if (bytes < 6500 || (subpathCount < 25 && vecElemCount < 32)) {
           res.violations.push(
-            `[FACT-ART-DENSITY] Hero/ECU 'shots/${f}' is only ${(bytes / 1024).toFixed(1)}KB (${subpathCount} subpaths) — below high-craft HD-Cel / VTracer threshold (>= 18KB)!`
+            `[FACT-ART-DENSITY] Hero/ECU 'shots/${f}' is only ${(bytes / 1024).toFixed(1)}KB (${vecElemCount} vector elements, ${subpathCount} subpaths) — below high-craft pure-vector threshold (>= 6.5KB & >= 32 vector elements)!`
           );
         }
       }
     }
   }
-  if (requireHighCraftVectors && plan?.cast) {
-    for (const [cid, spec] of Object.entries(plan.cast)) {
-      const rt = spec?.rigType || "humanoid";
-      if (rt === "flyer") continue;
-      const hasPoses = spec?.tracedPoses && Object.keys(spec.tracedPoses).length > 0;
-      const hasParts = spec?.partSlots && Object.keys(spec.partSlots).length > 0;
-      if (!hasPoses && !hasParts) {
-        res.violations.push(
-          `[FACT-ART-DENSITY] Cast '${cid}' lacks hand-painted tracedPoses/partSlots under artQuality='high' (fell back to 2KB procedural geometric paper-doll)!`
-        );
-      } else if (hasPoses) {
-        for (const [pk, relP] of Object.entries(spec.tracedPoses)) {
-          const pfp = path.resolve(abs, String(relP));
-          if (fs.existsSync(pfp)) {
-            const pBytes = fs.statSync(pfp).size;
-            if (pBytes < 14000) {
-              res.violations.push(
-                `[FACT-ART-DENSITY] Traced pose '${cid}.${pk}' (${relP}) is only ${(pBytes / 1024).toFixed(1)}KB (< 14KB VTracer cel-ink minimum; hand-coded programmer stick-SVG is forbidden)!`
-              );
-            }
-          }
-        }
+  const posesDir = path.join(abs, "poses");
+  if (fs.existsSync(posesDir)) {
+    for (const f of fs.readdirSync(posesDir).filter((x) => x.endsWith(".svg")).sort()) {
+      const svg = fs.readFileSync(path.join(posesDir, f), "utf8");
+      if (RASTER_BITMAP_RE.test(svg)) {
+        res.violations.push(`[FACT-NO-RASTER-BITMAP] Pose SVG 'poses/${f}' embeds a raster bitmap (<image> / data:image/*)! 100% pure-vector geometry is mandatory.`);
       }
     }
   }
