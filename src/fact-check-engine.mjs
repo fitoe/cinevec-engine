@@ -377,6 +377,86 @@ export function runDeterministicFactCheck(plan, spine = null) {
     }
   }
 
+  // Axis 6J · FACT-CAMERA-DISCIPLINE (v35.0): Prevent Ken-Burns continuous zoom fatigue!
+  const isPureZoomPush = (s) => {
+    const c = String(s.cam || "").toLowerCase();
+    if (/(dolly_in|push|snap_push|punch|whip_push)/.test(c)) return true;
+    const kf = s.cam_keyframes;
+    if (kf && kf.from && kf.to) {
+      const ds = Number(kf.to.scale ?? 1) - Number(kf.from.scale ?? 1);
+      const dx = Math.abs(Number(kf.to.cx ?? 640) - Number(kf.from.cx ?? 640));
+      const dy = Math.abs(Number(kf.to.cy ?? 360) - Number(kf.from.cy ?? 360));
+      if (ds >= 0.09 && dx < 42 && dy < 42) return true;
+    }
+    return false;
+  };
+  let zoomPushCount = 0;
+  let maxConsecutiveZoomPush = 0;
+  let curZoomRun = 0;
+  let runEndId = "";
+  for (const s of shots) {
+    if (isPureZoomPush(s)) {
+      zoomPushCount++;
+      curZoomRun++;
+      if (curZoomRun > maxConsecutiveZoomPush) {
+        maxConsecutiveZoomPush = curZoomRun;
+        runEndId = s.id;
+      }
+    } else {
+      curZoomRun = 0;
+    }
+  }
+  if (maxConsecutiveZoomPush >= 4) {
+    violations.push(`[FACT-CAMERA-DISCIPLINE] ${maxConsecutiveZoomPush} consecutive zoom-in push shots ending at ${runEndId} (>= 4) — causes Ken-Burns zoom fatigue! Alternate composed 'locked' tripod holds, lateral pans/tracks, tilts, and pull-backs.`);
+  }
+  if (shots.length >= 15 && zoomPushCount / shots.length > 0.50) {
+    violations.push(`[FACT-CAMERA-DISCIPLINE] Too many zoom-in push shots (${zoomPushCount}/${shots.length} = ${((zoomPushCount / shots.length) * 100).toFixed(1)}% > 50%) — reserve dolly_in for true emotional turns and let internal 24fps animation breathe on composed tripod lenses!`);
+  }
+
+  // Axis 6K · FACT-EYELINE-AXIS (v35.0): Prevent back-to-back conversations & reversed speaker gaze!
+  let eyelineChecked = 0;
+  const TRAVEL_ACTIONS = new Set(["walk", "run", "fly", "glide", "takeoff", "flee"]);
+  for (const s of shots) {
+    const acts = s.actors || [];
+    if (acts.length !== 2 || s.allow_back_turned) continue;
+    if (!["dialogue", "reaction", "master"].includes(String(s.type || "dialogue"))) continue;
+    const [a0, a1] = acts;
+    if (TRAVEL_ACTIONS.has(normalizeAction(a0.action)) || TRAVEL_ACTIONS.has(normalizeAction(a1.action))) continue;
+    const dx = Math.abs(Number(a0.x) - Number(a1.x));
+    if (dx < 16) continue;
+    eyelineChecked++;
+    const left = Number(a0.x) <= Number(a1.x) ? a0 : a1;
+    const right = left === a0 ? a1 : a0;
+    const lf = left.facing === -1 ? -1 : 1;
+    const rf = right.facing === -1 ? -1 : 1;
+    if (lf === -1 && rf === 1 && left.view !== "front" && right.view !== "front") {
+      violations.push(`[FACT-EYELINE-AXIS] Shot ${s.id} places '${left.cast_id}' (x=${left.x}, facing=-1) and '${right.cast_id}' (x=${right.x}, facing=+1) BACK-TO-BACK during conversation!`);
+      continue;
+    }
+    if (!s.allow_away_monologue) {
+      const shotSpk = voices.find(
+        (v) => v.speaker_cast_id && Math.min(Number(s.end), Number(v.start) + Number(v.duration)) - Math.max(Number(s.start), Number(v.start)) > 0.35
+      )?.speaker_cast_id;
+      if (shotSpk === left.cast_id && left.view !== "front" && lf === -1) {
+        violations.push(`[FACT-EYELINE-AXIS] Shot ${s.id} speaker '${left.cast_id}' (x=${left.x}) faces LEFT (-1) away from listener '${right.cast_id}' (x=${right.x})!`);
+      } else if (shotSpk === right.cast_id && right.view !== "front" && rf === 1) {
+        violations.push(`[FACT-EYELINE-AXIS] Shot ${s.id} speaker '${right.cast_id}' (x=${right.x}) faces RIGHT (+1) away from listener '${left.cast_id}' (x=${left.x})!`);
+      }
+    }
+  }
+
+  // Axis 6L · FACT-HERO-UNIQUENESS (v35.0): Prevent flashing the exact same bespoke SVG card twice in one scene!
+  const seenHeroByScene = new Map();
+  for (const s of shots) {
+    if (!s.svg) continue;
+    const key = `${s.scene || "sc01"}::${s.svg}`;
+    if (seenHeroByScene.has(key)) {
+      violations.push(`[FACT-HERO-UNIQUENESS] Scene '${s.scene || "sc01"}' reuses identical hero/ECU SVG '${s.svg}' in both ${seenHeroByScene.get(key)} and ${s.id} — paint a distinct complementary angle!`);
+    } else {
+      seenHeroByScene.set(key, s.id);
+    }
+  }
+
   return {
     passed: violations.length === 0,
     gate: `L4-FACT-CHECK:${plan?.project || "unknown"}`,
@@ -391,6 +471,9 @@ export function runDeterministicFactCheck(plan, spine = null) {
       zoomPingPongCount,
       sceneSyncChecked,
       groundContactChecked,
+      eyelineChecked,
+      zoomPushCount,
+      maxConsecutiveZoomPush,
       pacingRangeSec: `${minShotDur}..${maxShotDur}`,
       visualRubricAxes: VISUAL_FACT_CHECK_RUBRIC.length,
     },

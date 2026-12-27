@@ -7,7 +7,7 @@ import { compileVisualChoreographyToDirectorPlan } from "../src/dual-track-spine
 import { runDeterministicFactCheck, runFactCheckOnDir } from "../src/fact-check-engine.mjs";
 import { CINEVEC_ENGINE_VERSION } from "../src/engine-info.ts";
 
-assert.equal(CINEVEC_ENGINE_VERSION, "34.0.0", "Engine version must be 34.0.0");
+assert.ok(Number.parseFloat(CINEVEC_ENGINE_VERSION) >= 34, "Engine version must be >= 34.0.0");
 
 // 1. 2.5D Foreground Scene-Graph Z-Splitting (`data-layer="foreground"`)
 {

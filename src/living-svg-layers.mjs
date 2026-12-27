@@ -127,21 +127,24 @@ export function scopeSvgFragmentIds(svgMarkup, prefix) {
 }
 
 /**
- * v34.0 2.5D Scene-Graph Z-Splitter (`data-layer="foreground"`):
- * Automatically extracts balanced `<g ... data-layer="foreground" ...>...</g>` groups from any stage SVG
- * into `foreSvg` (rendered in front of midground `actorsMarkup` with 2.5D foreground camera parallax),
- * while preserving & re-scoping `<defs>...</defs>` so every gradient/pattern resolves without duplicate IDs!
+ * v35.0 True 3-Plane 2.5D Scene-Graph Z-Splitter (`sky` / `contact-stage` / `contact-foreground` / `parallax-foreground`):
+ * Solves camera-zoom contact tearing by separating:
+ *   - `skySvg`          : `<g data-layer="sky"|"far">` -> rendered at `cam.bgTransform` (`0.62x` deep horizon parallax)
+ *   - `bgSvg`           : Main architectural floor, walls, plinth, chair -> rendered at `cam.fgTransform` (`1.00x` Z=0 contact-locked with actors!)
+ *   - `contactForeSvg`  : `<g data-layer="foreground">` (contact furniture like desks/sewing tables/balustrades) -> rendered IN FRONT OF actors at `cam.fgTransform` (`1.00x` Z=0 contact-locked!)
+ *   - `parallaxForeSvg` : `<g data-layer="foreground-parallax">` or `<g data-layer="foreground" data-parallax="near">` -> rendered IN FRONT OF contact foreground at `cam.foreTransform` (`1.32x` near-lens parallax!)
  */
 export function splitStageForegroundSvg(svgMarkup, shotId = "sh") {
-  if (!svgMarkup || !/data-layer=["']foreground["']/i.test(svgMarkup)) {
-    return { bgSvg: svgMarkup || "", foreSvg: "" };
+  if (!svgMarkup || !/\bdata-layer=["'](sky|far|foreground|foreground-parallax)["']/i.test(svgMarkup)) {
+    return { skySvg: "", bgSvg: svgMarkup || "", contactForeSvg: "", parallaxForeSvg: "", foreSvg: "" };
   }
 
   const defsBlocks = (svgMarkup.match(/<defs\b[^>]*>[\s\S]*?<\/defs>/gi) || []).join("");
   const tagRe = /<\/?g\b[^>]*>/gi;
   const ranges = [];
-  let fgStart = -1;
-  let fgDepth = 0;
+  let curStart = -1;
+  let curDepth = 0;
+  let curPlane = "";
   let m;
 
   while ((m = tagRe.exec(svgMarkup)) !== null) {
@@ -149,39 +152,66 @@ export function splitStageForegroundSvg(svgMarkup, shotId = "sh") {
     const isClose = tag.startsWith("</");
     const isSelfClosing = !isClose && /\/>\s*$/.test(tag);
 
-    if (fgStart === -1) {
-      if (!isClose && !isSelfClosing && /\bdata-layer=["']foreground["']/i.test(tag)) {
-        fgStart = m.index;
-        fgDepth = 1;
+    if (curStart === -1) {
+      if (!isClose && !isSelfClosing) {
+        const layerMatch = tag.match(/\bdata-layer=["'](sky|far|foreground|foreground-parallax)["']/i);
+        if (layerMatch) {
+          const rawKind = layerMatch[1].toLowerCase();
+          const isNearParallax =
+            rawKind === "foreground-parallax" ||
+            (rawKind === "foreground" && /\bdata-parallax=["']near["']/i.test(tag));
+          curPlane = (rawKind === "sky" || rawKind === "far")
+            ? "sky"
+            : isNearParallax
+            ? "parallaxFore"
+            : "contactFore";
+          curStart = m.index;
+          curDepth = 1;
+        }
       }
     } else {
       if (isClose) {
-        fgDepth--;
-        if (fgDepth === 0) {
-          ranges.push([fgStart, m.index + tag.length]);
-          fgStart = -1;
+        curDepth--;
+        if (curDepth === 0) {
+          ranges.push({ start: curStart, end: m.index + tag.length, plane: curPlane });
+          curStart = -1;
+          curPlane = "";
         }
       } else if (!isSelfClosing) {
-        fgDepth++;
+        curDepth++;
       }
     }
   }
 
   if (ranges.length === 0) {
-    return { bgSvg: svgMarkup, foreSvg: "" };
+    return { skySvg: "", bgSvg: svgMarkup, contactForeSvg: "", parallaxForeSvg: "", foreSvg: "" };
   }
 
   let bgSvg = "";
   let lastIdx = 0;
-  const fgGroups = [];
-  for (const [s, e] of ranges) {
-    bgSvg += svgMarkup.slice(lastIdx, s);
-    fgGroups.push(svgMarkup.slice(s, e));
-    lastIdx = e;
+  const skyGroups = [];
+  const contactForeGroups = [];
+  const parallaxForeGroups = [];
+
+  for (const r of ranges) {
+    bgSvg += svgMarkup.slice(lastIdx, r.start);
+    const chunk = svgMarkup.slice(r.start, r.end);
+    if (r.plane === "sky") skyGroups.push(chunk);
+    else if (r.plane === "parallaxFore") parallaxForeGroups.push(chunk);
+    else contactForeGroups.push(chunk);
+    lastIdx = r.end;
   }
   bgSvg += svgMarkup.slice(lastIdx);
 
-  const rawFore = `<svg viewBox="0 0 1280 720" width="1280" height="720" overflow="visible">${defsBlocks}${fgGroups.join("")}</svg>`;
-  const foreSvg = scopeSvgFragmentIds(rawFore, `fg_${shotId}`);
-  return { bgSvg, foreSvg };
+  const wrapPlane = (groups, prefix) => {
+    if (groups.length === 0) return "";
+    const raw = `<svg viewBox="0 0 1280 720" width="1280" height="720" overflow="visible">${defsBlocks}${groups.join("")}</svg>`;
+    return scopeSvgFragmentIds(raw, `${prefix}_${shotId}`);
+  };
+
+  const skySvg = wrapPlane(skyGroups, "sky");
+  const contactForeSvg = wrapPlane(contactForeGroups, "fg");
+  const parallaxForeSvg = wrapPlane(parallaxForeGroups, "pfg");
+  const foreSvg = `${contactForeSvg}${parallaxForeSvg}`;
+  return { skySvg, bgSvg, contactForeSvg, parallaxForeSvg, foreSvg };
 }

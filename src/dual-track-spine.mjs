@@ -258,7 +258,12 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
       const rigType = a.rigType || castSpec.rigType || "humanoid";
       const defaultX = valid.length === 1 ? 560 : idx === 0 ? 430 : 850;
       const x = Number.isFinite(a.x) ? a.x : defaultX;
-      const facing = a.facing === -1 || a.facing === "left" ? -1 : a.facing === 1 || a.facing === "right" ? 1 : (x <= 640 ? 1 : -1);
+      const partner = valid.length === 2 ? valid[1 - idx] : null;
+      const partnerX = partner ? (Number.isFinite(partner.x) ? partner.x : (idx === 0 ? 850 : 430)) : null;
+      const autoFacing = partnerX !== null && Math.abs(partnerX - x) >= 8
+        ? (partnerX >= x ? 1 : -1)
+        : (x <= 640 ? 1 : -1);
+      const facing = a.facing === -1 || a.facing === "left" ? -1 : a.facing === 1 || a.facing === "right" ? 1 : autoFacing;
       const firstBeat = Array.isArray(a.acting_beats) && a.acting_beats.length > 0 ? a.acting_beats[0] : null;
       const action = normalizeAction(a.action || firstBeat?.action || (cast_id === fallbackSpeaker ? "talk" : "idle"));
 
@@ -382,6 +387,15 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
       ...(spec.ots_actor ? { ots_actor: spec.ots_actor, ots_side: spec.ots_side || "left" } : {}),
       ...(spec.fg_occluder ? { fg_occluder: spec.fg_occluder } : {}),
       ...(spec.camera_angle ? { camera_angle: spec.camera_angle } : /(low|upward)/i.test(`${spec.stage_plate || ""} ${stage_id}`) ? { camera_angle: "low_angle" } : /(high|canopy|downward)/i.test(`${spec.stage_plate || ""} ${stage_id}`) ? { camera_angle: "high_angle" } : {}),
+      ...(spec.light_dir !== undefined
+        ? { light_dir: Number(spec.light_dir) }
+        : stageSpec.key_light_side === "left"
+        ? { light_dir: -1 }
+        : stageSpec.key_light_side === "right"
+        ? { light_dir: 1 }
+        : {}),
+      ...(spec.allow_away_monologue ? { allow_away_monologue: true } : {}),
+      ...(spec.allow_back_turned ? { allow_back_turned: true } : {}),
       ...(spec.rim_color ? { rim_color: spec.rim_color } : {}),
       ...(spec.interior !== undefined ? { interior: Boolean(spec.interior) } : isInterior ? { interior: true } : {}),
       ...(weatherClip ? { weather_clip: weatherClip } : {}),

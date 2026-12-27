@@ -71,6 +71,7 @@ export function renderFlyerEntitySvg({
   angleDeg = 0,
   landed = false,
   rimColor = "",
+  lightDir = 0,
   ambientShade = 0,
   spec = {},
 }) {
@@ -87,6 +88,7 @@ export function renderFlyerEntitySvg({
   const throatCol = spec.colors?.accent || (species === "dove" ? "#d9e2f0" : species === "raven" ? "#39304a" : "#c84630");
   const lineCol = spec.lineCol || "#1e1620";
   const sf = facing < 0 ? -1 : 1;
+  const localLight = lightDir !== 0 ? lightDir * sf : 1;
 
   const wingFreq = isHover ? 19.0 : isGlide ? 3.2 : 13.5;
   const flap = isGlide ? 0.35 + 0.12 * Math.sin(t * wingFreq) : Math.sin(t * wingFreq);
@@ -145,7 +147,11 @@ export function renderFlyerEntitySvg({
     // Perched swallow: delicate talons gripping (0,0), folded wing primaries, forked tail resting down, lively head turns!
     const shiver = act === "shiver" ? Math.sin(t * 28) * 1.4 : 0;
     const breath = Math.sin(t * 3.8) * 0.7;
+    const shadowX = (-localLight * 2.5).toFixed(1);
+    const rimArc = localLight >= 0 ? "M -4,-8 Q 3,-10 8,-4" : "M -8,-4 Q -4,-10 3,-8";
     bodyMarkup = `<g transform="translate(${shiver.toFixed(1)}, 0)">
+      <!-- Grounded Perch Contact Occlusion Shadow -->
+      <ellipse cx="${shadowX}" cy="1.2" rx="11.5" ry="2.6" fill="#070c18" opacity="0.34"/>
       <!-- Delicate Bird Legs & Talons anchored precisely at y=0 perch -->
       <path d="M -3,-11 L -2,0 M -5,0 L 2,0 M 3,-11 L 4,0 M 1,0 L 8,0" stroke="#2c2220" stroke-width="1.6" stroke-linecap="round"/>
       <!-- Resting Forked Tail Extending Below Perch -->
@@ -163,7 +169,7 @@ export function renderFlyerEntitySvg({
           <polygon points="7.2,1.5 16.5,${(2.2 + beakOpen * 0.5).toFixed(1)} 6.8,${(3.4 + beakOpen * 0.35).toFixed(1)}" fill="#181217"/>
           <circle cx="2.8" cy="-2.2" r="2.3" fill="#0d0e17"/>
           <circle cx="3.5" cy="-2.9" r="0.85" fill="#ffffff"/>
-          ${rimColor ? `<path d="M -6,-7 Q 1,-10 7,-5" fill="none" stroke="${rimColor}" stroke-width="1.4" opacity="0.65" stroke-linecap="round"/>` : ""}
+          ${rimColor ? `<path d="${rimArc}" fill="none" stroke="${rimColor}" stroke-width="1.4" opacity="0.68" stroke-linecap="round"/>` : ""}
           ${rubySvg}
         </g>
       </g>
@@ -196,12 +202,14 @@ export function renderStatueEntitySvg({
   expr = "solemn",
   gaze = "down",
   rimColor = "#ffe599",
+  lightDir = 0,
   spec = {},
 }) {
   const uid = `st${++__entityUid}`;
   const isSide = view === "side";
   const isThreeQ = view === "three_quarter";
   const sf = facing < 0 ? -1 : 1;
+  const localLight = lightDir !== 0 ? lightDir * sf : 1;
   const ex = String(expr || "solemn").toLowerCase();
   const isWeeping = Boolean(spec.weeping) || /tear|weep|cry|sad|sorrow/.test(ex);
   const hasSapphires = spec.hasSapphires !== false;
@@ -295,6 +303,8 @@ export function renderStatueEntitySvg({
       </radialGradient>
     </defs>
     ${pedestalSvg}
+    <!-- Grounded Marble Plinth Contact Occlusion Shadow -->
+    <ellipse cx="${(-localLight * 5).toFixed(1)}" cy="1.2" rx="36" ry="5.5" fill="#080d1a" opacity="0.36"/>
     <!-- Telepathic Golden Heart Resonance Halo (replaces cartoon flapping jaw when speaking!) -->
     <circle cx="0" cy="-148" r="95" fill="url(#${uid}_aura)"/>
     <!-- Rigid Sculpted Gilded Cloak (0 wind flutter — carved metal drapery!) -->
@@ -323,7 +333,7 @@ export function renderStatueEntitySvg({
     <!-- Serene Engraved Statue Nose & Closed Melancholic Lips (NEVER flaps open!) -->
     <path d="${isSide ? "M 24,-198 L 29,-190 L 24,-187" : `M ${fx * 0.7},-195 L ${fx * 0.7 + 2},-187 L ${fx * 0.7 - 1},-186`}" fill="none" stroke="${lineCol}" stroke-width="1.3" stroke-linecap="round"/>
     <path d="${isSide ? "M 16,-178 Q 21,-180 25,-177" : `M ${-6 + fx * 0.7},-177 Q ${fx * 0.7},-179.5 ${6 + fx * 0.7},-177`}" fill="none" stroke="${lineCol}" stroke-width="1.5" stroke-linecap="round"/>
-    ${rimColor ? `<path d="M 20,-224 C 30,-206 30,-182 22,-166" fill="none" stroke="${rimColor}" stroke-width="2.0" opacity="0.55" stroke-linecap="round"/>` : ""}
+    ${rimColor ? `<path d="${localLight >= 0 ? "M 20,-224 C 30,-206 30,-182 22,-166 M 27,-160 C 37,-128 33,-94 26,-66" : "M -20,-224 C -30,-206 -30,-182 -22,-166 M -29,-160 C -40,-128 -36,-94 -30,-66"}" fill="none" stroke="${rimColor}" stroke-width="2.1" opacity="0.62" stroke-linecap="round"/>` : ""}
   </g>`;
 }
 

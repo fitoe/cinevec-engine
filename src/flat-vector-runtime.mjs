@@ -1366,6 +1366,7 @@ export function renderHighCraftActorSvg({
   ambientOpacity = 0,
   wind = 0.25,
   rimColor = "",
+  lightDir = 0,
   spec: rawSpec,
 }) {
   const spec = normalizeActorSpec(rawSpec);
@@ -1373,6 +1374,7 @@ export function renderHighCraftActorSvg({
   const safeY = Number.isFinite(Number(y)) ? Number(y) : 600;
   const safeScale = Number.isFinite(Number(scale)) && Number(scale) > 0 ? Number(scale) : 1;
   const safeFacing = normalizeFacing(facing);
+  const safeLightDir = Number.isFinite(Number(lightDir)) ? Math.sign(Number(lightDir)) : 0;
 
   // Dispatch v33 Multi-Species & Monumental Entity Rigs before humanoid solver!
   if (spec.rigType === "flyer") {
@@ -1390,6 +1392,7 @@ export function renderHighCraftActorSvg({
       angleDeg,
       landed,
       rimColor,
+      lightDir: safeLightDir,
       ambientShade: ambientOpacity,
       spec,
     });
@@ -1406,6 +1409,7 @@ export function renderHighCraftActorSvg({
       expr,
       gaze: typeof gaze === "string" ? gaze : "down",
       rimColor,
+      lightDir: safeLightDir,
       spec,
     });
   }
@@ -1596,11 +1600,16 @@ export function renderHighCraftActorSvg({
     ${!isGown ? `<rect x="${isSide ? 6 : -6.5}" y="-6.5" width="13" height="12" rx="3" fill="#f0b429"/><rect x="${isSide ? 9 : -3.5}" y="-3.5" width="7" height="6" rx="1.5" fill="${c.accent}"/>` : ""}`;
 
   const headNod = (pose.headDeg || 0) + acting.headOffset + (pose.mouthOpen > 0.1 ? Math.sin(t * 7.0) * 2.2 : isRun ? -4 : 0);
+  const localLightSide = safeLightDir !== 0 ? safeLightDir * safeFacing : 1;
+  const rimEdgeX = localLightSide >= 0 ? bodiceR : bodiceL;
+  const rimWaistX = localLightSide >= 0 ? waistR : waistL;
+  const rimBulge = localLightSide >= 0 ? 3 : -3;
   const rimShoulderSvg = rimColor
-    ? `<path d="M ${bodiceR},-52 C ${bodiceR + 3},-32 ${waistR + 2},-14 ${waistR},0" fill="none" stroke="${rimColor}" stroke-width="2.6" opacity="0.55" stroke-linecap="round"/>`
+    ? `<path d="M ${rimEdgeX},-52 C ${rimEdgeX + rimBulge},-32 ${rimWaistX + (rimBulge > 0 ? 2 : -2)},-14 ${rimWaistX},0" fill="none" stroke="${rimColor}" stroke-width="2.6" opacity="0.58" stroke-linecap="round"/>`
     : "";
+  const shadowShiftX = (-localLightSide * 6).toFixed(1);
   const floorRimSvg = rimColor
-    ? `<ellipse cx="0" cy="2" rx="${isSide ? 42 : 48 * wMul}" ry="7" fill="${rimColor}" opacity="0.16"/>`
+    ? `<ellipse cx="${(localLightSide * 4).toFixed(1)}" cy="2" rx="${isSide ? 42 : 48 * wMul}" ry="7" fill="${rimColor}" opacity="0.16"/>`
     : "";
   const seatStyle = spec.seatStyle || "royal_chair";
   // Configurable Seat Furniture: royal_chair (palace default), wooden_stool (humble attic/cottage), or none (stage-painted chair!)
@@ -1663,7 +1672,7 @@ export function renderHighCraftActorSvg({
 
   return `<g transform="translate(${safeX.toFixed(1)}, ${safeY.toFixed(1)}) scale(${(safeFacing * safeScale * propScaleX).toFixed(3)}, ${(safeScale * propScaleY).toFixed(3)})"${hasLine ? ` stroke="${lineCol}" stroke-width="${lineW}" stroke-linejoin="round"` : ""}${ambientFilterStyle}>
     ${bodyDefs}
-    <ellipse cx="0" cy="0" rx="${isSeated ? 56 : isSide ? 52 : 58 * wMul}" ry="${cameraAngle === "high_angle" ? 14 : 10}" fill="#091224" opacity="0.48" stroke="none"/>
+    <ellipse cx="${shadowShiftX}" cy="0" rx="${isSeated ? 56 : isSide ? 52 : 58 * wMul}" ry="${cameraAngle === "high_angle" ? 14 : 10}" fill="#091224" opacity="0.48" stroke="none"/>
     ${floorRimSvg}
     ${seatBackSvg}
     <g transform="translate(0, ${(pose.bobY + pelvisDrop).toFixed(2)})">

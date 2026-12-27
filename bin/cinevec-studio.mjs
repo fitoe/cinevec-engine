@@ -399,7 +399,9 @@ export function generateDirectorEntry(prodDir, outEntryPath) {
     }
   }
 
+  const skySvgs = {};
   const stageSvgs = {};
+  const contactForeSvgs = {};
   const foreSvgs = {};
   const castMap = stagedPlan.cast || {};
   for (const s of shots) {
@@ -407,7 +409,8 @@ export function generateDirectorEntry(prodDir, outEntryPath) {
     const mood = s.mood || resolveMoodKey(s.stage_preset || "", s.stage_id || "", s.atmosphere || "");
 
     if ((s.grammar === "EYES_ECU" && !s.svg) || s.grammar === "PORTRAIT_CU" || (s.size === "CU" && !isInsert)) {
-      // Scene-Matched Depth-of-Field Close-Up / Eyes ECU: uses real stage architecture + 2.5D foreground splitting!
+      // v35.0 True Contact-Locked Close-Up: keeps stage & contact furniture in exact 1:1 world space (`cam.fgTransform`)
+      // so chairs/tables/plinths NEVER detach from actors during 1.8x CU zooms, while deep bokeh floats in `skySvgs` (`cam.bgTransform`)!
       const plateCandidates = [
         s.stage_plate ? path.join(abs, "stages", `${s.stage_plate}.svg`) : "",
         s.stage_id ? path.join(abs, "stages", `${s.stage_id}.svg`) : "",
@@ -416,12 +419,15 @@ export function generateDirectorEntry(prodDir, outEntryPath) {
       const bokeh = renderPortraitBokehBackdropSvg(mood, s.id);
       if (plateFp) {
         const scopedPlate = scopeShotSvgIds(fs.readFileSync(plateFp, "utf8"), `${s.id}_cu`);
-        const { bgSvg, foreSvg } = splitStageForegroundSvg(scopedPlate, `${s.id}_cu`);
-        const cuScale = s.grammar === "EYES_ECU" ? "1.28" : "1.18";
-        stageSvgs[s.id] = `<g transform="translate(640,360) scale(${cuScale}) translate(-640,-360)">${bgSvg}</g><g opacity="0.18">${bokeh}</g>`;
-        foreSvgs[s.id] = foreSvg ? `<g transform="translate(640,360) scale(${cuScale}) translate(-640,-360)">${foreSvg}</g>` : "";
+        const { skySvg, bgSvg, contactForeSvg, parallaxForeSvg } = splitStageForegroundSvg(scopedPlate, `${s.id}_cu`);
+        skySvgs[s.id] = `${skySvg}<g opacity="0.22">${bokeh}</g>`;
+        stageSvgs[s.id] = `${bgSvg}<g opacity="0.16">${bokeh}</g>`;
+        contactForeSvgs[s.id] = contactForeSvg;
+        foreSvgs[s.id] = parallaxForeSvg;
       } else {
-        stageSvgs[s.id] = bokeh;
+        skySvgs[s.id] = bokeh;
+        stageSvgs[s.id] = "";
+        contactForeSvgs[s.id] = "";
         foreSvgs[s.id] = "";
       }
     } else {
@@ -438,25 +444,27 @@ export function generateDirectorEntry(prodDir, outEntryPath) {
         : s.stage_preset
         ? renderStagePresetSvg(s.stage_preset, { ...(s.stage_params || {}), uid: s.id })
         : `<rect width="1280" height="720" fill="#101a30"/>`;
-      const { bgSvg: baseStage, foreSvg: stageFore } = (!isInsert && fp)
+      const { skySvg, bgSvg: baseStage, contactForeSvg, parallaxForeSvg } = (!isInsert && fp)
         ? splitStageForegroundSvg(rawScoped, s.id)
-        : { bgSvg: rawScoped, foreSvg: "" };
+        : { skySvg: "", bgSvg: rawScoped, contactForeSvg: "", parallaxForeSvg: "" };
       const presetBeams = fp ? "" : renderVolumetricLightBeamsSvg(mood, s.id);
       const proceduralFore = (isInsert || (fp && !s.fg_occluder)) ? "" : renderForegroundDepthFrameSvg(mood, s.id, s.fg_occluder || "");
+      skySvgs[s.id] = skySvg;
+      contactForeSvgs[s.id] = contactForeSvg;
 
       if (s.grammar === "OTS_REVERSE" || s.size === "OTS") {
         stageSvgs[s.id] = `<g opacity="0.86">${baseStage}</g><rect width="1280" height="720" fill="#070c18" opacity="0.18"/>${presetBeams}`;
         const otsSpec = (s.ots_actor && castMap[s.ots_actor]) || {};
-        foreSvgs[s.id] = `${stageFore}${renderOtsForegroundSilhouetteSvg(otsSpec, s.ots_side || "left", s.id)}`;
+        foreSvgs[s.id] = `${parallaxForeSvg}${renderOtsForegroundSilhouetteSvg(otsSpec, s.ots_side || "left", s.id)}`;
       } else if (s.grammar === "MIRROR_POV") {
         stageSvgs[s.id] = `${baseStage}${presetBeams}`;
-        foreSvgs[s.id] = `${stageFore}${renderMirrorPovFrameSvg(s.id, resolveMoodRimColor(mood, s.grade || "emerald_mirror"))}`;
+        foreSvgs[s.id] = `${parallaxForeSvg}${renderMirrorPovFrameSvg(s.id, resolveMoodRimColor(mood, s.grade || "emerald_mirror"))}`;
       } else if (s.grammar === "SILHOUETTE_BACKLIGHT") {
         stageSvgs[s.id] = `${baseStage}${renderSilhouetteBacklightOverlaySvg(mood, s.id)}`;
-        foreSvgs[s.id] = `${stageFore}${proceduralFore}`;
+        foreSvgs[s.id] = `${parallaxForeSvg}${proceduralFore}`;
       } else {
         stageSvgs[s.id] = `${baseStage}${isInsert ? "" : presetBeams}`;
-        foreSvgs[s.id] = `${stageFore}${proceduralFore}`;
+        foreSvgs[s.id] = `${parallaxForeSvg}${proceduralFore}`;
       }
     }
   }
@@ -469,7 +477,9 @@ import { animateLivingSvgLayers } from "@cinevec/engine/living-svg-layers";
 import { computeDuckedTrackVolume } from "@cinevec/engine/soundscape-library";
 
 const PLAN = ${JSON.stringify(stagedPlan)};
+const SKY_SVGS: Record<string, string> = ${JSON.stringify(skySvgs)};
 const STAGE_SVGS: Record<string, string> = ${JSON.stringify(stageSvgs)};
+const CONTACT_FORE_SVGS: Record<string, string> = ${JSON.stringify(contactForeSvgs)};
 const FORE_SVGS: Record<string, string> = ${JSON.stringify(foreSvgs)};
 
 const GRADE_TINTS: Record<string, { color: string; opacity: number }> = {
@@ -563,7 +573,7 @@ const StudioFilm: React.FC = () => {
         }
       }
       const castShadow = PLAN.enable_living_fx ? renderActorCastShadowSvg(loco.x, loco.y, a.scale || 1, shot.interior ? 1 : -1) : "";
-      return castShadow + renderHighCraftActorSvg({ x: loco.x, y: loco.y, scale: a.scale || 1, view: a.view || "three_quarter", facing: a.facing ?? 1, action: a.action || a.pose || "idle", t: localT, speechLevel: sp, expr: a.expr || "neutral", gaze: a.gaze || "center", prop: a.prop || "", actingBeats: a.acting_beats, velocityX: loco.velX, walkDistPx: loco.walkDistPx, angleDeg: loco.angleDeg || 0, landed: Boolean(loco.landed), cameraAngle: shot.camera_angle || "eye_level", ambientTint: grade?.color || "", ambientOpacity: ambientOp, wind: shotWind, rimColor: shotRim, spec });
+      return castShadow + renderHighCraftActorSvg({ x: loco.x, y: loco.y, scale: a.scale || 1, view: a.view || "three_quarter", facing: a.facing ?? 1, action: a.action || a.pose || "idle", t: localT, speechLevel: sp, expr: a.expr || "neutral", gaze: a.gaze || "center", prop: a.prop || "", actingBeats: a.acting_beats, velocityX: loco.velX, walkDistPx: loco.walkDistPx, angleDeg: loco.angleDeg || 0, landed: Boolean(loco.landed), cameraAngle: shot.camera_angle || "eye_level", ambientTint: grade?.color || "", ambientOpacity: ambientOp, wind: shotWind, rimColor: shotRim, lightDir: shot.light_dir ?? 0, spec });
     }).join("");
     const shotSeed = (Number(String(shot.id || "1").replace(/\D/g, "")) || 1);
     const isHeroCard = Boolean(shot.svg) || shot.grammar === "EYES_ECU";
@@ -592,11 +602,17 @@ const StudioFilm: React.FC = () => {
             </clipPath>
           </defs>
         )}
-        <g transform={cam.bgTransform} dangerouslySetInnerHTML={{ __html: animateLivingSvgLayers(STAGE_SVGS[shot.id] || "", t, cam) + livingMid }} />
+        {SKY_SVGS[shot.id] && (
+          <g transform={cam.bgTransform} dangerouslySetInnerHTML={{ __html: animateLivingSvgLayers(SKY_SVGS[shot.id] || "", t, cam) }} />
+        )}
+        <g transform={cam.fgTransform} dangerouslySetInnerHTML={{ __html: animateLivingSvgLayers(STAGE_SVGS[shot.id] || "", t, cam) + livingMid }} />
         {isInteriorWeather && clip && (
-          <g transform={cam.bgTransform} clipPath={\`url(#\${clipId})\`} dangerouslySetInnerHTML={{ __html: fxMarkup }} />
+          <g transform={cam.fgTransform} clipPath={\`url(#\${clipId})\`} dangerouslySetInnerHTML={{ __html: fxMarkup }} />
         )}
         <g transform={cam.fgTransform} style={shot.grammar === "SILHOUETTE_BACKLIGHT" ? { filter: \`brightness(0.18) contrast(1.45) drop-shadow(0 0 10px \${shotRim})\` } : undefined} dangerouslySetInnerHTML={{ __html: actorsMarkup }} />
+        {CONTACT_FORE_SVGS[shot.id] && (
+          <g transform={cam.fgTransform} dangerouslySetInnerHTML={{ __html: animateLivingSvgLayers(CONTACT_FORE_SVGS[shot.id] || "", t, cam) }} />
+        )}
         <g transform={isOts ? otsForeTransform : (shot.grammar === "MIRROR_POV" ? "" : cam.foreTransform)} dangerouslySetInnerHTML={{ __html: animateLivingSvgLayers(FORE_SVGS[shot.id] || "", t, cam) + livingFore + (isInteriorWeather && clip ? "" : fxMarkup) }} />
         {grade && <rect width="1280" height="720" fill={grade.color} opacity={grade.opacity} />}
         {mirrorPulseOp > 0 && <rect width="1280" height="720" fill="#18d49c" opacity={mirrorPulseOp * 0.85} />}
