@@ -49,6 +49,7 @@ import { splitStageForegroundSvg } from "../src/living-svg-layers.mjs";
 import { tracePngToPureVectorSvg, traceGridSheetToSvgs } from "../src/vtracer-bridge.mjs";
 import { buildVisualContactSheet } from "../src/visual-contact-sheet.mjs";
 import { renderSampledChamberScoreMp3 } from "../src/acoustic-score-renderer.mjs";
+import { renderSampledFoleyBank } from "../src/acoustic-foley-bank.mjs";
 import { exportTurboMp4 } from "../src/turbo-mp4-exporter.mjs";
 import { syncStoryIrAudio, probeAudioEnvelope24fps } from "../src/audio-first-sync.mjs";
 import {
@@ -1610,6 +1611,12 @@ ${eps.map((e) => `    { id: ${JSON.stringify(e.id)}, label: ${JSON.stringify(e.l
       durationSec: flags.duration ? Number(flags.duration) : 64,
     });
     console.log(`[CINEVEC-STUDIO RENDER-SCORE] Mastered real DLS acoustic score '${res.theme}' (${res.durationSec}s, ${res.bytes} B) -> ${res.outMp3Path}`);
+  } else if (cmd === "render-foley" && target) {
+    const abs = path.resolve(target);
+    const outDir = flags.out ? path.resolve(flags.out) : path.join(abs, "audio");
+    const presets = flags.presets ? String(flags.presets).split(",").map((s) => s.trim()).filter(Boolean) : undefined;
+    const res = renderSampledFoleyBank(outDir, { presets });
+    console.log(`[CINEVEC-STUDIO RENDER-FOLEY] Mastered ${res.count} real Roland DLS 16-bit PCM Foley tracks (0 oscillators) -> ${res.files.map((f) => path.basename(f.outMp3Path)).join(", ")}`);
   } else if (cmd === "export-mp4" && target) {
     const abs = path.resolve(target);
     const resStr = String(flags.res || "1920x1080");

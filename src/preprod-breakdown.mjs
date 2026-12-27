@@ -239,7 +239,7 @@ export function computeCastingBreakdown(shotList, inventory, fountainParsed = nu
   const deltaP1Count = entities.filter((e) => e.status === "DELTA_P1").length;
   const total = entities.length;
 
-  const economyBudget = computeEconomyArtBudget(entities);
+  const economyBudget = computeEconomyArtBudget(entities, shotList);
 
   return {
     schema: "cinevec.kitsu-breakdown/v1",
@@ -260,14 +260,26 @@ export function computeCastingBreakdown(shotList, inventory, fountainParsed = nu
 }
 
 /**
- * v38.0 Cloud-Lean Hybrid Economy Art Budget Planner (`computeEconomyArtBudget`):
- * Groups `DELTA_P0` stages, hero/ECU inserts, and character part-slots into `2x2` (4-in-1) multi-panel sheets
- * + 2.5D multi-angle wide-stage camera reuse so an entire Act needs ONLY 3-5 cloud image calls (80%+ cost savings)!
+ * v39.0 Zoom-Safe Cloud-Lean Dual-Cel-Ink Economy Art Budget Planner (`computeEconomyArtBudget`):
+ * Groups `DELTA_P0` wide stages, hero/ECU inserts, and character part-slots into `2x2` (4-in-1) multi-panel sheets
+ * WHILE automatically promoting any `stage_plate` zoomed `> 1.35x` (or used in `CU` / `MCU` / `PORTRAIT_CU` / `OTS_REVERSE`)
+ * to full-resolution `1x1` (`zoom_safe_1x1`) so Close-Ups never suffer quarter-panel softening!
  */
-export function computeEconomyArtBudget(entities = []) {
+export function computeEconomyArtBudget(entities = [], shotList = null) {
   const deltaStages = entities.filter((e) => e.status === "DELTA_P0" && e.type === "stage_plate");
   const deltaInserts = entities.filter((e) => e.status === "DELTA_P0" && (e.type === "insert_svg" || e.type === "hero_beat_svg"));
   const deltaCast = entities.filter((e) => e.status === "DELTA_P0" && e.type === "cast");
+
+  const zoomedStageIds = new Set();
+  for (const s of shotList?.shots || []) {
+    if (!s?.stage_plate) continue;
+    const sz = String(s.size || "").toUpperCase();
+    const gr = String(s.grammar || "").toUpperCase();
+    const maxZoom = Number(s.max_zoom ?? s.cam_scale ?? 1);
+    if (sz === "CU" || sz === "MCU" || sz === "OTS" || gr === "PORTRAIT_CU" || gr === "OTS_REVERSE" || maxZoom > 1.35) {
+      zoomedStageIds.add(s.stage_plate);
+    }
+  }
 
   const chunk = (arr, size) => {
     const out = [];
@@ -275,19 +287,34 @@ export function computeEconomyArtBudget(entities = []) {
     return out;
   };
 
-  const stageBatches = chunk(deltaStages, 4).map((items, idx) => ({
+  const zoomedStages = deltaStages.filter((e) => zoomedStageIds.has(e.id));
+  const wideStages = deltaStages.filter((e) => !zoomedStageIds.has(e.id));
+
+  const zoomSafeStageBatches = zoomedStages.map((e, idx) => ({
+    batch_id: `stage_zoom_safe_${idx + 1}`,
+    grid: "1x1",
+    resolution_tier: "zoom_safe_1x1",
+    kind: "stage",
+    max_svg_kb_each: 125,
+    panels: [e.id],
+  }));
+
+  const wideStageBatches = chunk(wideStages, 4).map((items, idx) => ({
     batch_id: `stage_sheet_${idx + 1}`,
     grid: items.length === 1 ? "1x1" : "2x2",
+    resolution_tier: items.length === 1 ? "full_1x1" : "sheet_2x2",
     kind: "stage",
-    max_svg_kb_each: 90,
+    max_svg_kb_each: 115,
     panels: items.map((e) => e.id),
   }));
+
+  const stageBatches = [...zoomSafeStageBatches, ...wideStageBatches];
 
   const insertBatches = chunk(deltaInserts, 4).map((items, idx) => ({
     batch_id: `insert_sheet_${idx + 1}`,
     grid: items.length === 1 ? "1x1" : "2x2",
     kind: "hero",
-    max_svg_kb_each: 85,
+    max_svg_kb_each: 115,
     panels: items.map((e) => e.id),
   }));
 
@@ -295,7 +322,7 @@ export function computeEconomyArtBudget(entities = []) {
     batch_id: `cast_parts_${c.id || idx + 1}`,
     grid: "2x2",
     kind: "part_slots",
-    max_svg_kb_each: 22,
+    max_svg_kb_each: 32,
     panels: [`${c.id}_headgear`, `${c.id}_torso`, `${c.id}_skirt`, `${c.id}_prop`],
   }));
 
@@ -304,12 +331,13 @@ export function computeEconomyArtBudget(entities = []) {
   const savedPct = naiveSingleCalls > 0 ? Math.round(((naiveSingleCalls - batchedCloudCalls) / naiveSingleCalls) * 100) : 0;
 
   return {
-    mode: "v38_cloud_lean_cel_hybrid",
+    mode: "v39_dual_cel_ink_hybrid",
     naiveSingleCalls,
     batchedCloudCalls,
     savedPct,
-    targetCallsPerAct: "3-5",
-    maxStageSvgKB: 90,
+    zoomSafe1x1Stages: zoomedStages.map((e) => e.id),
+    targetCallsPerAct: "3-6",
+    maxStageSvgKB: 125,
     sheet_batches: [...stageBatches, ...insertBatches, ...castPartBatches],
   };
 }

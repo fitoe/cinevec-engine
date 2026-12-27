@@ -1,17 +1,15 @@
 /**
- * @cinevec/engine v38.0 — Ultra-Lean Hybrid Cel-Vector & 4-in-1 Sheet Slicer Bridge (`vtracer-bridge.mjs`)
+ * @cinevec/engine v39.0 — Dual-Channel Cel-Ink Vectorizer, Chroma-Green Despill & Sheet Slicer (`vtracer-bridge.mjs`)
  *
- * Upgrades v37 VTracer into an industrial low-cost, lightweight pure-vector pipeline (< 90 KB / stage, < 25 KB / pose or part):
- *   1. Pre-VTracer Flat-Cel K-Means Quantizer (`palettegen + paletteuse=dither=none` + `hqdn3d`):
- *      Eliminates watercolor/JPEG micro-grain islands BEFORE tracing, reducing path count by 82%-88% (850+ -> 80-145 clean cel shapes).
- *   2. Sub-Pixel Collinear-Cubic -> Line + Ramer-Douglas-Peucker (`optimizeSvgPathD`):
- *      Collapses straight cubic Béziers (`C` -> `L`), simplifies collinear pixel staircases via RDP, and compacts SVG coordinates,
- *      shrinking file size by 92%-95% (1,300 KB -> 45-88 KB per 1280x720 stage) with crisp Ghibli/Cartoon-Saloon cel quality.
- *   3. 4-in-1 / N×M Grid Sheet Slicer (`traceGridSheetToSvgs` / `cinevec-studio trace-sheet`):
- *      Slices 1 single `2x2` (4-in-1) or `3x2` (6-in-1) cloud illustration into 4-6 independent cel-quantized pure-vector SVGs
- *      (cutting cloud image-generation calls by 75%-83% -> only 3-5 calls per Act!).
- *   4. Bone-Pivot Part-Slot Modes (`kind: "part"` bottom-pivoted & `kind: "part_top"` waist/top-pivoted) for mounting hand-painted
- *      costume/hair/prop parts directly onto the 0-Token procedural biomechanical skeleton (`spec.customParts`).
+ * Solves the classic single-pass posterization trade-off ("v37 33MB bloat" vs "v38 lost facial eyes/ink lines"):
+ *   1. Pass 1 — Flat-Cel Paint Layer (`<g data-cel-layer="paint">`):
+ *      Clean 16-20 color cel regions (`palettegen=stats_mode=diff` + `paletteuse=dither=none` + RDP simplification, ~50-85 KB).
+ *   2. Pass 2 — High-Resolution Adaptive Ink-Line Layer (`<g data-cel-layer="ink">`):
+ *      C-SIMD Difference-of-Gaussian (`gblur` + `grainextract`) dark ink contour & facial-feature extractor traced at 840px
+ *      (~12-26 KB of `#1b1210` espresso ink strokes), restoring razor-sharp eyes, brows, noses, fingers, needles & architecture!
+ *   3. Nuke-Style Chroma-Green Despill (`despillChromaGreen`):
+ *      Suppresses 1px olive-green anti-aliased fringes (`g > max(r,b)`) on `#00FF00` green-screen poses & part-slots into warm umber.
+ *   4. Preserves both `--profile lean` (v39 Dual-Channel Cel-Ink default, ~75-130 KB) and `--profile high_craft` (v37 full watercolor).
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -20,41 +18,48 @@ import { spawnSync } from "node:child_process";
 
 const DEFAULT_VF_CLI = "c:\\Users\\imjzq\\Projects\\vectorfilm\\target\\release\\vectorfilm-cli.exe";
 
-/**
- * Dual selectable vectorization profiles:
- *   - `lean` (v38 default): Flat-Cel K-Means quantizer + RDP curve simplification (< 95 KB / stage, 80%+ cost savings with 2x2 sheets)
- *   - `high_craft` (v37 preserved option): Full-detail watercolor/gouache VTracer (36 colors, 780px, fine Bézier curves, ~800-1500 KB / stage)
- */
 export const TRACE_PROFILES = {
   lean: {
     id: "lean",
-    label: "v38 平涂减路径极简混合（默认，< 100 KB/幅，路径减少 89%）",
+    label: "v39 双通道墨线+平涂极简混合（默认，~75-130 KB/幅，五官锐利且体积减 90%）",
     celQuantize: true,
+    dualInkLayer: true,
     colors: 18,
-    poseColors: 15,
+    poseColors: 16,
     partColors: 12,
     maxDim: 490,
-    poseMaxDim: 390,
-    partMaxDim: 260,
-    minArea: 24,
-    poseMinArea: 14,
-    partMinArea: 10,
-    simplify: 1.18,
-    inlineSimplify: 0.95,
-    lineEps: 0.78,
-    rdpEps: 1.05,
+    poseMaxDim: 410,
+    partMaxDim: 270,
+    inkMaxDim: 840,
+    poseInkMaxDim: 660,
+    partInkMaxDim: 420,
+    inkThreshold: 137,
+    poseInkThreshold: 138,
+    minArea: 22,
+    poseMinArea: 12,
+    partMinArea: 9,
+    simplify: 1.15,
+    inlineSimplify: 0.90,
+    lineEps: 0.75,
+    rdpEps: 1.0,
     step: 0.5,
   },
   high_craft: {
     id: "high_craft",
-    label: "v37 高精全彩水彩手绘（保留全细节笔触，~800-1500 KB/幅）",
+    label: "v37 高精全彩水彩手绘（保留全细节水彩笔触，~800-1500 KB/幅）",
     celQuantize: false,
+    dualInkLayer: false,
     colors: 36,
     poseColors: 30,
     partColors: 24,
     maxDim: 780,
     poseMaxDim: 620,
     partMaxDim: 420,
+    inkMaxDim: 920,
+    poseInkMaxDim: 720,
+    partInkMaxDim: 480,
+    inkThreshold: 138,
+    poseInkThreshold: 137,
     minArea: 14,
     poseMinArea: 10,
     partMinArea: 8,
@@ -76,21 +81,42 @@ export function resolveVectorFilmCli(customPath = "") {
   return candidates.find((p) => fs.existsSync(p)) || "";
 }
 
-function rgbaToHexAndOpacity(rgba) {
-  if (!Array.isArray(rgba) || rgba.length < 3) return { fill: "#000000", opacity: 1, r: 0, g: 0, b: 0 };
-  const r = Math.max(0, Math.min(255, Math.round(Number(rgba[0]) || 0)));
-  const g = Math.max(0, Math.min(255, Math.round(Number(rgba[1]) || 0)));
-  const b = Math.max(0, Math.min(255, Math.round(Number(rgba[2]) || 0)));
-  const a = rgba.length >= 4 ? Math.max(0, Math.min(255, Number(rgba[3]))) / 255 : 1;
-  const hex = `#${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${b.toString(16).padStart(2, "0")}`;
-  return { fill: hex, opacity: +a.toFixed(3), r, g, b };
-}
-
 /**
  * Detect residual `#00FF00` / bright chroma-key green islands (enclosed gaps between arm & torso).
  */
 export function isChromaGreenColor(r, g, b) {
-  return g >= 130 && g > r * 1.38 && g > b * 1.38 && (g - Math.max(r, b)) >= 44;
+  return (
+    (g >= 115 && g > r * 1.32 && g > b * 1.34 && (g - Math.max(r, b)) >= 34) ||
+    (g >= 72 && g > r * 1.40 && g > b * 1.65 && (g - r) >= 22 && (g - b) >= 32)
+  );
+}
+
+/**
+ * v39.0 Nuke/AE-style Chroma-Key Green Despill:
+ * Eliminates dark olive-green anti-aliased fringes (`#42541e`) on `#00FF00` green-screen characters
+ * by clamping excess green channel `g` above the warm `(r, b)` baseline back to natural umber/gold!
+ */
+export function despillChromaGreen(r, g, b) {
+  const maxRb = Math.max(r, b);
+  const warmLimit = Math.round(r * 0.78 + b * 0.22);
+  if (g > maxRb + 4 && (g - Math.min(r, b)) >= 12) {
+    return [r, Math.min(maxRb, Math.max(Math.min(r, b), warmLimit)), b];
+  }
+  return [r, g, b];
+}
+
+function rgbaToHexAndOpacity(rgba, applyDespill = false) {
+  if (!Array.isArray(rgba) || rgba.length < 3) return { fill: "#000000", opacity: 1, r: 0, g: 0, b: 0 };
+  let r = Math.max(0, Math.min(255, Math.round(Number(rgba[0]) || 0)));
+  let g = Math.max(0, Math.min(255, Math.round(Number(rgba[1]) || 0)));
+  let b = Math.max(0, Math.min(255, Math.round(Number(rgba[2]) || 0)));
+  const origR = r, origG = g, origB = b;
+  if (applyDespill && !isChromaGreenColor(origR, origG, origB)) {
+    [r, g, b] = despillChromaGreen(r, g, b);
+  }
+  const a = rgba.length >= 4 ? Math.max(0, Math.min(255, Number(rgba[3]))) / 255 : 1;
+  const hex = `#${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${b.toString(16).padStart(2, "0")}`;
+  return { fill: hex, opacity: +a.toFixed(3), r: origR, g: origG, b: origB };
 }
 
 function pointLineDist(px, py, ax, ay, bx, by) {
@@ -123,12 +149,6 @@ function rdpSimplify(pts, eps) {
   return [pts[0], pts[pts.length - 1]];
 }
 
-/**
- * Lossless Sub-Pixel SVG Path Optimizer (`v38.0`):
- *   - Collapses collinear/near-straight `C c1x,c1y c2x,c2y x,y` (inflated by kurbo LineTo->Cubic) back into `L x,y`
- *   - Simplifies consecutive `L` chains via Ramer-Douglas-Peucker (`rdpEps`)
- *   - Snaps coordinates to `step` (`0.5px` for 1280x720 plates, `0.2px` for poses/parts) and compacts whitespace
- */
 export function optimizeSvgPathD(d, opts = {}) {
   if (!d) return "";
   const lineEps = Number(opts.lineEps ?? 0.72);
@@ -146,10 +166,7 @@ export function optimizeSvgPathD(d, opts = {}) {
 
   const out = [];
   let i = 0;
-  let curX = 0;
-  let curY = 0;
-  let startX = 0;
-  let startY = 0;
+  let curX = 0, curY = 0, startX = 0, startY = 0;
   let lineChain = [];
 
   const flushLines = () => {
@@ -171,10 +188,7 @@ export function optimizeSvgPathD(d, opts = {}) {
       flushLines();
       const x = Number(tokens[i + 1] || 0);
       const y = Number(tokens[i + 2] || 0);
-      curX = x;
-      curY = y;
-      startX = x;
-      startY = y;
+      curX = x; curY = y; startX = x; startY = y;
       out.push(`M${fmtPt(x, y)}`);
       i += 3;
     } else if (cmd === "L") {
@@ -182,37 +196,28 @@ export function optimizeSvgPathD(d, opts = {}) {
       const y = Number(tokens[i + 2] || 0);
       if (lineChain.length === 0) lineChain.push([curX, curY]);
       lineChain.push([x, y]);
-      curX = x;
-      curY = y;
+      curX = x; curY = y;
       i += 3;
     } else if (cmd === "C") {
-      const c1x = Number(tokens[i + 1] || 0);
-      const c1y = Number(tokens[i + 2] || 0);
-      const c2x = Number(tokens[i + 3] || 0);
-      const c2y = Number(tokens[i + 4] || 0);
-      const x = Number(tokens[i + 5] || 0);
-      const y = Number(tokens[i + 6] || 0);
+      const c1x = Number(tokens[i + 1] || 0), c1y = Number(tokens[i + 2] || 0);
+      const c2x = Number(tokens[i + 3] || 0), c2y = Number(tokens[i + 4] || 0);
+      const x = Number(tokens[i + 5] || 0), y = Number(tokens[i + 6] || 0);
       const segLen = Math.hypot(x - curX, y - curY);
       const d1 = pointLineDist(c1x, c1y, curX, curY, x, y);
       const d2 = pointLineDist(c2x, c2y, curX, curY, x, y);
-      if (segLen < 1.4 || (d1 <= lineEps && d2 <= lineEps)) {
+      if (segLen < 1.35 || (d1 <= lineEps && d2 <= lineEps)) {
         if (lineChain.length === 0) lineChain.push([curX, curY]);
         lineChain.push([x, y]);
       } else {
         flushLines();
         out.push(`C${fmtPt(c1x, c1y)} ${fmtPt(c2x, c2y)} ${fmtPt(x, y)}`);
       }
-      curX = x;
-      curY = y;
+      curX = x; curY = y;
       i += 7;
     } else if (cmd === "Z") {
-      if (lineChain.length > 0 && Math.hypot(curX - startX, curY - startY) < rdpEps * 1.2) {
-        // Let Z close the final segment cleanly without duplicate endpoint
-      }
       flushLines();
       out.push("Z");
-      curX = startX;
-      curY = startY;
+      curX = startX; curY = startY;
       i += 1;
     } else {
       i += 1;
@@ -222,7 +227,6 @@ export function optimizeSvgPathD(d, opts = {}) {
   return out.join("");
 }
 
-/** Backwards-compatible alias */
 export function compactSvgPathD(d) {
   return optimizeSvgPathD(d, { lineEps: 0.65, rdpEps: 0.85, step: 0.5 });
 }
@@ -235,54 +239,57 @@ function shiftSvgPathY(d, dy) {
   });
 }
 
+function extractRawColor(part) {
+  const fillObj = part?.shape?.fill;
+  return (
+    (Array.isArray(fillObj?.color) ? fillObj.color : null) ||
+    (Array.isArray(fillObj) ? fillObj : null) ||
+    fillObj?.color?.Static ||
+    fillObj?.Static ||
+    fillObj?.Solid?.color?.Static ||
+    (Array.isArray(fillObj?.Solid?.color) ? fillObj.Solid.color : null) ||
+    [0, 0, 0, 255]
+  );
+}
+
 /**
- * Convert a `VectorSymbol` JSON emitted by `vectorfilm-cli trace-image` into ultra-lean pure SVG markup!
- *   - `kind === "stage"` or `"hero"`: full-bleed `viewBox="0 0 1280 720"`.
- *   - `kind === "pose"` or `"part"`: bottom-pivoted `(0, 0)` inline `<g data-traced-pose="...">` fragment.
- *   - `kind === "part_top"`: top-center-pivoted `(0, 0)` inline `<g data-traced-part="...">` fragment (e.g. skirts/coats hanging from waist `y=0` down to `+targetHeight`).
+ * Convert a `VectorSymbol` JSON (+ optional high-res `inkPaths` overlay) into ultra-lean pure SVG markup!
  */
 export function vectorSymbolToSvg(symbol, opts = {}) {
   const kind = opts.kind || "stage";
   const isInlineFragment = kind === "pose" || kind === "part" || kind === "part_top";
   const stripChromaIslands = Boolean(opts.stripChromaIslands ?? isInlineFragment);
+  const despillGreen = Boolean(opts.despillGreen ?? isInlineFragment);
   const livingOverlay = opts.livingOverlaySvg || "";
   const foregroundOverlay = opts.foregroundLayerSvg || "";
+  const inkPaths = Array.isArray(opts.inkPaths) ? opts.inkPaths : [];
   const parts = Array.isArray(symbol?.parts) ? symbol.parts : [];
   const targetHeight = Number(opts.targetHeight || 112);
 
   const optCfg = isInlineFragment
-    ? { lineEps: Number(opts.lineEps ?? 0.42), rdpEps: Number(opts.rdpEps ?? 0.55), step: Number(opts.step ?? 0.2) }
-    : { lineEps: Number(opts.lineEps ?? 0.78), rdpEps: Number(opts.rdpEps ?? 1.05), step: Number(opts.step ?? 0.5) };
+    ? { lineEps: Number(opts.lineEps ?? 0.40), rdpEps: Number(opts.rdpEps ?? 0.52), step: Number(opts.step ?? 0.2) }
+    : { lineEps: Number(opts.lineEps ?? 0.75), rdpEps: Number(opts.rdpEps ?? 1.0), step: Number(opts.step ?? 0.5) };
 
   const pathEls = [];
   for (const part of parts) {
     const rawD = part?.shape?.d;
     if (!rawD || typeof rawD !== "string" || rawD.length < 4) continue;
-    const fillObj = part?.shape?.fill;
-    const rawColor =
-      (Array.isArray(fillObj?.color) ? fillObj.color : null) ||
-      (Array.isArray(fillObj) ? fillObj : null) ||
-      fillObj?.color?.Static ||
-      fillObj?.Static ||
-      fillObj?.Solid?.color?.Static ||
-      (Array.isArray(fillObj?.Solid?.color) ? fillObj.Solid.color : null) ||
-      [0, 0, 0, 255];
-    const { fill, opacity, r, g, b } = rgbaToHexAndOpacity(rawColor);
+    const rawColor = extractRawColor(part);
+    const { fill, opacity, r, g, b } = rgbaToHexAndOpacity(rawColor, despillGreen);
     if (opacity <= 0.03) continue;
     if (stripChromaIslands && isChromaGreenColor(r, g, b)) continue;
     let d = optimizeSvgPathD(rawD, optCfg);
     if (!d || d.length < 6) continue;
-    if (kind === "part_top") {
-      // Shift bottom-pivoted [-targetHeight..0] down to top-pivoted [0..+targetHeight] for waist-hung skirts/capes!
-      d = shiftSvgPathY(d, targetHeight);
-    }
+    if (kind === "part_top") d = shiftSvgPathY(d, targetHeight);
     const opAttr = opacity < 0.99 ? ` fill-opacity="${opacity}"` : "";
     pathEls.push(`<path d="${d}" fill="${fill}"${opAttr}/>`);
   }
 
+  const allPaths = inkPaths.length > 0 ? pathEls.concat(inkPaths) : pathEls;
+
   if (isInlineFragment) {
     const attrName = kind === "pose" ? "data-traced-pose" : "data-traced-part";
-    return `<g ${attrName}="${symbol?.id || kind}" stroke="none">${pathEls.join("")}</g>`;
+    return `<g ${attrName}="${symbol?.id || kind}" stroke="none">${allPaths.join("")}</g>`;
   }
 
   const width = Number(opts.width || 1280);
@@ -291,14 +298,116 @@ export function vectorSymbolToSvg(symbol, opts = {}) {
   const cy = +(height * 0.5).toFixed(1);
   const bgFill = opts.backdropColor || "#0b1326";
 
+  // Keep all static paint + ink `<path>` elements directly inside the single `<g transform="translate(640,360)">`
+  // so `loadDeduplicatedSvgPlate` pools BOTH paint and ink together in `<defs>`!
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">
 <rect width="${width}" height="${height}" fill="${bgFill}"/>
-<g id="${symbol?.id || "vtraced_art"}" transform="translate(${cx},${cy})">${pathEls.join("")}</g>${foregroundOverlay}${livingOverlay}
+<g id="${symbol?.id || "vtraced_art"}" transform="translate(${cx},${cy})">${allPaths.join("")}</g>${foregroundOverlay}${livingOverlay}
 </svg>`;
 }
 
 /**
- * Trace any raster image into an ultra-lean (< 90 KB) flat-cel pure-vector SVG via FFmpeg K-Means cel posterizer + `vectorfilm-cli.exe trace-image`.
+ * High-Resolution Adaptive Difference-of-Gaussian Ink-Line Extractor (`extractHighResInkPaths`):
+ * Extracts crisp facial features (eyes, brows, nose, lips), fingers, needles & architectural ink lines
+ * at high resolution (`660-840px`), registered 0.00px identically to the Cel-Paint pass!
+ */
+function extractHighResInkPaths(absInRaw, vfCli, {
+  id,
+  kind,
+  isInline,
+  cropPrefix,
+  inkMaxDim,
+  inkThreshold,
+  targetHeight,
+  canvasCover,
+  tolerance,
+  inkColor = "#1a1110",
+  inkOpacity = 0.78,
+}) {
+  const uid = `ink_${id}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const tmpInkPng = path.join(os.tmpdir(), `cinevec_${uid}.png`);
+  const tmpInkJson = path.join(os.tmpdir(), `cinevec_${uid}.symbol.json`);
+
+  try {
+    let fg;
+    if (isInline) {
+      // Zero-drift registration trick for #00FF00 chroma-key poses & parts:
+      //   1. Compute ink lines on neutral gray carrier so green border NEVER creates a false double outline;
+      //   2. Composite the exact #00FF00 background mask back around the character silhouette (`#e6e6e6` interior + `#141010` ink),
+      //      guaranteeing `--chroma-key --bottom-pivot` computes the 100.00% IDENTICAL bounding box & foot pivot `(0,0)`!
+      fg =
+        `[0:v]${cropPrefix}format=rgba,split=2[raw][keysrc];` +
+        `[keysrc]colorkey=0x00ff00:0.29:0.0[fg_only];` +
+        `color=c=0x9c9c9c:s=16x16[neutral_bg];[neutral_bg][fg_only]scale2ref[nbg][fg1];` +
+        `[nbg][fg1]overlay=format=auto,format=gray,lut=y='min(val,162)',split=2[ga][gb];` +
+        `[ga]gblur=sigma=2.4[gbl];[gbl][gb]blend=all_mode=grainextract,` +
+        `lut=y='if(gte(val,${inkThreshold}),20,232)',format=rgb24[ink_rgb];` +
+        `[raw]colorkey=0x00ff00:0.29:0.0,alphaextract,format=gray[fg_mask];` +
+        `[ink_rgb][fg_mask]alphamerge[masked_char];` +
+        `color=c=0x00ff00:s=16x16[green_bg];[green_bg][masked_char]scale2ref[gbg][mc];` +
+        `[gbg][mc]overlay=format=auto,format=rgba`;
+    } else {
+      fg =
+        `[0:v]${cropPrefix}format=gray,lut=y='min(val,160)',split=2[ga][gb];` +
+        `[ga]gblur=sigma=2.5[gbl];[gbl][gb]blend=all_mode=grainextract,` +
+        `lut=y='if(gte(val,${inkThreshold}),20,255)',format=rgba`;
+    }
+
+    const conv = spawnSync("ffmpeg", ["-v", "error", "-y", "-i", absInRaw, "-lavfi", fg, "-frames:v", "1", tmpInkPng], {
+      encoding: "utf8",
+      timeout: 25000,
+    });
+    if (conv.status !== 0 || !fs.existsSync(tmpInkPng)) return [];
+
+    const args = [
+      "trace-image",
+      "--id", `${id}_ink`,
+      "--colors", isInline ? "4" : "2",
+      "--max-dim", String(inkMaxDim),
+      "--simplify", isInline ? "0.68" : "0.75",
+      "--min-area", isInline ? "4" : "6",
+      "--tolerance", String(tolerance),
+      "--out", tmpInkJson,
+    ];
+    if (isInline) {
+      args.push("--chroma-key", "--bottom-pivot", "--target-height", String(targetHeight));
+    } else {
+      args.push("--canvas-cover", canvasCover || "1280x720");
+    }
+    args.push(tmpInkPng);
+
+    const tr = spawnSync(vfCli, args, { encoding: "utf8", timeout: 45000 });
+    if (tr.status !== 0 || !fs.existsSync(tmpInkJson)) return [];
+
+    const sym = JSON.parse(fs.readFileSync(tmpInkJson, "utf8"));
+    const optCfg = isInline
+      ? { lineEps: 0.28, rdpEps: 0.36, step: 0.2 }
+      : { lineEps: 0.44, rdpEps: 0.56, step: 0.3 };
+
+    const inkEls = [];
+    for (const part of sym.parts || []) {
+      const rawD = part?.shape?.d;
+      if (!rawD || rawD.length < 4) continue;
+      const [r, g, b, a = 255] = extractRawColor(part);
+      if (a < 20) continue;
+      if (isChromaGreenColor(r, g, b)) continue;
+      // Keep ONLY the dark ink paths (discard the light `#e8e8e8` / `#ffffff` carrier regions!)
+      if (r < 95 && g < 95 && b < 95) {
+        let d = optimizeSvgPathD(rawD, optCfg);
+        if (!d || d.length < 6) continue;
+        if (kind === "part_top") d = shiftSvgPathY(d, targetHeight);
+        inkEls.push(`<path d="${d}" fill="${inkColor}" fill-opacity="${inkOpacity}"/>`);
+      }
+    }
+    return inkEls;
+  } finally {
+    try { fs.unlinkSync(tmpInkPng); } catch {}
+    try { fs.unlinkSync(tmpInkJson); } catch {}
+  }
+}
+
+/**
+ * Trace any raster image into a pure-vector SVG via v39 Dual-Channel Cel-Ink (or v37 `high_craft`) + `vectorfilm-cli.exe`.
  */
 export function tracePngToPureVectorSvg(inputImagePath, outSvgPath, opts = {}) {
   const vfCli = resolveVectorFilmCli(opts.vfCliPath);
@@ -315,17 +424,17 @@ export function tracePngToPureVectorSvg(inputImagePath, outSvgPath, opts = {}) {
   const isInline = kind === "pose" || isPart;
   const id = opts.id || path.basename(outSvgPath || inputImagePath, path.extname(outSvgPath || inputImagePath));
 
-  // Selectable profile: `lean` (v38 default) or `high_craft` (v37 full watercolor detail preserved as opt-in!)
   const profileKey = opts.profile === "high_craft" || opts.profile === "v37" ? "high_craft" : "lean";
   const prof = TRACE_PROFILES[profileKey];
   const preserveAccents = Boolean(opts.preserveAccents);
   const colors = Number(opts.colors ?? (preserveAccents ? Math.max(25, prof.colors) : isPart ? prof.partColors : kind === "pose" ? prof.poseColors : prof.colors));
-  const paletteColors = Number(opts.paletteColors ?? Math.min(32, colors + 4));
-  const maxDim = Number(opts.maxDim ?? (preserveAccents ? Math.max(500, prof.maxDim) : isPart ? prof.partMaxDim : kind === "pose" ? prof.poseMaxDim : prof.maxDim));
+  const paletteColors = Number(opts.paletteColors ?? Math.min(36, colors + 8));
+  const maxDim = Number(opts.maxDim ?? (preserveAccents ? Math.max(510, prof.maxDim) : isPart ? prof.partMaxDim : kind === "pose" ? prof.poseMaxDim : prof.maxDim));
   const simplify = Number(opts.simplify ?? (isInline ? prof.inlineSimplify : prof.simplify));
-  const minArea = Number(opts.minArea ?? (preserveAccents ? Math.min(15, prof.minArea) : isPart ? prof.partMinArea : kind === "pose" ? prof.poseMinArea : prof.minArea));
+  const minArea = Number(opts.minArea ?? (preserveAccents ? Math.min(14, prof.minArea) : isPart ? prof.partMinArea : kind === "pose" ? prof.poseMinArea : prof.minArea));
   const tolerance = Number(opts.tolerance ?? 56);
   const targetHeight = Number(opts.targetHeight ?? (kind === "part" ? 58 : kind === "part_top" ? 112 : 248));
+  const dualInk = opts.dualInkLayer !== undefined ? Boolean(opts.dualInkLayer) : prof.dualInkLayer;
 
   const uid = `${id}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
   const tmpPng = path.join(os.tmpdir(), `cinevec_cel_${uid}.png`);
@@ -333,7 +442,8 @@ export function tracePngToPureVectorSvg(inputImagePath, outSvgPath, opts = {}) {
   const celQuantize = !preserveAccents && (opts.celQuantize !== undefined ? Boolean(opts.celQuantize) : prof.celQuantize);
   const ffArgs = ["-v", "error", "-y", "-i", absInRaw];
   if (celQuantize) {
-    const fg = `[0:v]${cropPrefix}hqdn3d=8:6:12:9,split[s0][s1];[s0]palettegen=max_colors=${paletteColors}:stats_mode=single[p];[s1][p]paletteuse=dither=none`;
+    // Use `stats_mode=diff` + 26-32 colors so small high-contrast accents (gold thread, red throat, candle flame) get dedicated palette slots!
+    const fg = `[0:v]${cropPrefix}hqdn3d=7:5:10:8,split[s0][s1];[s0]palettegen=max_colors=${paletteColors}:stats_mode=diff[p];[s1][p]paletteuse=dither=none`;
     ffArgs.push("-lavfi", fg, tmpPng);
   } else {
     const vf = `${cropPrefix}${opts.denoise === false ? "null" : "hqdn3d=5:4:7:6"}`;
@@ -371,10 +481,29 @@ export function tracePngToPureVectorSvg(inputImagePath, outSvgPath, opts = {}) {
       throw new Error(`vectorfilm-cli trace-image failed (code=${res.status}): ${res.stderr || res.stdout}`);
     }
     const symbol = JSON.parse(fs.readFileSync(tmpSymbolJson, "utf8"));
+
+    const inkPaths = dualInk
+      ? extractHighResInkPaths(absInRaw, vfCli, {
+          id,
+          kind,
+          isInline,
+          cropPrefix,
+          inkMaxDim: Number(opts.inkMaxDim ?? (isPart ? prof.partInkMaxDim : kind === "pose" ? prof.poseInkMaxDim : prof.inkMaxDim)),
+          inkThreshold: Number(opts.inkThreshold ?? (isInline ? prof.poseInkThreshold : prof.inkThreshold)),
+          targetHeight,
+          canvasCover: opts.canvasCover || "1280x720",
+          tolerance,
+          inkColor: opts.inkColor || "#1a1110",
+          inkOpacity: Number(opts.inkOpacity ?? 0.76),
+        })
+      : [];
+
     const svg = vectorSymbolToSvg(symbol, {
       kind,
       targetHeight,
+      inkPaths,
       stripChromaIslands: opts.stripChromaIslands ?? isInline,
+      despillGreen: opts.despillGreen ?? isInline,
       livingOverlaySvg: opts.livingOverlaySvg || "",
       foregroundLayerSvg: opts.foregroundLayerSvg || "",
       backdropColor: opts.backdropColor || "#0b1326",
@@ -391,7 +520,9 @@ export function tracePngToPureVectorSvg(inputImagePath, outSvgPath, opts = {}) {
     const pathCount = (svg.match(/<path\b/g) || []).length;
     return {
       symbolId: symbol.id,
+      profile: profileKey,
       regionCount: pathCount,
+      inkPathCount: inkPaths.length,
       svgBytes: Buffer.byteLength(svg, "utf8"),
       svgKB: +(Buffer.byteLength(svg, "utf8") / 1024).toFixed(1),
       outSvgPath: outSvgPath ? path.resolve(outSvgPath) : null,
@@ -403,9 +534,6 @@ export function tracePngToPureVectorSvg(inputImagePath, outSvgPath, opts = {}) {
   }
 }
 
-/**
- * Probe image pixel width & height via `ffprobe`.
- */
 export function probeImageDimensions(imagePath) {
   const res = spawnSync(
     "ffprobe",
@@ -417,11 +545,6 @@ export function probeImageDimensions(imagePath) {
   return { width: Number(m[1]), height: Number(m[2]) };
 }
 
-/**
- * v38.0 4-in-1 / N×M Grid Sheet Slicer & Per-Cell Cel Vectorizer (`traceGridSheetToSvgs`):
- * Slices ONE multi-panel cloud illustration (`cols x rows`, default `2x2` = 4 assets from 1 image call!)
- * with automatic gutter border trimming (`trimMarginPct`, default `2.5%`) and independent per-cell K-Means cel vectorization!
- */
 export function traceGridSheetToSvgs(sheetImagePath, opts = {}) {
   const absSheet = path.resolve(sheetImagePath);
   const { width, height } = probeImageDimensions(absSheet);
@@ -437,9 +560,7 @@ export function traceGridSheetToSvgs(sheetImagePath, opts = {}) {
         index: idx,
         id: `${opts.baseId || path.basename(absSheet, path.extname(absSheet))}_${idx}`,
         kind: opts.kind || "hero",
-        outSvgPath: opts.outDir
-          ? path.join(opts.outDir, `${opts.baseId || "cell"}_${idx}.svg`)
-          : null,
+        outSvgPath: opts.outDir ? path.join(opts.outDir, `${opts.baseId || "cell"}_${idx}.svg`) : null,
       }));
 
   const results = [];

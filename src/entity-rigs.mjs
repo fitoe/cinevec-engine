@@ -87,7 +87,7 @@ export function renderFlyerEntitySvg({
   const backHi = spec.hairHi || (species === "dove" ? "#ffffff" : species === "raven" ? "#2e354d" : "#2f4f85");
   const bellyCol = spec.colors?.skin || (species === "raven" ? "#232738" : "#f6f2e9");
   const throatCol = spec.colors?.accent || (species === "dove" ? "#d9e2f0" : species === "raven" ? "#39304a" : "#c84630");
-  const lineCol = spec.lineCol || "#1e1620";
+  const lineCol = spec.lineCol || "#1a1110";
   const sf = facing < 0 ? -1 : 1;
   const localLight = lightDir !== 0 ? lightDir * sf : 1;
 
@@ -135,8 +135,9 @@ export function renderFlyerEntitySvg({
       <!-- Sleek Streamlined Belly & Back -->
       <path d="M -22,2 C -12,-9 8,-10 20,-3 C 16,8 -4,11 -22,4 Z" fill="${bellyCol}" stroke="${lineCol}" stroke-width="1.3"/>
       <path d="M -23,2 C -12,-10 10,-10 21,-3 C 8,-2 -6,0 -23,2 Z" fill="url(#${uid}_back)" stroke="${lineCol}" stroke-width="1.2"/>
-      <!-- Near Articulated Primary Wing -->
-      <path d="M -2,-2 Q 10,${wingMidY} -28,${wingY} Q -32,${(Number(wingY) * 0.55).toFixed(1)} -14,3 Z" fill="url(#${uid}_wing)" stroke="${lineCol}" stroke-width="1.4" stroke-linejoin="round"/>
+      <!-- Near Articulated Primary Wing with Hand-Ink Feather Barbs -->
+      <path d="M -2,-2 Q 10,${wingMidY} -28,${wingY} Q -32,${(Number(wingY) * 0.55).toFixed(1)} -14,3 Z" fill="url(#${uid}_wing)" stroke="${lineCol}" stroke-width="1.5" stroke-linejoin="round"/>
+      <path d="M -5,-1 Q -12,${(Number(wingY) * 0.52).toFixed(1)} -23,${(Number(wingY) * 0.82).toFixed(1)} M -9,1 Q -16,${(Number(wingY) * 0.42).toFixed(1)} -25,${(Number(wingY) * 0.62).toFixed(1)}" fill="none" stroke="${lineCol}" stroke-width="1.05" stroke-linecap="round" opacity="0.82"/>
       <!-- Head, Russet Throat & Expressive Eye -->
       <g transform="translate(18, -3) rotate(${(headTilt * 0.5).toFixed(1)})">
         <circle cx="0" cy="0" r="8.2" fill="url(#${uid}_back)" stroke="${lineCol}" stroke-width="1.3"/>
@@ -165,8 +166,9 @@ export function renderFlyerEntitySvg({
       <!-- Cream Breast & Rounded Perched Body -->
       <g transform="translate(0, ${breath.toFixed(2)})">
         <ellipse cx="0" cy="-19" rx="13" ry="11" transform="rotate(-24 0 -19)" fill="${bellyCol}" stroke="${lineCol}" stroke-width="1.35"/>
-        <!-- Folded Indigo Wing Primaries -->
-        <path d="M -13,-14 C -8,-28 6,-30 11,-24 C 4,-15 -8,-10 -18,-8 Z" fill="url(#${uid}_wing)" stroke="${lineCol}" stroke-width="1.4"/>
+        <!-- Folded Indigo Wing Primaries with Hand-Ink Feather Barbs -->
+        <path d="M -13,-14 C -8,-28 6,-30 11,-24 C 4,-15 -8,-10 -18,-8 Z" fill="url(#${uid}_wing)" stroke="${lineCol}" stroke-width="1.5"/>
+        <path d="M 3,-23 C -2,-17 -9,-13 -15,-10 M 0,-25 C -5,-20 -10,-16 -14,-13" fill="none" stroke="${lineCol}" stroke-width="1.05" stroke-linecap="round" opacity="0.82"/>
         <!-- Head, Russet Chin, Eye & Speaking Beak -->
         <g transform="translate(8, -30) rotate(${headTilt.toFixed(1)})">
           <circle cx="0" cy="0" r="8.6" fill="url(#${uid}_back)" stroke="${lineCol}" stroke-width="1.35"/>

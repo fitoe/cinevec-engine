@@ -547,6 +547,27 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
       }
     });
 
+    // Merge declarative `castStages.audio.sfx` cues (supporting either `shot_id` + `offset` or absolute `start`)
+    for (const csfx of castStages.audio?.sfx || []) {
+      if (!csfx?.src) continue;
+      let startSec = Number(csfx.start ?? 0);
+      let refDur = 2.0;
+      if (csfx.shot_id) {
+        const hostShot = shots.find((s) => s.id === csfx.shot_id);
+        if (hostShot) {
+          startSec = hostShot.start + Number(csfx.offset || 0);
+          refDur = hostShot.duration;
+        }
+      }
+      sfx.push({
+        id: csfx.id || `sfx_cs_${sfx.length + 1}`,
+        src: csfx.src,
+        start: round2(Math.max(0, startSec)),
+        duration: Number(csfx.duration || Math.min(refDur + 0.8, 4.2)),
+        volume: Number(csfx.volume ?? 0.22),
+      });
+    }
+
     // Link each voice cue's primary shot_id to the shot active near its opening
     for (const v of voices) {
       const probeT = v.start + Math.min(0.45, v.duration * 0.4);

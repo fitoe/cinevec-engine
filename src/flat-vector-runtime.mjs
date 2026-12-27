@@ -1820,7 +1820,9 @@ export function renderTracedPoseActorSvg({
 
   let curKey = pickPoseKey(action, expr);
   let prevKey = curKey;
-  let blendAlpha = 1;
+  let activeActStr = String(action || "idle");
+  let swapAlpha = 1;
+  let settlePhase = 1;
 
   if (Array.isArray(actingBeats) && actingBeats.length > 0) {
     let activeIdx = 0;
@@ -1828,20 +1830,32 @@ export function renderTracedPoseActorSvg({
       if (t >= Number(actingBeats[i].at || 0)) activeIdx = i;
     }
     const curBeat = actingBeats[activeIdx];
-    curKey = pickPoseKey(curBeat.action || action, curBeat.expr || expr);
+    activeActStr = String(curBeat.action || action || "idle");
+    curKey = pickPoseKey(activeActStr, curBeat.expr || expr);
     if (activeIdx > 0) {
       const prevBeat = actingBeats[activeIdx - 1];
       prevKey = pickPoseKey(prevBeat.action || action, prevBeat.expr || expr);
-      const blendDur = Math.max(0.18, Number(curBeat.blend || 0.36));
-      blendAlpha = clamp01((t - Number(curBeat.at || 0)) / blendDur);
+      const elapsed = Math.max(0, t - Number(curBeat.at || 0));
+      const rawBlend = Number(curBeat.blend);
+      const swapDur = Number.isFinite(rawBlend)
+        ? Math.min(0.18, Math.max(0.08, rawBlend * 0.45))
+        : 0.14;
+      swapAlpha = clamp01(elapsed / swapDur);
+      settlePhase = clamp01(elapsed / 0.34);
     }
   }
 
+  const isTransitioning = prevKey !== curKey && settlePhase < 0.999;
+  const settleDipY = (!isStatue && isTransitioning) ? Math.sin(settlePhase * Math.PI) * 2.4 : 0;
+  const settleTiltDeg = (!isStatue && isTransitioning) ? Math.sin(settlePhase * Math.PI) * 1.7 : 0;
+
   // Secondary micro-motion: rigid zero-breath for statues; organic breathing & subtle acting sway for living characters!
+  const isSewingNow = !isStatue && /sew/.test(activeActStr.toLowerCase());
   const breathScaleY = isStatue ? 1 : (1 + Math.sin(t * 2.2) * 0.008);
   const swayDeg = isStatue
     ? 0
-    : (/sew/.test(String(action)) ? Math.sin(t * 4.6) * 0.85 : Math.sin(t * 1.4) * 0.45)
+    : (isSewingNow ? Math.sin(t * 5.2) * 0.95 : Math.sin(t * 1.4) * 0.45)
+      + settleTiltDeg
       + (listenLevel > 0.05 ? listenLevel * 1.6 : 0)
       + (speechLevel > 0.08 ? Math.sin(t * 6.4) * speechLevel * 1.1 : 0);
 
@@ -1891,9 +1905,38 @@ export function renderTracedPoseActorSvg({
     </g>`;
   }
 
-  const poseLayers = (prevKey !== curKey && blendAlpha < 0.99)
-    ? `<g opacity="${(1 - blendAlpha).toFixed(3)}">${poseMap[prevKey] || ""}</g><g opacity="${blendAlpha.toFixed(3)}">${poseMap[curKey] || ""}</g>`
-    : (poseMap[curKey] || "");
+  // v39.0 Live 24fps Articulated Sewing Needle & Golden Thread Kinematics during `sit_sew` / `sew` beats!
+  let sewingKinematicsSvg = "";
+  if (isSewingNow && spec.enableSewingRig !== false) {
+    const [sx, sy] = spec.sewingAnchor || [10, -134];
+    const sewPhase = t * 6.8;
+    const pull = Math.sin(sewPhase);
+    const nx = sx + Math.cos(sewPhase) * 3.4;
+    const ny = sy - 3.5 - Math.max(-0.45, pull) * 9.2;
+    const needleDeg = -32 + pull * 24;
+    const rad = (needleDeg * Math.PI) / 180;
+    const eyeX = nx - Math.cos(rad) * 7.5;
+    const eyeY = ny - Math.sin(rad) * 7.5;
+    const tipX = nx + Math.cos(rad) * 7.5;
+    const tipY = ny + Math.sin(rad) * 7.5;
+    const ctrlX = (sx - 6 + eyeX) * 0.5 + 5.5;
+    const ctrlY = Math.min(sy, eyeY) - (4.5 + Math.max(0, pull) * 5.0);
+    const glintOp = Math.max(0, pull) * 0.85;
+    sewingKinematicsSvg = `<g data-kinematics="sewing_needle">
+      <path d="M ${(sx - 7).toFixed(1)},${(sy + 4).toFixed(1)} Q ${ctrlX.toFixed(1)},${ctrlY.toFixed(1)} ${eyeX.toFixed(1)},${eyeY.toFixed(1)}" fill="none" stroke="#e6c365" stroke-width="1.05" stroke-linecap="round" opacity="0.92"/>
+      <line x1="${eyeX.toFixed(1)}" y1="${eyeY.toFixed(1)}" x2="${tipX.toFixed(1)}" y2="${tipY.toFixed(1)}" stroke="#1a1110" stroke-width="2.1" stroke-linecap="round"/>
+      <line x1="${eyeX.toFixed(1)}" y1="${eyeY.toFixed(1)}" x2="${tipX.toFixed(1)}" y2="${tipY.toFixed(1)}" stroke="#f0f5fa" stroke-width="1.15" stroke-linecap="round"/>
+      ${glintOp > 0.25 ? `<circle cx="${nx.toFixed(1)}" cy="${ny.toFixed(1)}" r="1.35" fill="#fffbe6" opacity="${glintOp.toFixed(2)}"/>` : ""}
+    </g>`;
+  }
+
+  // v39.0 Snappy Opaque-Core Pose Swap: core silhouette stays 100% opaque (ZERO 50%+50% double-head ghosting!)
+  let poseLayers = poseMap[curKey] || "";
+  if (prevKey !== curKey && swapAlpha < 0.99) {
+    const curOp = clamp01(swapAlpha * 1.65);
+    const prevOp = swapAlpha < 0.45 ? 1 : clamp01(1 - (swapAlpha - 0.45) / 0.55);
+    poseLayers = `<g opacity="${prevOp.toFixed(3)}">${poseMap[prevKey] || ""}</g><g opacity="${curOp.toFixed(3)}">${poseMap[curKey] || ""}</g>`;
+  }
 
   const brightFilter = ambientOpacity > 0.03
     ? ` style="filter: brightness(${(1 - ambientOpacity * 0.36).toFixed(2)})"`
@@ -1901,8 +1944,9 @@ export function renderTracedPoseActorSvg({
 
   return `<g transform="translate(${x.toFixed(1)}, ${y.toFixed(1)}) scale(${(flipX * scale).toFixed(3)}, ${(scale * breathScaleY).toFixed(3)})"${brightFilter}>
     ${shadowSvg}
-    <g transform="rotate(${swayDeg.toFixed(2)})">
+    <g transform="translate(0, ${settleDipY.toFixed(2)}) rotate(${swayDeg.toFixed(2)})">
       ${poseLayers}
+      ${sewingKinematicsSvg}
       ${visemeSvg}
       ${statueFxSvg}
     </g>
