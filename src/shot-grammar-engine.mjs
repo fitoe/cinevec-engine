@@ -379,6 +379,27 @@ export function renderOtsForegroundSilhouetteSvg(actorSpec = {}, side = "left", 
     </g>`;
   }
 
+  if (rigType === "statue" && (actorSpec?.entityKind === "magic_mirror" || /mirror|魔镜/i.test(String(actorSpec?.name || "")))) {
+    return `<g id="${uid}_ots_fg" transform="${flipTransform}" opacity="0.95">
+      <defs>
+        <linearGradient id="${uid}_ots_mframe" x1="0" y1="0" x2="1" y2="0.25">
+          <stop offset="0%" stop-color="#05080b"/>
+          <stop offset="68%" stop-color="#291b07"/>
+          <stop offset="92%" stop-color="#8a621c"/>
+          <stop offset="100%" stop-color="#2ef2a8" stop-opacity="0.88"/>
+        </linearGradient>
+      </defs>
+      <!-- Baroque Gilded Floor Mirror Outer Frame & Trunnion Post in Foreground OTS -->
+      <path d="M -50,740 L -50,40 C 55,48 152,118 202,248 C 236,338 232,455 192,548 L 245,578 L 268,740 Z" fill="url(#${uid}_ots_mframe)"/>
+      <path d="M -30,115 C 48,132 124,205 152,320 C 174,412 162,502 118,568 L -30,610 Z" fill="#061c18"/>
+      <!-- Crisp Emerald Spirit Backlight & Gilded Filigree Studs -->
+      <path d="M 55,58 C 148,118 214,238 224,382 C 228,452 212,512 188,552" fill="none" stroke="#2ef2a8" stroke-width="4.2" opacity="0.68" stroke-linecap="round"/>
+      <circle cx="156" cy="168" r="7" fill="#2ef2a8" opacity="0.75"/>
+      <circle cx="216" cy="356" r="8" fill="#2ef2a8" opacity="0.8"/>
+      <circle cx="192" cy="525" r="7" fill="#f0c869" opacity="0.7"/>
+    </g>`;
+  }
+
   if (rigType === "statue") {
     const goldShadow = "#291c06";
     const goldMid = actorSpec?.colors?.topShadow || "#7a5310";
@@ -408,25 +429,46 @@ export function renderOtsForegroundSilhouetteSvg(actorSpec = {}, side = "left", 
     </g>`;
   }
 
-  return `<g id="${uid}_ots_fg" transform="${flipTransform}" opacity="0.93">
+  const hkOts = String(actorSpec?.headKind || "").toLowerCase();
+  const otsCrownSvg = hkOts === "queen" || hkOts === "royal_hood"
+    ? `<path d="M 58,158 L 72,96 L 106,134 L 138,82 L 166,132 L 198,98 L 204,164 Z" fill="#1c1306" stroke="${rimCol}" stroke-width="2.2" opacity="0.88"/>
+       <path d="M 188,382 L 256,318 L 234,422 Z" fill="#10081c" stroke="${rimCol}" stroke-width="2.0" opacity="0.78"/>`
+    : hkOts === "huntsman" || hkOts === "bearded_ranger"
+    ? `<path d="M 12,242 C 28,142 126,118 216,166 C 244,180 258,198 264,212 C 192,202 88,214 12,242 Z" fill="#0d1a12"/>
+       <path d="M 58,162 C 18,118 -8,92 -24,78 C 8,82 44,108 86,150 Z" fill="#3d1710" stroke="${rimCol}" stroke-width="1.6" opacity="0.75"/>`
+    : hkOts === "snow_white"
+    ? `<path d="M 128,136 C 148,108 182,116 172,144 C 194,132 206,156 182,166 Z" fill="#4a0e18" stroke="${rimCol}" stroke-width="1.8" opacity="0.82"/>`
+    : "";
+  const otsShoulderDetail = hkOts === "huntsman" || hkOts === "bearded_ranger"
+    ? `<path d="M -35,442 C 68,392 198,418 278,498 L 254,538 C 178,468 65,448 -35,485 Z" fill="#14100c" stroke="${rimCol}" stroke-width="1.8" opacity="0.55"/>`
+    : hkOts === "snow_white"
+    ? `<ellipse cx="224" cy="468" rx="58" ry="44" fill="#1a1822" stroke="${rimCol}" stroke-width="2.2" opacity="0.62"/>`
+    : `<path d="M 42,412 C 118,432 186,478 238,568" fill="none" stroke="#05060c" stroke-width="6" stroke-linecap="round" opacity="0.65"/>`;
+
+  return `<g id="${uid}_ots_fg" transform="${flipTransform}" opacity="0.95">
     <defs>
-      <linearGradient id="${uid}_ots_coat" x1="0" y1="0" x2="1" y2="0.4">
-        <stop offset="0%" stop-color="#070912"/>
-        <stop offset="72%" stop-color="${coatCol}"/>
-        <stop offset="100%" stop-color="${rimCol}" stop-opacity="0.55"/>
+      <linearGradient id="${uid}_ots_coat" x1="0" y1="0" x2="1" y2="0.35">
+        <stop offset="0%" stop-color="#05070e"/>
+        <stop offset="68%" stop-color="#0e1220"/>
+        <stop offset="92%" stop-color="${coatCol}"/>
+        <stop offset="100%" stop-color="${rimCol}" stop-opacity="0.72"/>
       </linearGradient>
-      <linearGradient id="${uid}_ots_hair" x1="0" y1="0" x2="1" y2="0.3">
-        <stop offset="0%" stop-color="#06070f"/>
-        <stop offset="78%" stop-color="${hairCol}"/>
-        <stop offset="100%" stop-color="${rimCol}" stop-opacity="0.45"/>
+      <linearGradient id="${uid}_ots_hair" x1="0" y1="0" x2="1" y2="0.28">
+        <stop offset="0%" stop-color="#04050a"/>
+        <stop offset="74%" stop-color="${hairCol}"/>
+        <stop offset="100%" stop-color="${rimCol}" stop-opacity="0.62"/>
       </linearGradient>
     </defs>
-    <!-- Foreground darkened shoulder & upper back -->
-    <path d="M -40,740 L -40,425 Q 48,370 158,395 Q 248,418 292,515 Q 325,595 342,740 Z" fill="url(#${uid}_ots_coat)"/>
-    <!-- Foreground darkened back-of-head silhouette -->
-    <path d="M 18,415 Q -10,330 22,235 Q 60,145 148,150 Q 225,156 238,248 Q 248,325 198,398 Q 140,422 18,415 Z" fill="url(#${uid}_ots_hair)"/>
-    <!-- Crisp cinematic rim-light separating OTS silhouette from background -->
-    <path d="M 148,150 Q 225,156 238,248 Q 248,325 198,398 M 158,395 Q 248,418 292,515 Q 325,595 342,740" fill="none" stroke="${rimCol}" stroke-width="3.2" opacity="0.42"/>
+    <!-- Sculpted 2-Tone Backlit Character Shoulder, Cloak & Collar -->
+    <path d="M -45,740 L -45,418 C 46,366 164,386 242,448 C 296,492 328,586 346,740 Z" fill="url(#${uid}_ots_coat)"/>
+    ${otsShoulderDetail}
+    <!-- Archetype Headgear / Crown / Hood / Ribbon Bow -->
+    ${otsCrownSvg}
+    <!-- Sculpted Layered Back-of-Head & Cheek/Jaw Turn -->
+    <path d="M 12,416 C -14,326 16,222 64,158 C 112,126 184,132 222,188 C 248,228 248,296 226,356 C 212,388 184,412 142,422 Z" fill="url(#${uid}_ots_hair)"/>
+    <path d="M 176,172 C 216,214 224,284 202,354" fill="none" stroke="#05060d" stroke-width="5" opacity="0.55" stroke-linecap="round"/>
+    <!-- Razor-Sharp 2-Tone Theatrical Rim-Light Cut separating Foreground OTS Actor from Midground Speaker -->
+    <path d="M 138,136 C 192,142 234,186 242,256 C 246,306 232,358 204,396 M 176,396 C 254,424 306,506 344,736" fill="none" stroke="${rimCol}" stroke-width="3.6" opacity="0.64" stroke-linecap="round"/>
   </g>`;
 }
 

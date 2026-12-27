@@ -174,6 +174,7 @@ export function evaluateShotSceneLayers(shot, localT, globalT, env = {}) {
                 angleDeg: loco.angleDeg || 0,
                 landed: Boolean(loco.landed),
                 cameraAngle: shot.camera_angle || "eye_level",
+                cameraZoom: cam.scale || 1,
                 ambientTint: grade?.color || "",
                 ambientOpacity: ambientOp,
                 grade: shot.grade || "",

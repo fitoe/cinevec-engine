@@ -1,5 +1,5 @@
 """
-CineVec Studio v45.0 Autonomous One-Click 100% Pure-Vector Theatrical 2D Cel-Animation Workflow (`run_workflow` entry script)
+CineVec Studio v46.0 Autonomous One-Click 100% Pure-Vector Theatrical 2D Cel-Animation Workflow (`run_workflow` entry script)
 
 End-to-end story-agnostic pipeline inside `cinevec-engine`:
   - Stage 0 · L0 Executive Creative Bible (`00-creative-bible.json`, 11 mandatory pillars + `location_sheets`)
@@ -101,27 +101,23 @@ Return `{fountain_path}` via `finish`.""",
             raise RuntimeError(f"Command {' '.join(cmd_args)} failed:\n{proc.stderr or proc.stdout}")
         log(proc.stdout.strip())
 
-    # Stage 2: v45.0 100% Pure-Vector 4-Plane 2.5D Living Stages & Articulated Rigs (ZERO Base64 Bitmaps!)
-    phase(f"2 · v45 100% 纯矢量四层景深动态舞台与全关节角色美术部门 [0 位图内嵌 + 24fps 骨骼/发丝/衣摆物理, art_quality={ART_QUALITY}]")
+    # Stage 2: v46.0 100% Pure-Vector Multi-Angle Perspective Stages, Shape-Language LOD Rigs & 2-Tone Chiaroscuro
+    phase(f"2 · v46 100% 纯矢量多机位透视舞台 + 角色造型语言/特写面部 LOD/二分戏剧光影 [art_quality={ART_QUALITY}]")
     await agent(
-        f"""You are the Lead v45.0 100% Pure-Vector 2D Cel-Animation Art Director for "{TITLE}".
+        f"""You are the Lead v46.0 100% Pure-Vector 2D Cel-Animation Art Director for "{TITLE}".
 Read `{bible_path}`, `{cfg_path}`, and `{breakdown_path}`.
-MANDATORY v45.0 100% PURE-VECTOR MULTIPLANE & FULL-JOINT RIG RULES (ZERO `<image>` / `data:image/*` RASTER BITMAPS!):
+MANDATORY v46.0 100% PURE-VECTOR MULTI-ANGLE PERSPECTIVE & FULL-JOINT RIG RULES (ZERO `<image>` / `data:image/*` RASTER BITMAPS!):
 1. 100% Pure-Vector Iron Law (`FACT-NO-RASTER-BITMAP` & `MOTION-NO-RASTER-BITMAP` Hard Gates!):
    - NEVER embed `<image>` or `data:image/png|jpeg|webp` inside ANY `stages/*.svg`, `shots/*.svg`, or `poses/*.svg`! Every pixel on screen MUST be rendered from clean, crisp `<path>`, `<polygon>`, `<circle>`, `<ellipse>`, `<rect>`, and `<linearGradient>/<radialGradient>` vector geometry (`0` `<feGaussianBlur>`).
-2. True 4-Plane 2.5D Living Stages (`foreground25dStages == totalStages`):
-   - Author every `stages/<id>.svg` (`>= 10 KB`, `>= 45` vector elements) with explicit 4-plane depth & 24fps internal life:
-     * `<g data-layer="sky">` (`0.62x` deep sky/horizon/distant architecture + `<g data-motion="fall|drift|shimmer">` snow/clouds/stars),
-     * `Z=0` architectural midground & contact floor (using `fill-rule="evenodd"` window/arch cutouts so exterior sky/snow shows cleanly ONLY through windows without leaking indoors!),
-     * `<g data-layer="foreground">` (`Z=0` contact furniture) and `<g data-layer="foreground" data-parallax="near">` (`1.32x` near-camera framing pillars, tree trunks, foreground tables/foliage),
-     * `<g data-motion="sway|flutter|pulse|shimmer|fall|drift">` living candle flames, swaying vines/branches, light shafts, and particles so locked-tripod shots breathe continuously at 24fps!
-3. Full-Joint Articulated Pure-Vector Skeletal & Entity Rigs (ZERO Frozen Static Cutout Slides!):
-   - Configure `cast` in `{cfg_path}` to drive `@cinevec/engine`'s native articulated pure-vector rigs (`artStyle: "cel_anime"`, `rigType: "humanoid"|"flyer"|"statue"|"prop_rig"`, `entityKind: "magic_mirror"` where applicable, plus optional pure-vector `partSlots` `< 22 KB`), preserving 24fps limb kinematics, `180 px/s` zero-slip walking, motionless `royal_chair` / `wooden_stool` seating, `0.18s` Eye Lead, 5-vowel lip-sync, and secondary hair/braid/cape pendulum sway!
+2. True Multi-Angle Vanishing-Point Perspective 4-Plane 2.5D Living Stages (`foreground25dStages == totalStages`):
+   - Author distinct camera-elevation pure-vector plates per dramatic arena (`eye_level` master + `low_angle` upward power convergence + `high_angle` / diagonal colonnade or ravine vanishing-point depth, `>= 10 KB` & `>= 45` vector elements each) with `<g data-layer="sky">` (`0.62x`), `Z=0` contact floor & `evenodd` window cutouts, `<g data-layer="foreground" data-parallax="near">` (`1.32x`), and `<g data-motion="sway|flutter|pulse|shimmer|fall|drift">` 24fps environmental life!
+3. Archetype Shape-Language, Tapered Ink, Close-Up Facial LOD & 2-Tone Cel Chiaroscuro Rigs:
+   - Configure `cast` in `{cfg_path}` (`artStyle: "cel_anime"`, distinct `headKind` & `build` silhouettes, `rigType: "humanoid"|"flyer"|"statue"|"prop_rig"`), unlocking automatic Close-Up Facial/Iris LOD on `MCU/CU`, Disney anticipation-snap-settle physics, 2-tone cel chiaroscuro lighting, and sculpted backlit OTS foreground silhouettes!
 4. Actor-Free Animated Pure-Vector Insert Close-Ups (`shots/*.svg`, `>= 7 KB`, `>= 35` vector elements):
    - Author clean pure-vector close-up plates with `<g data-motion="...">` ambient life, leaving foreground droplets/needles/glints to Stage 3's live 24fps `closeup_fx[]`!
 Return `{PROD_DIR}\\stages` via `finish`.""",
         schema={"type": "string"},
-        role="Dept 2 · v45 Pure-Vector Multiplane & Rig Art Director [Tier 2]",
+        role="Dept 2 · v46 Pure-Vector Perspective & Shape-Language Art Director [Tier 2]",
         model=TIER2_MODEL,
     )
 
@@ -195,7 +191,7 @@ Return `{plan_path}` via `finish`.""",
     log("Total workflow tokens:", tokens_used(scope)["total_tokens"])
     return {
         "passed": True,
-        "engine_version": "45.0.0",
+        "engine_version": "46.0.0",
         "entry": os.path.join(PROD_DIR, "src", "director-entry.tsx"),
         "visual_contact_sheet": os.path.join(PROD_DIR, "previews", "visual_contact_sheet.png"),
         "mp4": out_mp4,
