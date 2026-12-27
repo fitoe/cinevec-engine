@@ -1937,17 +1937,35 @@ export function renderTracedPoseActorSvg({
     }
   }
 
-  // Optional 5-Vowel Viseme Overlay on Speaking Living Traced Characters!
+  // v43.0 Zero-Config Periodic Cel Eyelid Blink + Auto-Viseme Lip-Sync on Living Traced Characters!
+  let blinkSvg = "";
+  const isHandsOnFace = curKey === "grief" || /cover|sleep|closed/.test(curKey);
+  if (!isStatue && spec.enableAutoBlink !== false && !isHandsOnFace && Array.isArray(lm?.eyeAnchors) && lm.eyeAnchors.length > 0) {
+    const blinkPeriod = 3.7;
+    const blinkPhase = ((t + (Math.abs(Math.round(x)) % 17) * 0.19) % blinkPeriod);
+    if (blinkPhase > blinkPeriod - 0.14) {
+      const lidCol = spec.colors?.skin || lm.faceToneFill || "#edd0b4";
+      blinkSvg = `<g data-auto-blink="1">${lm.eyeAnchors
+        .map(([ex, ey, er = 1.5]) => {
+          const rx = Math.max(2.1, er * 1.45);
+          const ry = Math.max(1.5, er * 1.15);
+          return `<ellipse cx="${ex}" cy="${ey}" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}" fill="${lidCol}"/><path d="M ${(ex - rx).toFixed(1)},${(ey + 0.3).toFixed(1)} Q ${ex},${(ey + ry * 0.65).toFixed(1)} ${(ex + rx).toFixed(1)},${(ey + 0.3).toFixed(1)}" fill="none" stroke="#2b1b14" stroke-width="0.95" stroke-linecap="round"/>`;
+        })
+        .join("")}</g>`;
+    }
+  }
+
   let visemeSvg = "";
-  if (!isStatue && speechLevel > 0.08 && spec.visemeAnchor) {
-    const [vx, vy, vSc = 1] = spec.visemeAnchor;
+  const activeVisemeAnchor = spec.visemeAnchor || (!isHandsOnFace ? lm?.autoVisemeAnchor : null);
+  if (!isStatue && speechLevel > 0.08 && activeVisemeAnchor) {
+    const [vx, vy, vSc = 1] = activeVisemeAnchor;
     const m = clamp01(speechLevel);
     const VISEME_SEQ = ["ah", "ee", "oh", "ah", "fv", "ee", "oh", "ah"];
     const shape = VISEME_SEQ[Math.floor(Math.max(0, t * 24) / 3) % VISEME_SEQ.length];
     const lip = spec.lipColor || "#9e4a48";
     const rx = (shape === "oh" ? 2.4 + m * 1.6 : shape === "ee" ? 3.8 + m * 1.8 : 3.2 + m * 2.0) * vSc;
     const ry = (shape === "fv" ? 1.1 : shape === "ee" ? 1.4 + m * 1.6 : 1.8 + m * 3.0) * vSc;
-    visemeSvg = `<g transform="translate(${vx}, ${vy})">
+    visemeSvg = `<g data-auto-viseme="1" transform="translate(${vx}, ${vy})">
       <ellipse cx="0" cy="0" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}" fill="#5e1924" stroke="${lip}" stroke-width="1.1"/>
       ${m > 0.35 && shape !== "oh" ? `<line x1="${(-rx * 0.55).toFixed(1)}" y1="${(-ry * 0.35).toFixed(1)}" x2="${(rx * 0.55).toFixed(1)}" y2="${(-ry * 0.35).toFixed(1)}" stroke="#fff8f2" stroke-width="1.1" stroke-linecap="round"/>` : ""}
     </g>`;
@@ -2008,6 +2026,7 @@ export function renderTracedPoseActorSvg({
     ${shadowSvg}
     <g transform="translate(0, ${settleDipY.toFixed(2)}) rotate(${swayDeg.toFixed(2)})"${envFilterAttr}>
       ${poseLayers}
+      ${blinkSvg}
       ${sewingKinematicsSvg}
       ${visemeSvg}
       ${statueFxSvg}

@@ -466,3 +466,165 @@ export function renderLivingHeroActionOverlaySvg(heroAction, localT, dur, opts =
 
   return "";
 }
+
+/**
+ * v43.0 Story-Agnostic Parametric Close-Up Action & Stateful Prop-Handoff DSL (`closeup_fx[]`).
+ *
+ * Allows ANY fairy tale, drama, or sci-fi story to author live 12fps/24fps foreground close-up animation
+ * on top of clean actor-free vector plates with ZERO story-specific engine code:
+ *   - `glint_sweep`    : `{ kind: "glint_sweep", points: [[x,y,scale], ...], fromX, toX, color }`
+ *   - `gravity_drop`   : `{ kind: "gravity_drop", x, fromY, toY, color, strokeColor }`
+ *   - `radial_splash`  : `{ kind: "radial_splash", x, y, atU, color, count }`
+ *   - `rolling_tears`  : `{ kind: "rolling_tears", anchors: [[x,y,dx,dropDist], ...] }`
+ *   - `stitch_needle`  : `{ kind: "stitch_needle", pinch: [x,y], handTip: [x,y], threadColor, glowAt: [x,y] }`
+ *   - `candle_breath`  : `{ kind: "candle_breath", lightAt: [x,y,r], chestArc: [x1,y1,cx,cy,x2,y2], color }`
+ *   - `prop_handoff`   : `{ kind: "prop_handoff", socket: [x,y,r], fill, emptyFill, pluckAt, prop, cast_id, from: [x,y], to: [x,y], scale }`
+ */
+export function renderParametricCloseupFxSvg(fxList = [], localT = 0, dur = 3, opts = {}) {
+  if (!Array.isArray(fxList) || fxList.length === 0) return "";
+  const safeDur = Math.max(0.2, Number(dur || 3));
+  const u = clamp01(Number(localT || 0) / safeDur);
+  const cast = opts.cast || {};
+  const meta = opts.heroMeta || null;
+
+  return fxList
+    .map((fx, idx) => {
+      if (!fx || typeof fx !== "object") return "";
+      const kind = String(fx.kind || "");
+
+      if (kind === "glint_sweep") {
+        const gx = lerp(Number(fx.fromX ?? 440), Number(fx.toX ?? 840), u);
+        const col = fx.color || "#fff6d6";
+        const pulse = 0.55 + 0.45 * Math.sin(localT * 4.4 + idx);
+        const pts = Array.isArray(fx.points) ? fx.points : [];
+        const stars = pts
+          .map(([px, py, pSc = 1]) => {
+            const sc = (0.82 + pulse * 0.35) * Number(pSc || 1);
+            return `<g transform="translate(${Number(px).toFixed(1)}, ${Number(py).toFixed(1)}) scale(${sc.toFixed(2)})" opacity="${(0.52 + pulse * 0.44).toFixed(2)}"><path d="M 0,-7 L 1.8,-1.8 L 7,0 L 1.8,1.8 L 0,7 L -1.8,1.8 L -7,0 L -1.8,-1.8 Z" fill="#ffffff"/></g>`;
+          })
+          .join("");
+        return `<g data-closeup-fx="glint_sweep" pointer-events="none"><polygon points="${(gx - 65).toFixed(1)},0 ${(gx + 35).toFixed(1)},0 ${(gx - 115).toFixed(1)},720 ${(gx - 215).toFixed(1)},720" fill="${col}" opacity="${Number(fx.opacity ?? 0.07).toFixed(3)}"/>${stars}</g>`;
+      }
+
+      if (kind === "gravity_drop") {
+        const dx = Number(fx.x ?? 640);
+        const fallU = clamp01(u / Number(fx.endU ?? 0.90));
+        const accel = fallU * fallU * 0.72 + fallU * 0.28;
+        const dropY = lerp(Number(fx.fromY ?? 75), Number(fx.toY ?? 520), accel);
+        const stretchY = 1 + fallU * 0.36;
+        const squashX = 1 / Math.sqrt(stretchY);
+        const op = u < 0.06 ? u / 0.06 : u > 0.92 ? (1 - u) / 0.08 : 0.96;
+        const fill = fx.color || "#bfeaff";
+        const stroke = fx.strokeColor || "#2b1b14";
+        return `<g data-closeup-fx="gravity_drop" pointer-events="none">
+          <line x1="${dx}" y1="${Math.max(24, dropY - 82 * stretchY).toFixed(1)}" x2="${dx}" y2="${dropY.toFixed(1)}" stroke="${fill}" stroke-width="2.5" opacity="${(op * 0.44).toFixed(2)}" stroke-linecap="round"/>
+          <g transform="translate(${dx}, ${dropY.toFixed(1)}) scale(${squashX.toFixed(3)}, ${stretchY.toFixed(3)})" opacity="${op.toFixed(2)}">
+            <path d="M 0,-22 C 11,-5 15,11 0,20 C -15,11 -11,-5 0,-22 Z" fill="${fill}" stroke="${stroke}" stroke-width="1.8"/>
+            <circle cx="-4" cy="5" r="3.2" fill="#ffffff"/>
+          </g>
+        </g>`;
+      }
+
+      if (kind === "radial_splash") {
+        const startU = Number(fx.atU ?? 0.04);
+        const spanU = Math.max(0.15, Number(fx.spanU ?? 0.72));
+        const spU = clamp01((u - startU) / spanU);
+        if (spU <= 0 || spU >= 1) return "";
+        const ease = 1 - Math.pow(1 - spU, 2.2);
+        const fade = spU < 0.2 ? spU / 0.2 : 1 - (spU - 0.2) / 0.8;
+        const cx = Number(fx.x ?? 640);
+        const cy = Number(fx.y ?? 420);
+        const col = fx.color || "#d8f3ff";
+        const count = Math.max(3, Math.min(12, Number(fx.count ?? 5)));
+        const drops = Array.from({ length: count }, (_, i) => {
+          const deg = -148 + (126 * i) / Math.max(1, count - 1);
+          const rad = (deg * Math.PI) / 180;
+          const dist = 22 + (i % 2) * 14 + ease * (76 + (i % 3) * 20);
+          const px = cx + Math.cos(rad) * dist;
+          const py = cy + Math.sin(rad) * dist + spU * spU * 36;
+          const r = Math.max(1.6, 5.2 - ease * 2.4);
+          return `<ellipse cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" rx="${(r * 0.75).toFixed(1)}" ry="${(r * 1.25).toFixed(1)}" fill="${col}" stroke="#2b1b14" stroke-width="1.2"/>`;
+        }).join("");
+        return `<g data-closeup-fx="radial_splash" opacity="${fade.toFixed(2)}" pointer-events="none"><ellipse cx="${cx}" cy="${cy}" rx="${(14 + ease * 46).toFixed(1)}" ry="${(6 + ease * 17).toFixed(1)}" fill="none" stroke="${col}" stroke-width="${(3.1 - ease * 1.9).toFixed(1)}"/>${drops}</g>`;
+      }
+
+      if (kind === "rolling_tears") {
+        const anchors = Array.isArray(fx.anchors) ? fx.anchors : [[522, 318, -16, 195], [652, 322, 8, 175]];
+        return `<g data-closeup-fx="rolling_tears" pointer-events="none">${anchors
+          .map(([x0, y0, dx = 0, dist = 185], ai) => {
+            const cyc = (localT * 0.48 + ai * 0.52) % 1;
+            const tx = lerp(x0, x0 + dx, cyc);
+            const ty = lerp(y0, y0 + dist, cyc * cyc * 0.65 + cyc * 0.35);
+            const op = cyc < 0.12 ? cyc / 0.12 : cyc > 0.85 ? (1 - cyc) / 0.15 : 0.9;
+            return `<g transform="translate(${tx.toFixed(1)}, ${ty.toFixed(1)})" opacity="${op.toFixed(2)}"><path d="M 0,-10 C 5,-2 6.5,5.5 0,9.8 C -6.5,5.5 -5,-2 0,-10 Z" fill="#bfeaff" stroke="#2b5f8a" stroke-width="1.15"/><circle cx="-1.6" cy="2" r="1.9" fill="#ffffff"/></g>`;
+          })
+          .join("")}</g>`;
+      }
+
+      if (kind === "stitch_needle") {
+        const [px, py] = fx.pinch || [612, 358];
+        const [hx0, hy0] = fx.handTip || [695, 262];
+        const phase = localT * 6.4;
+        const pull = Math.sin(phase);
+        const hx = hx0 + Math.cos(phase) * 14;
+        const hy = hy0 - Math.max(-0.35, pull) * 34;
+        const rad = ((-34 + pull * 19) * Math.PI) / 180;
+        const eyeX = hx - Math.cos(rad) * 34, eyeY = hy - Math.sin(rad) * 34;
+        const tipX = hx + Math.cos(rad) * 36, tipY = hy + Math.sin(rad) * 36;
+        const cx = (px + eyeX) * 0.5 + 32, cy = Math.min(py, eyeY) - (26 + Math.max(0, pull) * 28);
+        const tCol = fx.threadColor || "#f5cf6e";
+        return `<g data-closeup-fx="stitch_needle" pointer-events="none">
+          <path d="M ${px},${py} Q ${cx.toFixed(1)},${cy.toFixed(1)} ${eyeX.toFixed(1)},${eyeY.toFixed(1)}" fill="none" stroke="#2b1b14" stroke-width="4.4" stroke-linecap="round"/>
+          <path d="M ${px},${py} Q ${cx.toFixed(1)},${cy.toFixed(1)} ${eyeX.toFixed(1)},${eyeY.toFixed(1)}" fill="none" stroke="${tCol}" stroke-width="2.4" stroke-linecap="round"/>
+          <line x1="${eyeX.toFixed(1)}" y1="${eyeY.toFixed(1)}" x2="${tipX.toFixed(1)}" y2="${tipY.toFixed(1)}" stroke="#2b1b14" stroke-width="5.6" stroke-linecap="round"/>
+          <line x1="${eyeX.toFixed(1)}" y1="${eyeY.toFixed(1)}" x2="${tipX.toFixed(1)}" y2="${tipY.toFixed(1)}" stroke="#eef5fc" stroke-width="3.0" stroke-linecap="round"/>
+        </g>`;
+      }
+
+      if (kind === "candle_breath") {
+        const [lx, ly, lr = 240] = fx.lightAt || [145, 420, 240];
+        const breath = Math.sin(localT * 3.4);
+        const liftY = -Math.max(0, breath) * 5.5;
+        const candle = 0.14 + 0.06 * Math.sin(localT * 8.6) + 0.03 * Math.cos(localT * 13.1);
+        const [x1 = 485, y1 = 435, cx = 655, cy = 392, x2 = 845, y2 = 448] = fx.chestArc || [];
+        return `<g data-closeup-fx="candle_breath" pointer-events="none">
+          <circle cx="${lx}" cy="${ly}" r="${lr}" fill="${fx.color || "#ffd27d"}" opacity="${candle.toFixed(3)}"/>
+          <g transform="translate(0, ${liftY.toFixed(2)})"><path d="M ${x1},${y1} Q ${cx},${cy} ${x2},${y2}" fill="none" stroke="#fff0d4" stroke-width="3.2" stroke-linecap="round" opacity="${(0.24 + 0.22 * Math.max(0, breath)).toFixed(2)}"/></g>
+        </g>`;
+      }
+
+      if (kind === "prop_handoff") {
+        const pluckU = Number(fx.pluckAt ?? 0.48);
+        const plucked = u >= pluckU;
+        const [sx, sy, sr = 20] = fx.socket || [meta?.rubyCx ?? 740, meta?.rubyCy ?? 402, 20];
+        const fill = fx.fill || "#e01138";
+        const emptyFill = fx.emptyFill || "#4f370f";
+        const [fx0, fy0] = fx.from || [280, 250];
+        const [tx1, ty1] = fx.to || [340, 175];
+        const sc = Number(fx.scale ?? 4.5);
+        const actorSpec = (fx.cast_id && cast[fx.cast_id]) || fx.actorSpec || DEFAULT_GHIBLI_SWALLOW_SPEC;
+
+        const socketSvg = `<polygon points="${sx},${sy - sr} ${sx + sr * 0.85},${sy - sr * 0.25} ${sx + sr * 0.56},${sy + sr * 0.85} ${sx - sr * 0.56},${sy + sr * 0.85} ${sx - sr * 0.85},${sy - sr * 0.25}" fill="${plucked ? emptyFill : fill}" stroke="#2b1b14" stroke-width="2.0"/>`;
+        let bx, by, facing;
+        if (!plucked) {
+          const p = 1 - Math.pow(1 - clamp01(u / pluckU), 2.2);
+          bx = lerp(fx0, sx - 35 * sc, p);
+          by = lerp(fy0, sy + 1.2 * sc, p);
+          facing = sx >= fx0 ? 1 : -1;
+        } else {
+          const p = Math.pow(clamp01((u - pluckU) / (1 - pluckU)), 1.5);
+          facing = tx1 >= sx ? 1 : -1;
+          bx = lerp(sx - 22 * sc, tx1, p);
+          by = lerp(sy, ty1, p);
+        }
+        const flashDist = Math.abs(u - pluckU);
+        const spark = flashDist < 0.11
+          ? `<g transform="translate(${sx},${sy})" opacity="${((1 - flashDist / 0.11) * 0.9).toFixed(2)}"><path d="M 0,-28 L 4,-4 L 28,0 L 4,4 L 0,28 L -4,4 L -28,0 L -4,-4 Z" fill="#ffffff"/></g>`
+          : "";
+        return `<g data-closeup-fx="prop_handoff">${socketSvg}${renderFlyerEntitySvg({ x: bx, y: by, scale: sc, facing, action: plucked ? "fly" : "hover", t: localT, prop: plucked ? (fx.prop || "ruby") : "", spec: actorSpec })}${spark}</g>`;
+      }
+
+      return "";
+    })
+    .join("");
+}

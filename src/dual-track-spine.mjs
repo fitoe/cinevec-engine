@@ -466,6 +466,7 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
       ...(weatherClip ? { weather_clip: weatherClip } : {}),
       ...(spec.svg ? { svg: spec.svg } : {}),
       ...(spec.allow_ecu_actors ? { allow_ecu_actors: true } : {}),
+      ...(Array.isArray(spec.closeup_fx) && spec.closeup_fx.length > 0 ? { closeup_fx: spec.closeup_fx } : {}),
       ...(() => {
         if (spec.hero_action) return { hero_action: String(spec.hero_action) };
         const svgStr = String(spec.svg || "");

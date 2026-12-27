@@ -332,3 +332,84 @@ export function relightVectorStageNightToDusk(nightSvg) {
     .replace(/<rect\b([^>]*)\bfill="#[0-9a-f]{6}"([^>]*)\/>/gi, `<rect$1fill="#e59a74"$2/>`)
     .replace(/<path\b[^>]*\/>/gi, transformPathTag);
 }
+
+/**
+ * v43.0 Universal Story-Agnostic 3-Elevation Architectural & Interior Stage Fixture Rig (`renderLockedStageFixtureSvg`).
+ *
+ * Extends 100% perspective-locked multi-angle staging beyond statues to ANY fairy tale, drama, or sci-fi setting:
+ *   - `monument_pedestal` : Classical Ghibli ashlar limestone column pedestal
+ *   - `altar_plinth`      : Royal / gothic stepped dais (magic mirrors, thrones, glass coffins, shrines)
+ *   - `wooden_worktable`  : Humble cottage / attic oak table (`Z+1` tabletop foreground occluder for seated characters)
+ *   - `command_console`   : Sci-fi / aerospace angled radar & telemetry desk (`Z+1` console occluder + status LEDs)
+ *   - `stone_balustrade`  : Terrace / bridge stone parapet (`Z+1` near railing occluder)
+ */
+export function renderLockedStageFixtureSvg(fixtureKind = "monument_pedestal", elevation = "eye_level", opts = {}) {
+  const kind = String(fixtureKind || "monument_pedestal").toLowerCase();
+  if (kind === "monument_pedestal" || kind === "pedestal") {
+    return renderLockedMonumentPedestalSvg(elevation, opts);
+  }
+  const cx = Number(opts.cx ?? 640);
+  const scale = Number(opts.scale ?? 1.0);
+  const isNight = Boolean(opts.isNight);
+  const line = "#2b1b14";
+
+  if (kind === "altar_plinth") {
+    const footY = Number(opts.footY ?? (elevation === "low_angle" ? 592 : elevation === "high_angle" ? 548 : 576));
+    const w = 230 * scale;
+    const topH = elevation === "high_angle" ? 34 : elevation === "low_angle" ? 0 : 14;
+    const bodyH = 62 * scale;
+    const cTop = isNight ? "#627394" : "#d8ccb8";
+    const cFront = isNight ? "#455370" : "#b8a890";
+    const cStep = isNight ? "#333f57" : "#9c8b73";
+    const backPlinthSvg = `<g id="locked_fixture_altar_${elevation}" stroke="${line}" stroke-width="2.0" stroke-linejoin="round">
+      <rect x="${(cx - w * 1.14).toFixed(1)}" y="${(footY + topH + bodyH * 0.5).toFixed(1)}" width="${(w * 2.28).toFixed(1)}" height="${(bodyH * 0.52).toFixed(1)}" rx="3" fill="${cStep}"/>
+      <rect x="${(cx - w).toFixed(1)}" y="${(footY + topH).toFixed(1)}" width="${(w * 2).toFixed(1)}" height="${(bodyH * 0.56).toFixed(1)}" rx="3" fill="${cFront}"/>
+      ${topH > 0 ? `<polygon points="${(cx - w * 0.92).toFixed(1)},${(footY - topH * 0.45).toFixed(1)} ${(cx + w * 0.92).toFixed(1)},${(footY - topH * 0.45).toFixed(1)} ${(cx + w).toFixed(1)},${(footY + topH).toFixed(1)} ${(cx - w).toFixed(1)},${(footY + topH).toFixed(1)}" fill="${cTop}"/>` : ""}
+    </g>`;
+    const frontCorniceOccluderSvg = elevation === "low_angle"
+      ? `<g id="locked_fixture_altar_fg" data-layer="foreground" stroke="${line}" stroke-width="2.0"><rect x="${(cx - w * 1.03).toFixed(1)}" y="${(footY - 7).toFixed(1)}" width="${(w * 2.06).toFixed(1)}" height="11" rx="2.5" fill="${cTop}"/></g>`
+      : "";
+    return { backPlinthSvg, frontCorniceOccluderSvg, footPlantY: footY };
+  }
+
+  if (kind === "wooden_worktable") {
+    const footY = Number(opts.footY ?? 632);
+    const topY = footY - (elevation === "high_angle" ? 112 : elevation === "low_angle" ? 128 : 118) * scale;
+    const w = 135 * scale;
+    const woodTop = isNight ? "#5d493a" : "#9c744f";
+    const woodLeg = isNight ? "#3e2f25" : "#6e4e32";
+    const backPlinthSvg = `<g id="locked_fixture_worktable_bg" stroke="${line}" stroke-width="2.0" stroke-linejoin="round">
+      <rect x="${(cx - w + 18).toFixed(1)}" y="${(topY + 14).toFixed(1)}" width="14" height="${(footY - topY - 12).toFixed(1)}" fill="${woodLeg}"/>
+      <rect x="${(cx + w - 32).toFixed(1)}" y="${(topY + 14).toFixed(1)}" width="14" height="${(footY - topY - 12).toFixed(1)}" fill="${woodLeg}"/>
+    </g>`;
+    const frontCorniceOccluderSvg = `<g id="locked_fixture_worktable_fg" data-layer="foreground" stroke="${line}" stroke-width="2.0" stroke-linejoin="round">
+      <polygon points="${(cx - w + 10).toFixed(1)},${(topY - (elevation === "high_angle" ? 22 : 8)).toFixed(1)} ${(cx + w - 10).toFixed(1)},${(topY - (elevation === "high_angle" ? 22 : 8)).toFixed(1)} ${(cx + w).toFixed(1)},${topY.toFixed(1)} ${(cx - w).toFixed(1)},${topY.toFixed(1)}" fill="${woodTop}"/>
+      <rect x="${(cx - w).toFixed(1)}" y="${topY.toFixed(1)}" width="${(w * 2).toFixed(1)}" height="14" rx="2" fill="${woodLeg}"/>
+    </g>`;
+    return { backPlinthSvg, frontCorniceOccluderSvg, footPlantY: footY };
+  }
+
+  if (kind === "command_console") {
+    const footY = Number(opts.footY ?? 636);
+    const topY = footY - 124 * scale;
+    const w = 190 * scale;
+    const hull = isNight ? "#27354a" : "#3a4b63";
+    const panel = isNight ? "#1a2436" : "#273449";
+    const backPlinthSvg = `<g id="locked_fixture_console_bg" stroke="${line}" stroke-width="2.0" stroke-linejoin="round">
+      <polygon points="${(cx - w * 0.86).toFixed(1)},${(topY + 18).toFixed(1)} ${(cx + w * 0.86).toFixed(1)},${(topY + 18).toFixed(1)} ${(cx + w * 0.76).toFixed(1)},${footY.toFixed(1)} ${(cx - w * 0.76).toFixed(1)},${footY.toFixed(1)}" fill="${panel}"/>
+    </g>`;
+    const frontCorniceOccluderSvg = `<g id="locked_fixture_console_fg" data-layer="foreground" stroke="${line}" stroke-width="2.0" stroke-linejoin="round">
+      <polygon points="${(cx - w * 0.92).toFixed(1)},${(topY - 16).toFixed(1)} ${(cx + w * 0.92).toFixed(1)},${(topY - 16).toFixed(1)} ${(cx + w).toFixed(1)},${(topY + 16).toFixed(1)} ${(cx - w).toFixed(1)},${(topY + 16).toFixed(1)}" fill="${hull}"/>
+      <g data-motion="pulse"><circle cx="${(cx - 56).toFixed(1)}" cy="${topY.toFixed(1)}" r="3.5" fill="#2ef2a8" stroke="none"/><circle cx="${(cx - 38).toFixed(1)}" cy="${topY.toFixed(1)}" r="3.5" fill="#ffd166" stroke="none"/><circle cx="${(cx + 48).toFixed(1)}" cy="${topY.toFixed(1)}" r="3.5" fill="#ff5c77" stroke="none"/></g>
+    </g>`;
+    return { backPlinthSvg, frontCorniceOccluderSvg, footPlantY: footY };
+  }
+
+  // `stone_balustrade`
+  const footY = Number(opts.footY ?? 610);
+  const railY = footY - 84 * scale;
+  const cRail = isNight ? "#5d7091" : "#dfd2be";
+  const backPlinthSvg = `<g id="locked_fixture_balustrade_bg"><rect x="0" y="${footY.toFixed(1)}" width="1280" height="${Math.max(20, 720 - footY).toFixed(1)}" fill="${isNight ? "#33415c" : "#b8a992"}" stroke="${line}" stroke-width="2"/></g>`;
+  const frontCorniceOccluderSvg = `<g id="locked_fixture_balustrade_fg" data-layer="foreground" stroke="${line}" stroke-width="2.0"><rect x="${(cx - 340 * scale).toFixed(1)}" y="${railY.toFixed(1)}" width="${(680 * scale).toFixed(1)}" height="16" rx="3" fill="${cRail}"/></g>`;
+  return { backPlinthSvg, frontCorniceOccluderSvg, footPlantY: footY };
+}

@@ -1,12 +1,18 @@
 ﻿"""
-CineVec Studio v32.2 Unified Dual-Track 4-Tier Workflow (`run_workflow` entry script)
+CineVec Studio v43.0 Autonomous One-Click Theatrical 2D Cel-Animation Workflow (`run_workflow` entry script)
 
-Self-hosted inside `cinevec-engine`:
-  - Stage 0 · L0 Executive Creative Bible (`00-creative-bible.json`, 11 mandatory pillars, APPROVED required)
-  - Track 1 · Immutable Audio Spine (`01-audio-spine.json`, Tier 0, default `--tts edge`, opt-in `--tts cosyvoice`, 0 synthetic oscillator SFX)
-  - Track 2 · Pure Visual Choreography (`02-visual-choreography.json`, Tier 1 Neon Medium default, 0 zoom ping-pong, 0 scene drift)
-  - Art Dept · Multi-Angle Stages & Hero Keyframes (Tier 2 Neon Medium default high quality; opt-in `art_quality="standard"` for Helium economy)
-  - Tier 0 · Deterministic Compiler & 6/6 Hard Gates (`L0-CREATIVE-BIBLE`, `L4-DIRECTOR`, `L4-SHOTLIST-COVERAGE`, `L4-DUAL-TRACK`, `L4-AUDIO-PATHS`, `L4-FACT-CHECK`)
+End-to-end story-agnostic pipeline inside `cinevec-engine`:
+  - Stage 0 · L0 Executive Creative Bible (`00-creative-bible.json`, 11 mandatory pillars + `location_sheets`)
+  - Stage 1 · Verbatim Screenplay + Pre-Production Breakdown + Real Sampled Roland DLS Chamber Score & Foley
+              (`script-check` -> `lock-spine` 24fps PCM envelope -> `breakdown` zoom-safe 1x1/2x2 budget -> `render-score` -> `render-foley`)
+  - Stage 2 · Clean-Plate Dual-Channel Cel-Ink Art Dept (`trace-art`/`trace-sheet` with `--cutout` cartoon lines,
+              `relight-stage` 0-cost day-to-night vector counterparts, `mount-fixture` 3-elevation architectural pedestals/tables/consoles,
+              actor-free clean close-ups, and `#00FF00` chroma-key elevation-matched `tracedPoses` / `partSlots` with CV auto-blink & auto-viseme!)
+  - Stage 3 · Split-Edit v27/v43 Visual Choreography (`02-visual-choreography.json`: `visual_timeline`, `cut_at` J/L-cuts,
+              cinema silent emotional breathing holds, `OTS_REVERSE` dialogue coverage, and `closeup_fx[]` live 12fps/24fps foreground close-ups)
+  - Stage 4 · Single-Image All-Shot Look-Dev Audit (`visual-sheet` -> `previews/visual_contact_sheet.png`) & Asset Review Gate
+  - Stage 5 · Unified `frame-compositor` `<DirectorShell>` Assembly + 8/8 Deterministic Hard Gates
+              (including `L4-SPATIAL-ALIGNMENT` & `L5-TEMPORAL-MOTION` runtime frame motion proof) + Optional 50+ fps NVENC MP4 Export
 """
 import os
 import json
@@ -21,16 +27,20 @@ EPISODE_ID = args.get("episode_id", "")
 SCENE_ID = args.get("scene_id", "")
 TTS_ENGINE = args.get("tts", "edge")            # Default: fast free edge-tts (opt-in "cosyvoice")
 ART_QUALITY = args.get("art_quality", "high")   # Default: Neon Medium high quality (opt-in "standard" Helium)
+SCORE_THEME = args.get("score_theme", "melancholic_fairy_tale")
+RENDER_MP4 = bool(args.get("render_mp4", False))
+AUTO_APPROVE_ASSETS = bool(args.get("auto_approve_assets", False))
+
 PROD_DIR = args.get("prod_dir") or (
     os.path.join(SERIES_DIR, "episodes", EPISODE_ID) if (SERIES_DIR and EPISODE_ID) else os.path.join(r"X:\films", SLUG)
 )
 STUDIO_CLI = r"c:\Users\imjzq\Projects\cinevec-engine\bin\cinevec-studio.mjs"
 
 TIER1_MODEL = args.get("tier1_model", "flash")                                       # Neon Medium: Visual Directors
-TIER2_MODEL = args.get("tier2_model", "flash_lite" if ART_QUALITY == "standard" else "flash")  # Neon Medium default for SVG art
-TIER3_MODEL = args.get("tier3_model", "flash_lite")                                  # Helium Medium: Verbatim Archivist & CLI glue
+TIER2_MODEL = args.get("tier2_model", "flash_lite" if ART_QUALITY == "standard" else "flash")  # Neon Medium: Art Dept
+TIER3_MODEL = args.get("tier3_model", "flash_lite")                                  # Helium Medium: Verbatim Archivist & Breakdown
 
-for sub in ["audio", "stages", "shots", "stills", "previews", "src"]:
+for sub in ["audio", "stages", "shots", "poses", "parts", "previews", "src", "out"]:
     os.makedirs(os.path.join(PROD_DIR, sub), exist_ok=True)
 
 source_ref = f"Read locked source file: {SOURCE_PATH}" if SOURCE_PATH else f"Locked original source text:\n{SOURCE_TEXT}"
@@ -40,10 +50,13 @@ async def run_studio_act(scope):
     bible_path = os.path.join(PROD_DIR, "00-creative-bible.json")
     fountain_path = os.path.join(PROD_DIR, "01-act1.fountain")
     atoms_path = os.path.join(PROD_DIR, "00-source-atoms.json")
+    shotlist_path = os.path.join(PROD_DIR, "01.5-shot-list.json")
+    breakdown_path = os.path.join(PROD_DIR, "01.8-production-breakdown.json")
     cfg_path = os.path.join(PROD_DIR, "cast-stages.json")
     spine_path = os.path.join(PROD_DIR, "01-audio-spine.json")
     choreo_path = os.path.join(PROD_DIR, "02-visual-choreography.json")
     plan_path = os.path.join(PROD_DIR, "04-director-plan.json")
+    approval_path = os.path.join(PROD_DIR, "ASSET_APPROVAL.json")
 
     # Stage 0: L0 Executive Creative Bible Gate
     if not os.path.exists(bible_path):
@@ -54,122 +67,135 @@ async def run_studio_act(scope):
     if bible_check.returncode != 0:
         return {"status": "WAITING_FOR_L0_BIBLE_APPROVAL", "bible_path": bible_path, "details": bible_check.stdout or bible_check.stderr}
 
-    # Stage 1: Verbatim Fountain Screenplay + Cast/Stages Config (Tier 3 Helium Medium)
-    if not (os.path.exists(fountain_path) and os.path.exists(cfg_path)):
-        phase("1 · 原著无损剧本锁定 [Tier 3 Helium Medium]（00-source-atoms + 01-act1.fountain + script-check 100%）")
+    # Stage 1: Verbatim Screenplay + Cast/Stages + Pre-Production Shot List (Tier 3 Helium Medium)
+    if not (os.path.exists(fountain_path) and os.path.exists(cfg_path) and os.path.exists(shotlist_path)):
+        phase("1 · 原著无损剧本 + 角色舞台表 + 预排产镜头表 [Tier 3 Helium Medium]")
         await agent(
-            f"""You are the Screenplay Archivist for "{TITLE}".
-Read `{bible_path}` first and obey its locked world_setting, artStyle, cast_design_sheet, and voice_casting.
+            f"""You are the Screenplay Archivist & 1st AD for "{TITLE}".
+Read `{bible_path}` first and obey its locked world_setting, artStyle (`cel_anime` default), cast_design_sheet, location_sheets, and voice_casting.
 {source_ref}
 HARD VERBATIM FIDELITY RULE: Keep 100% of the source text verbatim without dropping opening narration.
-1. Write `{atoms_path}` listing all causal atoms (`P01..PNN`).
-2. Format into `{fountain_path}` using standard Fountain scene headings (`INT./EXT.`) and speaker blocks, plus `{cfg_path}` defining `cast` (matching `00-creative-bible.json` artStyle & palettes), `speakerMap`, `stages` (multi-angle layout plates), and `audio: {{}}` (NO synthetic oscillator SFX!).
-3. Verify via: `node "{STUDIO_CLI}" script-check "{fountain_path}"`
+1. Write `{atoms_path}` listing all causal atoms (`P01..PNN`) and `{fountain_path}` using standard Fountain scene headings (`INT./EXT.`) and speaker blocks.
+2. Write `{cfg_path}` defining:
+   - `cast`: multi-species `rigType` (`humanoid` | `flyer` | `statue` | `prop_rig`), `artStyle: "cel_anime"`, `physicalScaleRatioTo` for co-starring pairs, and `audio` pointing to `../audio/bgm_chamber_score.mp3` (ZERO synthetic oscillators!).
+   - `stages`: multi-angle layout plates with `ground_y`, `actor_scale`, `key_light_side`, and `has_pedestal` / `pedestal_elevation` (`eye_level` | `high_angle` | `low_angle`) where applicable.
+3. Write `{shotlist_path}` picking proven cinema recipes (`cinevec-studio recipes`) and listing required multi-angle `stage_plate`s and actor-free clean `insert_svg` close-ups.
+4. Verify via `node "{STUDIO_CLI}" script-check "{fountain_path}"`.
 Return `{fountain_path}` via `finish`.""",
             schema={"type": "string"},
-            role="Dept 1 · Verbatim Fountain Archivist [Tier 3 Helium]",
+            role="Dept 1 · Verbatim Screenplay & Pre-Prod 1st AD [Tier 3]",
             model=TIER3_MODEL,
         )
 
-    # Stage 1.5: Lock Immutable Audio Spine (`01-audio-spine.json` + exact TTS duration probing)
-    phase(f"1.5 · 锁定原文语音脊柱 [Tier 0 确定性编译]（lock-spine --tts {TTS_ENGINE}）")
-    lock_proc = subprocess.run(
+    # Stage 1.5: Lock Audio Spine + Run Zoom-Safe Breakdown + Master Real Sampled DLS Score & Foley (Tier 0, 0 LLM!)
+    phase(f"1.5 · 24fps 声波脊柱 + 1x1/2x2 分辨率排产 + Roland DLS 真实室内乐与拟音母带 [Tier 0]")
+    for cmd_args in [
         ["node", STUDIO_CLI, "lock-spine", PROD_DIR, "--tts", TTS_ENGINE],
-        capture_output=True, text=True, check=False
-    )
-    if lock_proc.returncode != 0:
-        raise RuntimeError(f"lock-spine failed:\n{lock_proc.stderr or lock_proc.stdout}")
-    log(lock_proc.stdout.strip())
+        ["node", STUDIO_CLI, "breakdown", PROD_DIR],
+        ["node", STUDIO_CLI, "render-score", PROD_DIR, "--theme", SCORE_THEME],
+        ["node", STUDIO_CLI, "render-foley", PROD_DIR],
+    ]:
+        proc = subprocess.run(cmd_args, capture_output=True, text=True, check=False)
+        if proc.returncode != 0:
+            raise RuntimeError(f"Command {' '.join(cmd_args)} failed:\n{proc.stderr or proc.stdout}")
+        log(proc.stdout.strip())
 
-    spine = json.load(open(spine_path, encoding="utf-8"))
-    all_scenes = list(dict.fromkeys(c["scene"] for c in spine["cues"]))
-    target_scenes = [SCENE_ID] if (SCENE_ID and SCENE_ID in all_scenes) else all_scenes
-
-    # Stage 2: Sharded Single-Scene Visual Directors (Tier 1 Neon Medium)
-    phase(f"2 · 分场纯视觉导演编排 [Tier 1 Neon Medium × {len(target_scenes)} 场并行] -> compile-visual")
-
-    async def direct_scene(sc_id):
-        sc_cues = [c for c in spine["cues"] if c["scene"] == sc_id]
-        sc_out = os.path.join(PROD_DIR, f"02-choreo-{sc_id}.json")
-        await agent(
-            f"""You are the Single-Scene Visual Film Director for Scene `{sc_id}` of "{TITLE}".
-Read `{bible_path}` and `{cfg_path}`.
-Here are the LOCKED verbatim audio cues for `{sc_id}` (you CANNOT alter 1 character of text):
-{json.dumps(sc_cues, ensure_ascii=False, indent=2)}
-
-Write `{sc_out}` as `{{"scene": "{sc_id}", "required_plates": [...], "required_inserts": [...], "cue_choreography": [...]}}`:
-- Zero zoom ping-pong (`FACT-NO-ZOOM-PINGPONG`): alternate camera angles (`stage_plate`), actor views, or match-on-action inserts.
-- Zero scene drift (`FACT-SCENE-BEAT-SYNC`): bind every shot strictly to cues in `{sc_id}`.
-- Dynamic cinema rhythm: mix `0.65s..0.9s` impact ECU cuts with `4.5s..6.5s` breathing takes.
-- Zero synthetic oscillator SFX; obey `00-creative-bible.json` color_script & visual_motifs.
-Return `{sc_out}` via `finish`.""",
-            schema={"type": "string"},
-            role=f"Dept 2 · {sc_id} Visual Director [Tier 1]",
-            model=TIER1_MODEL,
-        )
-        return sc_out
-
-    scene_files = await parallel(target_scenes, direct_scene)
-    merged_choreo = []
-    for sf in scene_files:
-        part = json.load(open(sf, encoding="utf-8"))
-        merged_choreo.extend(part.get("cue_choreography", []))
-
-    visual_doc = {
-        "schema": "cinevec.visual-choreography/v1",
-        "project": spine.get("project", SLUG),
-        "cue_choreography": merged_choreo,
-    }
-    json.dump(visual_doc, open(choreo_path, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
-
-    comp_proc = subprocess.run(["node", STUDIO_CLI, "compile-visual", PROD_DIR], capture_output=True, text=True, check=False)
-    if comp_proc.returncode != 0:
-        await agent(
-            f"""`compile-visual` reported gate violations on `{choreo_path}`:
-{comp_proc.stderr or comp_proc.stdout}
-Fix ONLY visual shot properties in `{choreo_path}` and re-run `node "{STUDIO_CLI}" compile-visual "{PROD_DIR}"` until PASS.
-Return `{plan_path}` via `finish`.""",
-            schema={"type": "string"},
-            role="Dept 2 · Visual Pacing Finisher [Tier 1]",
-            model=TIER1_MODEL,
-        )
-
-    plan = json.load(open(plan_path, encoding="utf-8"))
-    needed_plates = list(dict.fromkeys(
-        [s.get("stage_plate") or s.get("stage_id") for s in plan.get("shots", []) if (s.get("stage_plate") or s.get("stage_id"))]
-    ))
-    missing_plates = [
-        p for p in needed_plates
-        if not os.path.exists(os.path.join(PROD_DIR, "stages", f"{p}.svg"))
-    ][:6]
-
-    # Stage 3: Cloud-Lean 2x2 Sheet Cel-Vector Layout Dept (v38.0 Economy Standard: <= 3-5 cloud image calls / Act!)
-    if missing_plates:
-        phase(f"3 · 极简混合平涂美术部门 [v38 4合1合图切分, art_quality={ART_QUALITY}]（待补齐: {', '.join(missing_plates)}）")
-        await agent(
-            f"""You are the Lead v38 Cloud-Lean Hybrid Cel-Vector Art Director for "{TITLE}".
-Read `{bible_path}` and `{cfg_path}`. Missing stage plates: {missing_plates}.
-STRICT ECONOMY & LEAN-PATH RULES (v38.0):
-1. Batch up to 4 plates into ONE single `2x2` flat cel-shaded grid illustration (`NO watercolor paper grain`, clean flat Ghibli/storybook cel regions, empty plinths/chairs, NO baked characters) via `image-generator`, then slice & cel-vectorize all 4 in 1 command via:
-   `node "{STUDIO_CLI}" trace-sheet "<sheet.jpg>" --manifest "<manifest.json>"` (keeps every stage `< 95 KB` and cuts cloud image calls by 75%-80%!).
-2. Wrap 2.5D foreground contact furniture in `<g data-layer="foreground">` and add lightweight `<g data-motion="pulse|shimmer|drift">` living accents (`0 <feGaussianBlur>`).
+    # Stage 2: Clean-Plate Dual-Channel Cel-Ink Art Dept (v43.0 Spatial-Lock & Economy Budget: 3-6 image calls / Act!)
+    phase(f"2 · 纯净底板赛璐珞清线美术部门 [v43 双通道镂空墨线 + 同源夜景换光 + 三机位锁死构件, art_quality={ART_QUALITY}]")
+    await agent(
+        f"""You are the Lead v43 Clean-Plate Cel-Vector Art Director for "{TITLE}".
+Read `{bible_path}`, `{cfg_path}`, and `{breakdown_path}` (`economy_art_budget` zoom-safe `1x1` vs `2x2` plan).
+MANDATORY v43.0 CLEAN-PLATE & SPATIAL-LOCK ART RULES (ZERO AD-HOC SCRIPTS — USE `cinevec-studio` CLI ONLY!):
+1. Clean 2D Cartoon Cel Style: Paint flat Ghibli/Disney 2D cel-shaded artwork with smooth tapered dark brown ink lines (`NO messy watercolor paper grain`, `NO baked movable characters/birds/pedestals/duplicate chairs`!).
+2. Zero-Drift Day/Night Locations: Paint a location ONCE in dusk/daylight, trace via `node "{STUDIO_CLI}" trace-art <in.jpg> <stages/day.svg> --kind stage --profile lean`, and derive its 100% geometrically identical night counterpart in 0.1s (`0` extra image calls!) via:
+   `node "{STUDIO_CLI}" relight-stage <stages/day.svg> <stages/night.svg> --mode day-to-night`
+3. Unified 3-Elevation Fixtures: Mount perspective-locked pedestals/altars/worktables/consoles onto clean stages via:
+   `node "{STUDIO_CLI}" mount-fixture <stages/plate.svg> --kind monument_pedestal|altar_plinth|wooden_worktable|command_console|stone_balustrade --elevation eye_level|high_angle|low_angle [--night]`
+4. Elevation-Matched Chroma-Key Character Poses / Part-Slots: Paint key character poses (including `low_angle` if the character appears in `low_angle` shots!) or `2x2` `partSlots` on solid `#00FF00` chroma-green, vectorize via `trace-art --kind pose` / `trace-sheet --kind part`, and wire `tracedPoses` / `partSlots` in `{cfg_path}` (CV auto-landmarks automatically handle dual-foot grounding, blinking eyelids, mouth lip-sync & prop sockets!).
+5. Actor-Free Close-Up Plates: Paint Hero/ECU base plates WITHOUT frozen foreground birds/falling drops so Stage 3's live 12fps/24fps `closeup_fx[]` & `allow_ecu_actors` animate cleanly over them!
 Return `{PROD_DIR}\\stages` via `finish`.""",
-            schema={"type": "string"},
-            role=f"Dept 3 · Cloud-Lean 2x2 Sheet Art Director [Tier 2]",
-            model=TIER2_MODEL,
-        )
+        schema={"type": "string"},
+        role="Dept 2 · Clean-Plate Cel-Vector Art Director [Tier 2]",
+        model=TIER2_MODEL,
+    )
 
-    # Stage 4: Build DirectorShell Entry & Run 6/6 Deterministic Hard Gates (0 browser screenshots)
-    phase("4 · 编译审片台入口与 6/6 确定性硬门禁终审 [Tier 0]")
-    for subcmd in ["director-entry", "check"]:
+    # Stage 3: Split-Edit v27/v43 Visual Choreography (J/L-Cuts, Breathing Holds, OTS Coverage & Live `closeup_fx[]`)
+    phase("3 · 双轨分剪导演编排与 12fps/24fps 特写动态注入 [Tier 1 Neon Medium] -> compile-visual")
+    spine = json.load(open(spine_path, encoding="utf-8"))
+    target_cues = [c for c in spine["cues"] if (not SCENE_ID or c["scene"] == SCENE_ID)]
+
+    await agent(
+        f"""You are the Executive 2D Animation Film Director for "{TITLE}".
+Read `{bible_path}`, `{cfg_path}`, `{shotlist_path}`, and locked audio spine `{spine_path}` ({len(target_cues)} verbatim cues — you CANNOT alter 1 character of text!).
+Author `{choreo_path}` using schema `"cinevec.visual-choreography/v27"` (`pause_before_cues`, `default_cue_gap`, `scene_transition_gap`, `tail_hold_sec`, `visual_timeline[]`):
+1. Cinema Silent Emotional Breathing Beats: Give key emotional turns, opening title crane-down, and finale `1.4s..3.6s` silent chamber-score breathing holds (`avgShotDur >= 3.4s`).
+2. Theatrical Coverage & Camera Discipline: Include `>= 2` `OTS_REVERSE` dialogue pairs, `20%..35%` composed `locked` tripod shots, `0` zoom ping-pong, `0` back-to-back dialogue facing bugs, and match `camera_angle: "low_angle"` to upward stage plates.
+3. True 2D Animated Close-Ups (ZERO Frozen PPT Zooms!): Every `INSERT_ECU` hero close-up MUST drive live 12fps/24fps internal motion via declarative `closeup_fx: [{{ "kind": "glint_sweep"|"gravity_drop"|"radial_splash"|"rolling_tears"|"stitch_needle"|"candle_breath"|"prop_handoff", ... }}]` and/or `allow_ecu_actors: true` rigged flyers/actors!
+4. Compile & self-fix until PASS via: `node "{STUDIO_CLI}" compile-visual "{PROD_DIR}"`
+Return `{plan_path}` via `finish`.""",
+        schema={"type": "string"},
+        role="Dept 3 · Split-Edit Animation Director [Tier 1]",
+        model=TIER1_MODEL,
+    )
+
+    # Stage 4: Build Single-Image All-Shot Visual Contact Sheet & Check Asset Review Gate
+    phase("4 · 生成全片单图视觉总表与导演素材审片门禁 [Tier 0]")
+    for subcmd in ["director-entry", "asset-review", "visual-sheet"]:
         p = subprocess.run(["node", STUDIO_CLI, subcmd, PROD_DIR], capture_output=True, text=True, check=False)
-        log(p.stdout.strip())
         if p.returncode != 0:
             raise RuntimeError(f"{subcmd} failed:\n{p.stderr or p.stdout}")
+        log(p.stdout.strip())
+
+    if not AUTO_APPROVE_ASSETS:
+        approved = False
+        if os.path.exists(approval_path):
+            try:
+                approved = json.load(open(approval_path, encoding="utf-8")).get("status") == "APPROVED"
+            except Exception:
+                approved = False
+        if not approved:
+            return {
+                "status": "WAITING_FOR_ASSET_APPROVAL",
+                "prod_dir": PROD_DIR,
+                "asset_review_html": os.path.join(PROD_DIR, "previews", "asset_review.html"),
+                "visual_contact_sheet_png": os.path.join(PROD_DIR, "previews", "visual_contact_sheet.png"),
+            }
+
+    # Stage 5: Run All 8/8 Deterministic Hard Gates (including L4-SPATIAL-ALIGNMENT & L5-TEMPORAL-MOTION!) + Optional Turbo MP4
+    phase("5 · 8/8 硬性门禁终审（含空间透视锁死与 L5 时间轴真实动态门禁）[Tier 0]")
+    chk = subprocess.run(["node", STUDIO_CLI, "check", PROD_DIR], capture_output=True, text=True, check=False)
+    log(chk.stdout.strip())
+    if chk.returncode != 0:
+        await agent(
+            f"""`cinevec-studio check` reported gate violations on `{PROD_DIR}`:
+{chk.stdout}
+{chk.stderr}
+Inspect `{PROD_DIR}\\previews\\visual_contact_sheet.png`, fix `{choreo_path}` / `{cfg_path}`, re-run `compile-visual`, `director-entry`, and `check` until ALL 8/8 hard gates PASS!
+Return `{plan_path}` via `finish`.""",
+            schema={"type": "string"},
+            role="Dept 5 · 8-Gate Continuity & Motion Finisher [Tier 1]",
+            model=TIER1_MODEL,
+        )
+
+    out_mp4 = ""
+    if RENDER_MP4:
+        phase("5.5 · 28 核 Rust resvg + GTX h264_nvenc 极速导出 MP4 [Tier 0]")
+        out_mp4 = os.path.join(PROD_DIR, "out", f"{SLUG}-turbo.mp4")
+        exp = subprocess.run(["node", STUDIO_CLI, "export-mp4", PROD_DIR, "--res", "1920x1080", "--preset", "balanced", "--out", out_mp4], capture_output=True, text=True, check=False)
+        if exp.returncode != 0:
+            raise RuntimeError(f"export-mp4 failed:\n{exp.stderr or exp.stdout}")
+        log(exp.stdout.strip())
 
     log("Total workflow tokens:", tokens_used(scope)["total_tokens"])
-    return {"passed": True, "entry": os.path.join(PROD_DIR, "src", "director-entry.tsx"), "prod_dir": PROD_DIR}
+    return {
+        "passed": True,
+        "engine_version": "43.0.0",
+        "entry": os.path.join(PROD_DIR, "src", "director-entry.tsx"),
+        "visual_contact_sheet": os.path.join(PROD_DIR, "previews", "visual_contact_sheet.png"),
+        "mp4": out_mp4,
+        "prod_dir": PROD_DIR,
+    }
 
 
-result = await with_budget(run_studio_act, max_agents=9, max_seconds=900)
+result = await with_budget(run_studio_act, max_agents=9, max_seconds=1200)
 print(json.dumps(result, ensure_ascii=False, indent=2))

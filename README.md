@@ -1,6 +1,6 @@
 # @cinevec/engine
 
-**一体化院线级纯矢量动画电影引擎与制片工作台（v42.0 True 2D Cel-Animated Close-Ups, Night Actor Relighting & Topological 2.5D Parallax Monorepo）**
+**一体化院线级纯矢量动画电影引擎与制片工作台（v43.0 Autonomous Story-Agnostic 2D Cinema Engine: Single-Source Compositor, Parametric Close-Up DSL, 5 Universal 3-Elevation Fixtures, CV Auto-Blink & 8/8 Hard Gates）**
 
 将 **`@cinevec/engine`（L0 11 维总导演圣经 + 双轨分剪 NLE + 2.5D 接触锁焦多平面摄影机 + 多物种 OTS 正反打 + 14 轴事实门禁）** 与 **`vectorfilm`（Rust `VisionCortex VTracer` 高精度图像纯矢量化）** 深度合龙，并内置真实采样声学室内乐配乐引擎与单图全片 40 镜视觉总表自检闭环。
 
@@ -9,7 +9,7 @@
 ## 极简架构
 
 ```text
-cinevec-engine     → 主力仓库（核心引擎 / CLI / 12fps吉卜力赛璐珞逐帧特写动作 / 夜景与烛光<feColorMatrix>角色融入 / 唯一锁定手绘石雕多透视底座 / 28核NVENC极速导出 / 40 套测试）
+cinevec-engine     → 主力仓库（核心引擎 / 单源帧合成器 / 任意故事通用特写动态DSL / 5类三机位锁死构件 / CV免配置自动眨眼与口型 / 8道硬门禁含L5时间轴动态校验 / 41 套测试）
 X:\films\<slug>\   → 影片产物盘（与代码仓彻底解耦：总纲 / 剧本 / 纯矢量舞台与原画姿态 / 语音与室内乐 / 成片）
 vectorfilm         → 独立 Rust VisionCortex VTracer 高清图像矢量化与 VF02 .vf 底层运行时
 ```
@@ -39,6 +39,11 @@ vectorfilm         → 独立 Rust VisionCortex VTracer 高清图像矢量化与
    - **远近景 100% 统一的吉卜力 5 相位赛璐珞燕子骨架（`entity-rigs.mjs`）**：从大全景到 `5.4x` 满屏特写共用同一套手绘感主飞羽/覆羽、双高光眼神与一拍二拍翅律动；
    - **零模糊纯矢量环境光角色融入（`<feColorMatrix>`）+ 手绘微弧石雕底座**：夜晚外景自动将白昼亮黄雕像压入普鲁士蓝月光古铜色调并投射月光斜影，阁楼内景自动包裹 24fps 呼吸暖烛光（全程 0 `<feGaussianBlur>`，浏览器与 Rust `resvg` 100% 像素一致）；
    - **零成本拓扑天空/云层 2.5D 视差自动分层（`autoParallax`）**：外景舞台自动将天幕底板、月亮星辰与地平线上方云层（`maxY <= -45`）提入远景视差层（`cam.bgTransform`），建筑与底座保持 `Z=0` 零滑步锁死。
+8. **v43.0 面向“任意故事低成本一键自动成片”的全框架架构大收敛（`frame-compositor.mjs` / `temporal-motion-gate.mjs` / `vectorfilm_studio_workflow.py`）**
+   - **全局单源帧场景图合成内核（`frame-compositor.mjs`）**：彻底消灭 `<DirectorShell>` 预览台、`turbo-mp4-exporter` 极速导出器与运行时门禁之间的三份重复合成代码，保证预览、质检与导出 100.00% 像素级零漂移；
+   - **彻底去故事硬编码——7 类通用参数化特写动态原语（`closeup_fx[]`）+ 5 类通用三机位建筑/室内底座构件（`renderLockedStageFixtureSvg`）**：任何新童话、现实题材或《三体》级科幻剧集均可直接声明 `glint_sweep`、`gravity_drop`、`radial_splash`、`rolling_tears`、`stitch_needle`、`candle_breath`、`prop_handoff`（状态道具交接/啄取），并通过 `cinevec-studio mount-fixture` / `relight-stage` 一键挂载纪念碑底座、祭坛高台、木工桌、科幻指挥台、石栏杆及同源夜景换光（`0` 临时脚本）；
+   - **CV 免配置自动肤色采样眨眼与自动口型定位（`faceToneFill` + `autoVisemeAnchor`）**：任何 VTracer 矢量化角色无需人工手填 `[x, y]` 坐标即可自动获得周期性自然闭眼眨眼与五元音口型对轨；
+   - **第 8 道硬门禁 `L5-TEMPORAL-MOTION` + 一键全自动多智能体工作流 `v43.0`**：80ms 内对全片每一镜做 `[0.15, 0.50, 0.85]` 多时刻真实帧求值，物理拦截首帧黑屏、`NaN`、悬空 `<use>` 引用以及“披着推拉镜头外衣的死图特写”，并将 `scripts/vectorfilm_studio_workflow.py` 从旧版跨代拉齐至 `v43.0` 完整工业标准。
 
 ## 常用 CLI 命令
 
@@ -75,5 +80,5 @@ node bin/cinevec-preview.mjs --entry <director-entry.tsx> --port 7884 --public <
 ## 运行测试
 
 ```powershell
-npm test   # 40 套确定性不变量与门禁测试全绿
+npm test   # 41 套确定性不变量与门禁测试全绿
 ```

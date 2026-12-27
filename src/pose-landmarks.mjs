@@ -300,6 +300,33 @@ export function analyzePoseSvgLandmarks(poseSvg) {
     sewingAnchor = [round1(topPt[0] - 2.0), round1(topPt[1] + 2.5)];
   }
 
+  // 5. v43.0 Zero-Config Face Skin Tone & Auto-Viseme Mouth Landmark (`faceToneFill` + `autoVisemeAnchor`):
+  //    Enables automatic 24fps blinking eyelids & 5-vowel lip-sync on ANY VTraced character with 0 manual coords!
+  const faceSkinCands = parsedPaths.filter(
+    (p) =>
+      !p.isInkRing &&
+      p.minY <= eyeLocalY + charH * 0.08 &&
+      p.maxY >= eyeLocalY - charH * 0.04 &&
+      Math.abs(p.cx - headCenterX) <= maxHeadHalfW * 1.15 &&
+      p.w >= 6 &&
+      p.w <= charW * 0.85 &&
+      p.r >= 135 &&
+      p.g >= 95 &&
+      p.r > p.b + 18
+  );
+  const faceToneFill = faceSkinCands.length > 0
+    ? faceSkinCands.sort((a, b) => b.w * b.h - a.w * a.h)[0].fill
+    : "#edd0b4";
+
+  const eyeMidX = eyeAnchors.length > 0
+    ? eyeAnchors.reduce((s, e) => s + e[0], 0) / eyeAnchors.length
+    : headCenterX;
+  const autoVisemeAnchor = [
+    round1(eyeMidX + (eyeMidX - headCenterX) * 0.25),
+    round1(eyeLocalY + Math.max(8.5, charH * 0.056)),
+    round1(Math.max(0.68, Math.min(1.15, charH / 285))),
+  ];
+
   return {
     charBounds: {
       minX: round1(charMinX),
@@ -316,6 +343,8 @@ export function analyzePoseSvgLandmarks(poseSvg) {
     eyeLocalY,
     eyeAnchors,
     tearAnchors,
+    faceToneFill,
+    autoVisemeAnchor,
     rubySocket,
     sewingAnchor,
   };

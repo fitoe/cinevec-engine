@@ -16,7 +16,8 @@ import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { evaluateSnappyCamera, renderHighCraftActorSvg, computeActorLocomotion, clamp01 } from "./flat-vector-runtime.mjs";
 import { animateLivingSvgLayers, splitStageForegroundSvg, scopeSvgFragmentIds } from "./living-svg-layers.mjs";
-import { renderLivingStageMidgroundSvg, renderLivingStageForegroundSvg, renderActorCastShadowSvg, renderPureVectorOpticsOverlaySvg } from "./living-stage-fx.mjs";
+import { renderPureVectorOpticsOverlaySvg } from "./living-stage-fx.mjs";
+import { evaluateShotSceneLayers, renderEvaluatedShotSvg, sampleActiveVoiceAtTime } from "./frame-compositor.mjs";
 import {
   renderPortraitBokehBackdropSvg,
   renderOtsForegroundSilhouetteSvg,
@@ -263,25 +264,7 @@ export function renderTurboFrameSvg(ctx, frameIdx, fps = 24) {
   const t = frameIdx / Math.max(1, fps);
   const shots = plan.shots || [];
   const voices = plan.audio_tracks?.voices || [];
-  const activeV = voices.find((v) => t >= v.start && t < v.start + (v.duration || 3) + 0.10);
-
-  let activeVoiceLevel = 0;
-  let subOpacity = 0;
-  if (activeV) {
-    const vDur = activeV.duration || 3;
-    const relT = t - activeV.start;
-    subOpacity = clamp01(relT / 0.12) * clamp01((vDur + 0.10 - relT) / 0.14);
-    if (relT >= 0 && relT <= vDur) {
-      const envArr = activeV.env;
-      if (Array.isArray(envArr) && envArr.length > 0) {
-        const envFps = Number(plan.fps || 24);
-        const fIdx = Math.min(envArr.length - 1, Math.max(0, Math.floor(relT * envFps)));
-        activeVoiceLevel = envArr[fIdx] ?? 0;
-      } else {
-        activeVoiceLevel = 0.2 + 0.65 * Math.abs(Math.sin(relT * 11.5));
-      }
-    }
-  }
+  const { activeV, activeVoiceLevel, subOpacity } = sampleActiveVoiceAtTime(voices, t, Number(plan.fps || fps || 24));
 
   const idx = Math.max(0, shots.findIndex((s) => t >= s.start && t < s.end));
   const cur = shots[idx] || shots[shots.length - 1];
@@ -291,135 +274,19 @@ export function renderTurboFrameSvg(ctx, frameIdx, fps = 24) {
   const inDissolve = Boolean(prev && d > 0 && lt < d);
 
   const renderLayer = (shot, localT, opacity) => {
-    const dur = Math.max(0.1, shot.end - shot.start);
-    const cam = evaluateSnappyCamera(shot.cam || "", localT, dur, {
-      size: shot.size,
-      focusX: shot.focus_x,
-      focusY: shot.focus_y,
-      camKeyframes: shot.cam_keyframes,
+    const ev = evaluateShotSceneLayers(shot, localT, t, {
+      plan,
+      cast,
+      skySvgs,
+      stageSvgs,
+      contactForeSvgs,
+      foreSvgs,
+      heroMeta,
+      activeV,
+      activeVoiceLevel,
     });
-    const shotWind = shot.atmosphere === "snow" ? 0.65 : shot.atmosphere === "fireflies" ? 0.38 : 0.22;
-    const shotRim =
-      shot.rim_color ||
-      (shot.grade === "emerald_mirror"
-        ? "#2ef2a8"
-        : shot.grade === "crimson_rage"
-        ? "#ff6b81"
-        : shot.grade === "golden_bloom" || shot.grade === "winter_warm"
-        ? "#ffe299"
-        : shot.mood === "winter_palace"
-        ? "#b5dcff"
-        : "#9ec5ff");
-    const isOts = shot.grammar === "OTS_REVERSE" || shot.size === "OTS" || Boolean(shot.ots_actor);
-    const grade = shot.grade ? GRADE_TINTS[shot.grade] : null;
-    const ambientOp = shot.grade === "night_moon" || shot.grade === "gothic_violet" || shot.grade === "forest_dusk" ? 0.22 : 0;
-
-    const actorsMarkup =
-      shot.svg && shot.grammar === "INSERT_ECU" && !shot.allow_ecu_actors
-        ? ""
-        : (shot.actors || [])
-            .filter((a) => {
-              if (!(isOts && shot.ots_actor && a.cast_id === shot.ots_actor)) return true;
-              const aSpec = a.spec || cast[a.cast_id] || {};
-              const stSpec = plan.stages?.[shot.stage_plate || shot.stage_id] || {};
-              if (aSpec.rigType === "statue" && stSpec.has_pedestal) return true;
-              const coLocated = (shot.actors || []).some((other) => other.cast_id !== a.cast_id && Math.abs((other.x ?? 640) - (a.x ?? 640)) < 90 && Math.abs((other.y ?? 550) - (a.y ?? 550)) < 45);
-              return coLocated;
-            })
-            .map((a) => {
-              const baseSpec = a.spec || cast[a.cast_id];
-              if (!baseSpec) return "";
-              const spec = {
-                ...baseSpec,
-                ...(a.hasPedestal !== undefined ? { hasPedestal: a.hasPedestal } : {}),
-                ...(a.hasSwordRuby !== undefined ? { hasSwordRuby: a.hasSwordRuby } : {}),
-                ...(a.hasSapphires !== undefined ? { hasSapphires: a.hasSapphires } : {}),
-                ...(a.weeping !== undefined ? { weeping: a.weeping } : {}),
-              };
-              const loco = computeActorLocomotion({ ...a, rigType: spec.rigType }, localT, dur);
-              const isSpeaker = Boolean(activeV && activeV.speaker_cast_id === a.cast_id);
-              const isListener = Boolean(activeV && activeV.speaker_cast_id && activeV.speaker_cast_id !== a.cast_id);
-              const sp = isSpeaker ? activeVoiceLevel : 0;
-              const listenLv = isListener ? activeVoiceLevel : 0;
-              const castShadow = plan.enable_living_fx ? renderActorCastShadowSvg(loco.x, loco.y, a.scale || 1, shot.interior ? 1 : -1) : "";
-              return (
-                castShadow +
-                renderHighCraftActorSvg({
-                  x: loco.x,
-                  y: loco.y,
-                  scale: a.scale || 1,
-                  view: a.view || "three_quarter",
-                  facing: a.facing ?? 1,
-                  action: a.action || a.pose || "idle",
-                  t: localT,
-                  speechLevel: sp,
-                  listenLevel: listenLv,
-                  expr: a.expr || "neutral",
-                  gaze: a.gaze || "center",
-                  prop: a.prop || "",
-                  actingBeats: a.acting_beats,
-                  velocityX: loco.velX,
-                  walkDistPx: loco.walkDistPx,
-                  angleDeg: loco.angleDeg || 0,
-                  landed: Boolean(loco.landed),
-                  cameraAngle: shot.camera_angle || "eye_level",
-                  ambientTint: grade?.color || "",
-                  ambientOpacity: ambientOp,
-                  grade: shot.grade || "",
-                  interior: Boolean(shot.interior),
-                  wind: shotWind,
-                  rimColor: shotRim,
-                  lightDir: shot.light_dir ?? 0,
-                  spec,
-                })
-              );
-            })
-            .join("");
-
-    const shotSeed = Number(String(shot.id || "1").replace(/\D/g, "")) || 1;
-    const isHeroCard = Boolean(shot.svg) || shot.grammar === "EYES_ECU";
-    const livingMid = plan.enable_living_fx && !isHeroCard ? renderLivingStageMidgroundSvg(shot.mood || "", shot.grade || "", t, Boolean(shot.interior), shotSeed) : "";
-    const livingFore = plan.enable_living_fx && !isHeroCard ? renderLivingStageForegroundSvg(shot.mood || "", shot.grade || "", t, Boolean(shot.interior), shotSeed) : "";
-    const isInteriorWeather = Boolean(shot.interior && (shot.atmosphere === "snow" || shot.atmosphere === "rain" || shot.atmosphere === "petals"));
-    const clip = shot.weather_clip;
-    const fxMarkup = isInteriorWeather ? (clip ? renderAtmosphereSvg(shot.atmosphere || "none", t) : "") : renderAtmosphereSvg(shot.atmosphere || "none", t);
-    const clipId = `wclip_${shot.id}`;
-    const otsForeTransform = `translate(${(-cam.tx * 0.45).toFixed(1)},${(-cam.ty * 0.35).toFixed(1)})`;
-    const flashOp = shot.flash_color && localT < 0.24 ? (1 - localT / 0.24) * 0.42 : 0;
-    const fadeInMax = Number(shot.start || 0) <= 0.05 ? 0.28 : 1.0;
-    const blackFadeIn = shot.fade_in_black && localT < shot.fade_in_black ? fadeInMax * (1 - clamp01(localT / shot.fade_in_black)) : 0;
-    const blackFadeOut = shot.fade_out_black && dur - localT < shot.fade_out_black ? 1 - clamp01((dur - localT) / shot.fade_out_black) : 0;
-    const blackMask = Math.max(blackFadeIn, blackFadeOut);
-
-    const skyPart = skySvgs[shot.id] ? `<g transform="${cam.bgTransform}">${animateLivingSvgLayers(skySvgs[shot.id], t, cam)}</g>` : "";
-    const heroActionSvg = shot.hero_action ? renderLivingHeroActionOverlaySvg(shot.hero_action, localT, dur, { heroMeta: heroMeta[shot.id] }) : "";
-    const stagePart = `<g transform="${cam.fgTransform}">${animateLivingSvgLayers(stageSvgs[shot.id] || "", t, cam)}${livingMid}${heroActionSvg}</g>`;
-    const cuScrim = (shot.grammar === "PORTRAIT_CU" || shot.grammar === "OTS_REVERSE" || shot.size === "CU" || shot.size === "OTS") && !shot.svg
-      ? `<rect width="1280" height="720" fill="${grade?.color || "#0b1428"}" opacity="0.12"/>`
-      : "";
-    const weatherClipDef = isInteriorWeather && clip
-      ? `<defs><clipPath id="${clipId}"><rect x="${clip.x}" y="${clip.y}" width="${clip.w}" height="${clip.h}" rx="${clip.kind === "arch" ? Math.round(clip.w * 0.36) : 0}"/></clipPath></defs><g transform="${cam.fgTransform}" clip-path="url(#${clipId})">${fxMarkup}</g>`
-      : "";
-    const actorsPart = `<g transform="${cam.fgTransform}">${actorsMarkup}</g>`;
-    const contactPart = contactForeSvgs[shot.id] ? `<g transform="${cam.fgTransform}">${animateLivingSvgLayers(contactForeSvgs[shot.id], t, cam)}</g>` : "";
-    const foreTransform = isOts ? otsForeTransform : shot.grammar === "MIRROR_POV" ? "" : cam.foreTransform;
-    const forePart = `<g transform="${foreTransform}">${animateLivingSvgLayers(foreSvgs[shot.id] || "", t, cam)}${livingFore}${isInteriorWeather && clip ? "" : fxMarkup}</g>`;
-
-    const gradePart = grade
-      ? `<defs><linearGradient id="sg_${shot.id}" x1="${shot.light_dir === -1 ? "0" : "1"}" y1="0" x2="${shot.light_dir === -1 ? "1" : "0"}" y2="1"><stop offset="0%" stop-color="${shotRim}" stop-opacity="${(grade.opacity * 0.65).toFixed(3)}"/><stop offset="55%" stop-color="${grade.color}" stop-opacity="${(grade.opacity * 0.55).toFixed(3)}"/><stop offset="100%" stop-color="#050914" stop-opacity="${(grade.opacity * 1.15).toFixed(3)}"/></linearGradient></defs><rect width="1280" height="720" fill="url(#sg_${shot.id})"/>`
-      : "";
-    const flashPart = flashOp > 0.01 ? `<rect width="1280" height="720" fill="${shot.flash_color}" opacity="${flashOp.toFixed(3)}"/>` : "";
-    const titlePart = shot.title_card && localT < 4.0
-      ? (() => {
-          const top = clamp01(localT / 0.7) * clamp01((4.0 - localT) / 0.8);
-          return top > 0.01
-            ? `<g opacity="${top.toFixed(3)}"><ellipse cx="640" cy="316" rx="460" ry="120" fill="url(#ds_title_scrim)"/><text x="640" y="302" text-anchor="middle" fill="#fff7e2" font-family="Microsoft YaHei, sans-serif" font-size="60" font-weight="700" letter-spacing="10">${escXml(shot.title_card.main)}</text>${shot.title_card.sub ? `<text x="640" y="352" text-anchor="middle" fill="#e6cf9c" font-family="Microsoft YaHei, sans-serif" font-size="23" font-weight="500" letter-spacing="4">${escXml(shot.title_card.sub)}</text>` : ""}</g>`
-            : "";
-        })()
-      : "";
-    const blackPart = blackMask > 0.01 ? `<rect width="1280" height="720" fill="#000000" opacity="${blackMask.toFixed(3)}"/>` : "";
-
-    return `<g opacity="${opacity.toFixed(3)}">${skyPart}${stagePart}${cuScrim}${weatherClipDef}${actorsPart}${contactPart}${forePart}${gradePart}${flashPart}${titlePart}${blackPart}</g>`;
+    ev.localT = localT;
+    return renderEvaluatedShotSvg(shot, ev, opacity);
   };
 
   const bodyLayers = `${inDissolve && prev ? renderLayer(prev, prev.end - prev.start, 1) : ""}${cur ? renderLayer(cur, lt, inDissolve ? clamp01(lt / d) : 1) : ""}`;

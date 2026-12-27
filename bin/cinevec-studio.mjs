@@ -52,7 +52,9 @@ import { renderSampledChamberScoreMp3 } from "../src/acoustic-score-renderer.mjs
 import { renderSampledFoleyBank } from "../src/acoustic-foley-bank.mjs";
 import { analyzePoseSvgLandmarks } from "../src/pose-landmarks.mjs";
 import { prepareAnimatedHeroBaseSvg } from "../src/living-hero-cutouts.mjs";
+import { renderLockedStageFixtureSvg, relightVectorStageDayToNight, relightVectorStageNightToDusk } from "../src/pedestal-and-relight.mjs";
 import { runSpatialAlignmentGate } from "../src/spatial-alignment-gate.mjs";
+import { runTemporalMotionGate } from "../src/temporal-motion-gate.mjs";
 import { exportTurboMp4 } from "../src/turbo-mp4-exporter.mjs";
 import { syncStoryIrAudio, probeAudioEnvelope24fps } from "../src/audio-first-sync.mjs";
 import {
@@ -623,10 +625,9 @@ export function generateDirectorEntry(prodDir, outEntryPath) {
   const tsx = `import React, { useEffect, useState } from "react";
 import { AbsoluteFill, Audio, Sequence, continueRender, delayRender, useCurrentFrame, useVideoConfig } from "remotion";
 import { mountDirectorShell } from "@cinevec/engine/director-shell";
-import { evaluateSnappyCamera, renderHighCraftActorSvg, computeActorLocomotion, clamp01, lerp } from "@cinevec/engine/flat-vector-runtime";
-import { renderLivingStageMidgroundSvg, renderLivingStageForegroundSvg, renderActorCastShadowSvg, renderPureVectorOpticsOverlaySvg } from "@cinevec/engine/living-stage-fx";
-import { animateLivingSvgLayers } from "@cinevec/engine/living-svg-layers";
-import { renderLivingHeroActionOverlaySvg } from "@cinevec/engine/living-hero-cutouts";
+import { clamp01 } from "@cinevec/engine/flat-vector-runtime";
+import { renderPureVectorOpticsOverlaySvg } from "@cinevec/engine/living-stage-fx";
+import { evaluateShotSceneLayers, sampleActiveVoiceAtTime } from "@cinevec/engine/frame-compositor";
 import { computeDuckedTrackVolume } from "@cinevec/engine/soundscape-library";
 
 type VectorAssetBank = {
@@ -710,23 +711,7 @@ const StudioFilm: React.FC = () => {
   const cast = PLAN.cast || {};
   const voices = PLAN.audio_tracks?.voices || [];
   const sfxList = PLAN.audio_tracks?.sfx || [];
-  const activeV = voices.find((v: any) => t >= v.start && t < v.start + (v.duration || 3) + 0.10);
-  let activeVoiceLevel = 0;
-  let subOpacity = 0;
-  if (activeV) {
-    const vDur = activeV.duration || 3;
-    const relT = t - activeV.start;
-    subOpacity = clamp01(relT / 0.12) * clamp01((vDur + 0.10 - relT) / 0.14);
-    if (relT >= 0 && relT <= vDur) {
-      const envArr = activeV.env;
-      if (Array.isArray(envArr) && envArr.length > 0) {
-        const fIdx = Math.min(envArr.length - 1, Math.max(0, Math.floor(relT * fps)));
-        activeVoiceLevel = envArr[fIdx] ?? 0;
-      } else {
-        activeVoiceLevel = 0.2 + 0.65 * Math.abs(Math.sin(relT * 11.5));
-      }
-    }
-  }
+  const { activeV, activeVoiceLevel, subOpacity } = sampleActiveVoiceAtTime(voices, t, fps);
 
   const idx = Math.max(0, shots.findIndex((s: any) => t >= s.start && t < s.end));
   const cur = shots[idx] || shots[shots.length - 1];
@@ -741,102 +726,60 @@ const StudioFilm: React.FC = () => {
   });
 
   const renderLayer = (shot: any, localT: number, opacity: number) => {
-    const dur = Math.max(0.1, shot.end - shot.start);
-    const cam = evaluateSnappyCamera(shot.cam || "", localT, dur, {
-      size: shot.size,
-      focusX: shot.focus_x,
-      focusY: shot.focus_y,
-      camKeyframes: shot.cam_keyframes,
+    const ev = evaluateShotSceneLayers(shot, localT, t, {
+      plan: PLAN,
+      cast,
+      skySvgs: SKY_SVGS,
+      stageSvgs: STAGE_SVGS,
+      contactForeSvgs: CONTACT_FORE_SVGS,
+      foreSvgs: FORE_SVGS,
+      heroMeta: HERO_META,
+      activeV,
+      activeVoiceLevel,
     });
-    const p = clamp01(localT / dur);
-    const shotWind = shot.atmosphere === "snow" ? 0.65 : shot.atmosphere === "fireflies" ? 0.38 : 0.22;
-    const shotRim = shot.rim_color || (shot.grade === "emerald_mirror" ? "#2ef2a8" : shot.grade === "crimson_rage" ? "#ff6b81" : shot.grade === "golden_bloom" || shot.grade === "winter_warm" ? "#ffe299" : shot.mood === "winter_palace" ? "#b5dcff" : shot.mood === "royal_hall" ? "#c89eff" : shot.mood === "enchanted_forest" ? "#7be6e0" : "#9ec5ff");
-    const isOtsShot = shot.grammar === "OTS_REVERSE" || shot.size === "OTS" || Boolean(shot.ots_actor);
-    const grade = shot.grade ? GRADE_TINTS[shot.grade] : null;
-    const ambientOp = (shot.grade === "night_moon" || shot.grade === "gothic_violet" || shot.grade === "forest_dusk") ? 0.22 : 0;
-    const actorsMarkup = (shot.svg && shot.grammar === "INSERT_ECU" && !shot.allow_ecu_actors) ? "" : (shot.actors || []).filter((a: any) => {
-      if (!(isOtsShot && shot.ots_actor && a.cast_id === shot.ots_actor)) return true;
-      const aSpec = a.spec || cast[a.cast_id] || {};
-      const stSpec = (PLAN as any).stages?.[shot.stage_plate || shot.stage_id] || {};
-      if (aSpec.rigType === "statue" && stSpec.has_pedestal) return true;
-      const coLocated = (shot.actors || []).some((other: any) => other.cast_id !== a.cast_id && Math.abs((other.x ?? 640) - (a.x ?? 640)) < 90 && Math.abs((other.y ?? 550) - (a.y ?? 550)) < 45);
-      return coLocated;
-    }).map((a: any) => {
-      const baseSpec = a.spec || cast[a.cast_id];
-      if (!baseSpec) return "";
-      const spec = {
-        ...baseSpec,
-        ...(a.hasPedestal !== undefined ? { hasPedestal: a.hasPedestal } : {}),
-        ...(a.hasSwordRuby !== undefined ? { hasSwordRuby: a.hasSwordRuby } : {}),
-        ...(a.hasSapphires !== undefined ? { hasSapphires: a.hasSapphires } : {}),
-        ...(a.weeping !== undefined ? { weeping: a.weeping } : {}),
-      };
-      const loco = computeActorLocomotion({ ...a, rigType: spec.rigType }, localT, dur);
-      const isSpeaker = Boolean(activeV && activeV.speaker_cast_id === a.cast_id);
-      const isListener = Boolean(activeV && activeV.speaker_cast_id && activeV.speaker_cast_id !== a.cast_id);
-      const sp = isSpeaker ? activeVoiceLevel : 0;
-      const listenLv = isListener ? activeVoiceLevel : 0;
-      const castShadow = PLAN.enable_living_fx ? renderActorCastShadowSvg(loco.x, loco.y, a.scale || 1, shot.interior ? 1 : -1) : "";
-      return castShadow + renderHighCraftActorSvg({ x: loco.x, y: loco.y, scale: a.scale || 1, view: a.view || "three_quarter", facing: a.facing ?? 1, action: a.action || a.pose || "idle", t: localT, speechLevel: sp, listenLevel: listenLv, expr: a.expr || "neutral", gaze: a.gaze || "center", prop: a.prop || "", actingBeats: a.acting_beats, velocityX: loco.velX, walkDistPx: loco.walkDistPx, angleDeg: loco.angleDeg || 0, landed: Boolean(loco.landed), cameraAngle: shot.camera_angle || "eye_level", ambientTint: grade?.color || "", ambientOpacity: ambientOp, grade: shot.grade || "", interior: Boolean(shot.interior), wind: shotWind, rimColor: shotRim, lightDir: shot.light_dir ?? 0, spec });
-    }).join("");
-    const shotSeed = (Number(String(shot.id || "1").replace(/\D/g, "")) || 1);
-    const isHeroCard = Boolean(shot.svg) || shot.grammar === "EYES_ECU";
-    const heroActionSvg = shot.hero_action ? renderLivingHeroActionOverlaySvg(shot.hero_action, localT, dur, { heroMeta: HERO_META[shot.id] }) : "";
-    const livingMid = (PLAN.enable_living_fx && !isHeroCard) ? renderLivingStageMidgroundSvg(shot.mood || "", shot.grade || "", t, Boolean(shot.interior), shotSeed) : "";
-    const livingFore = (PLAN.enable_living_fx && !isHeroCard) ? renderLivingStageForegroundSvg(shot.mood || "", shot.grade || "", t, Boolean(shot.interior), shotSeed) : "";
-    const isInteriorWeather = Boolean(shot.interior && (shot.atmosphere === "snow" || shot.atmosphere === "rain" || shot.atmosphere === "petals"));
-    const clip = shot.weather_clip;
-    const fxMarkup = isInteriorWeather
-      ? (clip ? renderAtmosphereSvg(shot.atmosphere || "none", t) : renderAtmosphereSvg("none", t))
-      : renderAtmosphereSvg(shot.atmosphere || "none", t);
+    const dur = ev.dur;
+    const cam = ev.cam;
+    const clip = ev.weatherClip;
     const clipId = \`wclip_\${shot.id}\`;
-    const isOts = shot.grammar === "OTS_REVERSE" || shot.size === "OTS" || Boolean(shot.ots_actor);
-    const otsForeTransform = \`translate(\${(-cam.tx * 0.45).toFixed(1)},\${(-cam.ty * 0.35).toFixed(1)})\`;
-    const mirrorPulseOp = shot.mirror_pulse ? (0.13 + 0.11 * Math.sin(t * 4.5)) : 0;
-    const flashOp = shot.flash_color && localT < 0.24 ? (1 - localT / 0.24) * 0.42 : 0;
-    const fadeInMax = (Number(shot.start || 0) <= 0.05) ? 0.28 : 1.0;
-    const blackFadeIn = shot.fade_in_black && localT < shot.fade_in_black ? fadeInMax * (1 - clamp01(localT / shot.fade_in_black)) : 0;
-    const blackFadeOut = shot.fade_out_black && (dur - localT) < shot.fade_out_black ? 1 - clamp01((dur - localT) / shot.fade_out_black) : 0;
-    const blackMask = Math.max(blackFadeIn, blackFadeOut);
 
     return (
       <g key={shot.id} opacity={opacity}>
-        {isInteriorWeather && clip && (
+        {ev.isInteriorWeather && clip && (
           <defs>
             <clipPath id={clipId}>
               <rect x={clip.x} y={clip.y} width={clip.w} height={clip.h} rx={clip.kind === "arch" ? Math.round(clip.w * 0.36) : 0} />
             </clipPath>
           </defs>
         )}
-        {SKY_SVGS[shot.id] && (
-          <g transform={cam.bgTransform} dangerouslySetInnerHTML={{ __html: animateLivingSvgLayers(SKY_SVGS[shot.id] || "", t, cam) }} />
+        {ev.skyMarkup && (
+          <g transform={cam.bgTransform} dangerouslySetInnerHTML={{ __html: ev.skyMarkup }} />
         )}
-        <g transform={cam.fgTransform} dangerouslySetInnerHTML={{ __html: animateLivingSvgLayers(STAGE_SVGS[shot.id] || "", t, cam) + livingMid + heroActionSvg }} />
-        {(shot.grammar === "PORTRAIT_CU" || shot.grammar === "OTS_REVERSE" || shot.size === "CU" || shot.size === "OTS") && !shot.svg && (
-          <rect width="1280" height="720" fill={grade?.color || "#0b1428"} opacity={0.12} />
+        <g transform={cam.fgTransform} dangerouslySetInnerHTML={{ __html: ev.stageMarkup }} />
+        {ev.cuScrimColor && (
+          <rect width="1280" height="720" fill={ev.cuScrimColor} opacity={0.12} />
         )}
-        {isInteriorWeather && clip && (
-          <g transform={cam.fgTransform} clipPath={\`url(#\${clipId})\`} dangerouslySetInnerHTML={{ __html: fxMarkup }} />
+        {ev.isInteriorWeather && clip && (
+          <g transform={cam.fgTransform} clipPath={\`url(#\${clipId})\`} dangerouslySetInnerHTML={{ __html: ev.fxMarkup }} />
         )}
-        <g transform={cam.fgTransform} style={shot.grammar === "SILHOUETTE_BACKLIGHT" ? { filter: \`brightness(0.18) contrast(1.45) drop-shadow(0 0 10px \${shotRim})\` } : undefined} dangerouslySetInnerHTML={{ __html: actorsMarkup }} />
-        {CONTACT_FORE_SVGS[shot.id] && (
-          <g transform={cam.fgTransform} dangerouslySetInnerHTML={{ __html: animateLivingSvgLayers(CONTACT_FORE_SVGS[shot.id] || "", t, cam) }} />
+        <g transform={cam.fgTransform} style={ev.isSilhouette ? { filter: \`brightness(0.18) contrast(1.45) drop-shadow(0 0 10px \${ev.shotRim})\` } : undefined} dangerouslySetInnerHTML={{ __html: ev.actorsMarkup }} />
+        {ev.contactForeMarkup && (
+          <g transform={cam.fgTransform} dangerouslySetInnerHTML={{ __html: ev.contactForeMarkup }} />
         )}
-        <g transform={isOts ? otsForeTransform : (shot.grammar === "MIRROR_POV" ? "" : cam.foreTransform)} dangerouslySetInnerHTML={{ __html: animateLivingSvgLayers(FORE_SVGS[shot.id] || "", t, cam) + livingFore + (isInteriorWeather && clip ? "" : fxMarkup) }} />
-        {grade && (
+        <g transform={ev.foreTransform} dangerouslySetInnerHTML={{ __html: ev.foreMarkup }} />
+        {ev.grade && (
           <g>
             <defs>
               <linearGradient id={\`split_grade_\${shot.id}\`} x1={shot.light_dir === -1 ? "0" : "1"} y1="0" x2={shot.light_dir === -1 ? "1" : "0"} y2="1">
-                <stop offset="0%" stopColor={shotRim} stopOpacity={(grade.opacity * 0.65).toFixed(3)} />
-                <stop offset="55%" stopColor={grade.color} stopOpacity={(grade.opacity * 0.55).toFixed(3)} />
-                <stop offset="100%" stopColor="#050914" stopOpacity={(grade.opacity * 1.15).toFixed(3)} />
+                <stop offset="0%" stopColor={ev.shotRim} stopOpacity={(ev.grade.opacity * 0.65).toFixed(3)} />
+                <stop offset="55%" stopColor={ev.grade.color} stopOpacity={(ev.grade.opacity * 0.55).toFixed(3)} />
+                <stop offset="100%" stopColor="#050914" stopOpacity={(ev.grade.opacity * 1.15).toFixed(3)} />
               </linearGradient>
             </defs>
             <rect width="1280" height="720" fill={\`url(#split_grade_\${shot.id})\`} />
           </g>
         )}
-        {mirrorPulseOp > 0 && <rect width="1280" height="720" fill="#18d49c" opacity={mirrorPulseOp * 0.85} />}
-        {flashOp > 0 && <rect width="1280" height="720" fill={shot.flash_color} opacity={flashOp} />}
+        {ev.mirrorPulseOp > 0 && <rect width="1280" height="720" fill="#18d49c" opacity={ev.mirrorPulseOp * 0.85} />}
+        {ev.flashOp > 0 && <rect width="1280" height="720" fill={shot.flash_color} opacity={ev.flashOp} />}
         {shot.title_card && (
           <g opacity={clamp01(localT / 0.7) * clamp01((dur - localT) / 0.7)}>
             <ellipse cx="640" cy="342" rx="410" ry="102" fill="url(#ds_title_scrim)" />
@@ -846,7 +789,7 @@ const StudioFilm: React.FC = () => {
             {shot.title_card.sub && <text x="640" y="376" textAnchor="middle" fill="#ffd98a" fontSize="21" fontWeight="600" letterSpacing="8">{shot.title_card.sub}</text>}
           </g>
         )}
-        {blackMask > 0.01 && <rect width="1280" height="720" fill="#04060c" opacity={blackMask} />}
+        {ev.blackMask > 0.01 && <rect width="1280" height="720" fill="#04060c" opacity={ev.blackMask} />}
       </g>
     );
   };
@@ -1217,6 +1160,7 @@ function cmdCheck(prodDir) {
     }
     results.push(runFactCheckOnDir(abs));
     results.push(runSpatialAlignmentGate(abs, plan));
+    results.push(runTemporalMotionGate(abs));
   }
 
   const assetsDir = path.join(abs, "assets");
@@ -1666,6 +1610,30 @@ ${eps.map((e) => `    { id: ${JSON.stringify(e.id)}, label: ${JSON.stringify(e.l
     const presets = flags.presets ? String(flags.presets).split(",").map((s) => s.trim()).filter(Boolean) : undefined;
     const res = renderSampledFoleyBank(outDir, { presets });
     console.log(`[CINEVEC-STUDIO RENDER-FOLEY] Mastered ${res.count} real Roland DLS 16-bit PCM Foley tracks (0 oscillators) -> ${res.files.map((f) => path.basename(f.outMp3Path)).join(", ")}`);
+  } else if (cmd === "mount-fixture" && target) {
+    const svgFp = path.resolve(target);
+    let svg = fs.readFileSync(svgFp, "utf8").replace(/<g id="locked_(?:pedestal|fixture)_[^"]*"[\s\S]*?<\/g>/gi, "");
+    const fx = renderLockedStageFixtureSvg(flags.kind || "monument_pedestal", flags.elevation || "eye_level", {
+      cx: flags.cx ? Number(flags.cx) : 640,
+      footY: flags["foot-y"] ? Number(flags["foot-y"]) : undefined,
+      scale: flags.scale ? Number(flags.scale) : 1.0,
+      isNight: Boolean(flags.night),
+      keyLightSide: flags["light-side"] || "left",
+    });
+    svg = svg.replace(/<\/svg>\s*$/i, `${fx.backPlinthSvg}${fx.frontCorniceOccluderSvg}\n</svg>\n`);
+    fs.writeFileSync(svgFp, svg, "utf8");
+    console.log(`[CINEVEC-STUDIO MOUNT-FIXTURE] Mounted '${flags.kind || "monument_pedestal"}' (${flags.elevation || "eye_level"}, footPlantY=${fx.footPlantY}) -> ${svgFp}`);
+  } else if (cmd === "relight-stage" && target && rest[0]) {
+    const inFp = path.resolve(target);
+    const outFp = path.resolve(rest[0]);
+    const raw = fs.readFileSync(inFp, "utf8");
+    const mode = String(flags.mode || "day-to-night").toLowerCase();
+    const relit = mode === "night-to-dusk"
+      ? relightVectorStageNightToDusk(raw)
+      : relightVectorStageDayToNight(raw, { addMoon: flags["no-moon"] ? false : true });
+    fs.mkdirSync(path.dirname(outFp), { recursive: true });
+    fs.writeFileSync(outFp, relit, "utf8");
+    console.log(`[CINEVEC-STUDIO RELIGHT-STAGE] Zero-drift vector relight (${mode}) -> ${outFp}`);
   } else if (cmd === "export-mp4" && target) {
     const abs = path.resolve(target);
     const resStr = String(flags.res || "1920x1080");
