@@ -49,6 +49,76 @@ export function renderAtmosphereSvg(kind, t) {
 }
 
 /**
+ * v47.0 Zero-Blur Pure-Vector Telephoto Depth-of-Field Scrim & Drifting Bokeh Orbs (`0 feGaussianBlur`!).
+ * Mounted BEHIND `actorsMarkup` on Close-Up shots (`PORTRAIT_CU` / `CU` / `MCU`) so background walls soften
+ * into rich cinema depth while the foreground actor pops with 85mm f/1.4 clarity!
+ */
+export function renderTelephotoBokehScrimSvg(shotId, gradeStr = "", rimColor = "#ffe299", globalT = 0) {
+  const uid = `tbk_${shotId}`;
+  const g = String(gradeStr || "").toLowerCase();
+  const scrimCol = /gothic|crimson/.test(g)
+    ? "#120822"
+    : /emerald/.test(g)
+    ? "#061f1a"
+    : /moonlit|winter_cool/.test(g)
+    ? "#071424"
+    : /golden_bloom/.test(g)
+    ? "#2b1d0c"
+    : "#1c110b";
+  const orbSecondary = /gothic|crimson/.test(g)
+    ? "#b36bff"
+    : /emerald/.test(g)
+    ? "#2ef2a8"
+    : /moonlit|winter_cool/.test(g)
+    ? "#7ad4ff"
+    : "#ffb85c";
+  let orbs = "";
+  for (let i = 0; i < 8; i++) {
+    const bx = 120 + ((i * 157) % 1040) + Math.sin(globalT * 0.55 + i * 1.4) * 18;
+    const by = 95 + ((i * 113) % 480) + Math.cos(globalT * 0.48 + i * 1.1) * 14;
+    const br = 26 + (i % 4) * 18;
+    const bop = (0.11 + (i % 3) * 0.045 + 0.03 * Math.sin(globalT * 1.8 + i)).toFixed(3);
+    orbs += `<circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="${br}" fill="url(#${uid}_${i % 2 === 0 ? "oa" : "ob"})" opacity="${bop}"/>`;
+  }
+  return `<g data-telephoto-bokeh="1">
+    <defs>
+      <radialGradient id="${uid}_oa" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="${rimColor}" stop-opacity="0.95"/>
+        <stop offset="62%" stop-color="${rimColor}" stop-opacity="0.35"/>
+        <stop offset="100%" stop-color="${rimColor}" stop-opacity="0"/>
+      </radialGradient>
+      <radialGradient id="${uid}_ob" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="${orbSecondary}" stop-opacity="0.9"/>
+        <stop offset="60%" stop-color="${orbSecondary}" stop-opacity="0.3"/>
+        <stop offset="100%" stop-color="${orbSecondary}" stop-opacity="0"/>
+      </radialGradient>
+    </defs>
+    <rect x="-120" y="-80" width="1520" height="880" fill="${scrimCol}" opacity="0.22"/>
+    ${orbs}
+  </g>`;
+}
+
+/**
+ * v47.0 Kurosawa / Ghibli Foreground Occluder Wipe Transition (`shot.fg_wipe: "left" | "right"`).
+ * Sweeps a 100% opaque foreground architectural column or gnarled spruce trunk across the lens in 0.38s!
+ */
+export function renderForegroundWipeOccluderSvg(wipeDir, localT, interior = true, rimColor = "#9ec5ff") {
+  const wipeDur = 0.38;
+  if (!wipeDir || localT >= wipeDur || localT < 0) return "";
+  const u = clamp01(localT / wipeDur);
+  const eased = 1 - Math.pow(1 - u, 2.4);
+  const dir = String(wipeDir).toLowerCase().includes("left") ? -1 : 1;
+  const x = dir < 0 ? 1360 - eased * 1680 : -320 + eased * 1680;
+  const bodyCol = interior ? "#090713" : "#040a12";
+  const hiCol = interior ? "#18132e" : "#0d1f30";
+  return `<g data-fg-wipe="1" transform="translate(${x.toFixed(1)}, 0)">
+    <path d="M 0,-40 L 245,-40 C 232,220 238,490 262,760 L -18,760 C 12,490 16,220 0,-40 Z" fill="${bodyCol}"/>
+    <path d="M 28,-40 L 62,-40 C 52,220 56,490 74,760 L 22,760 Z" fill="${hiCol}" opacity="0.7"/>
+    <line x1="${dir < 0 ? 2 : 243}" y1="-40" x2="${dir < 0 ? -14 : 258}" y2="760" stroke="${rimColor}" stroke-width="3.5" opacity="0.48"/>
+  </g>`;
+}
+
+/**
  * Resolve active voice cue & 24fps syllable waveform envelope level at global timestamp `t`.
  */
 export function sampleActiveVoiceAtTime(voices = [], t = 0, fps = 24) {
@@ -150,15 +220,16 @@ export function evaluateShotSceneLayers(shot, localT, globalT, env = {}) {
             const isListener = Boolean(activeV && activeV.speaker_cast_id && activeV.speaker_cast_id !== a.cast_id);
             const sp = defaultSpeechLevel !== null ? defaultSpeechLevel : isSpeaker ? activeVoiceLevel : 0;
             const listenLv = isListener ? activeVoiceLevel : 0;
+            const activeScale = loco.scale ?? (a.scale || 1);
             const castShadow = plan.enable_living_fx
-              ? renderActorCastShadowSvg(loco.x, loco.y, a.scale || 1, shot.interior ? 1 : -1)
+              ? renderActorCastShadowSvg(loco.x, loco.y, activeScale, shot.interior ? 1 : -1)
               : "";
             return (
               castShadow +
               renderHighCraftActorSvg({
                 x: loco.x,
                 y: loco.y,
-                scale: a.scale || 1,
+                scale: activeScale,
                 view: a.view || "three_quarter",
                 facing: a.facing ?? 1,
                 action: a.action || a.pose || "idle",
@@ -225,10 +296,21 @@ export function evaluateShotSceneLayers(shot, localT, globalT, env = {}) {
   const blackFadeOut = shot.fade_out_black && dur - localT < shot.fade_out_black ? 1 - clamp01((dur - localT) / shot.fade_out_black) : 0;
   const blackMask = Math.max(blackFadeIn, blackFadeOut);
 
+  const isTelephotoCu =
+    (shot.grammar === "PORTRAIT_CU" || shot.size === "CU" || (shot.size === "MCU" && shot.grammar !== "MIRROR_POV")) &&
+    !shot.svg &&
+    (shot.actors || []).length > 0;
+  const telephotoBokehMarkup = isTelephotoCu
+    ? renderTelephotoBokehScrimSvg(shot.id || "cu", shot.grade || "", shotRim, globalT)
+    : "";
+  const fgWipeMarkup = shot.fg_wipe
+    ? renderForegroundWipeOccluderSvg(shot.fg_wipe, localT, Boolean(shot.interior), shotRim)
+    : "";
+
   const skyMarkup = skySvgs[shot.id] ? animateLivingSvgLayers(skySvgs[shot.id], globalT, cam) : "";
-  const stageMarkup = animateLivingSvgLayers(stageSvgs[shot.id] || "", globalT, cam) + livingMid + heroActionMarkup;
+  const stageMarkup = animateLivingSvgLayers(stageSvgs[shot.id] || "", globalT, cam) + livingMid + heroActionMarkup + telephotoBokehMarkup;
   const contactForeMarkup = contactForeSvgs[shot.id] ? animateLivingSvgLayers(contactForeSvgs[shot.id], globalT, cam) : "";
-  const foreMarkup = animateLivingSvgLayers(foreSvgs[shot.id] || "", globalT, cam) + livingFore + (isInteriorWeather && weatherClip ? "" : fxMarkup);
+  const foreMarkup = animateLivingSvgLayers(foreSvgs[shot.id] || "", globalT, cam) + livingFore + (isInteriorWeather && weatherClip ? "" : fxMarkup) + fgWipeMarkup;
   const cuScrimColor =
     (shot.grammar === "PORTRAIT_CU" || shot.grammar === "OTS_REVERSE" || shot.size === "CU" || shot.size === "OTS") && !shot.svg
       ? grade?.color || "#0b1428"

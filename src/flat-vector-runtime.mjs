@@ -444,20 +444,23 @@ export function sampleMotionClip(clipName, t = 0) {
  * and returns exact `walkDistPx` for zero-slip stride-locked leg phase!
  */
 export function computeActorLocomotion(actor, localT, dur) {
+  const startScale = Number.isFinite(Number(actor?.scale)) && Number(actor.scale) > 0 ? Number(actor.scale) : 1;
   const actRaw = String(actor?.action || "idle").toLowerCase();
   if (actor?.rigType === "flyer" || /fly|glide|land|takeoff|swoop|hover/.test(actRaw)) {
     const fl = computeEntityFlight(actor, localT, dur);
-    return { x: fl.x, y: fl.y, velX: fl.vx, walkDistPx: 0, angleDeg: fl.angleDeg, landed: fl.landed };
+    return { x: fl.x, y: fl.y, scale: startScale, velX: fl.vx, walkDistPx: 0, angleDeg: fl.angleDeg, landed: fl.landed };
   }
   const startX = Number(actor?.x ?? 640);
   const startY = Number(actor?.y ?? 580);
   const hasToX = actor?.toX !== undefined && Number.isFinite(Number(actor.toX));
   const hasToY = actor?.toY !== undefined && Number.isFinite(Number(actor.toY));
-  if (!hasToX && !hasToY) {
-    return { x: startX, y: startY, velX: 0, walkDistPx: 0 };
+  const hasToScale = actor?.toScale !== undefined && Number.isFinite(Number(actor.toScale)) && Number(actor.toScale) > 0.1;
+  if (!hasToX && !hasToY && !hasToScale) {
+    return { x: startX, y: startY, scale: startScale, velX: 0, walkDistPx: 0 };
   }
   const endX = hasToX ? Number(actor.toX) : startX;
   const endY = hasToY ? Number(actor.toY) : startY;
+  const endScale = hasToScale ? Number(actor.toScale) : startScale;
   const safeDur = Math.max(0.1, Number(dur || 1));
   const t = Math.max(0, Math.min(safeDur, Number(localT || 0)));
 
@@ -468,13 +471,14 @@ export function computeActorLocomotion(actor, localT, dur) {
   const baseAct = normalizeAction(actor?.action || "idle");
   const baseIsLoc = baseAct === "walk" || baseAct === "run";
   const totalDist = Math.hypot(endX - startX, endY - startY);
+  const dirSign = (endX - startX) < 0 ? -1 : 1;
   // Walk arrives at natural human speed (180 px/s) and stops gracefully at its mark;
   // Run stays in continuous urgent flight across the shot (never freezes mid-chase!).
   const naturalDur = baseAct === "walk" && totalDist > 5
     ? Math.min(safeDur, Math.max(0.28, totalDist / 180))
     : safeDur;
   let moveFrac = baseIsLoc ? clamp01(t / naturalDur) : 0;
-  let activeSpeed = baseIsLoc ? (t < naturalDur ? (endX - startX) / naturalDur : 0) : 0;
+  let activeSpeed = baseIsLoc ? (t < naturalDur ? (dirSign * totalDist) / naturalDur : 0) : 0;
 
   if (beats) {
     let totalMoveSec = 0;
@@ -493,7 +497,7 @@ export function computeActorLocomotion(actor, localT, dur) {
     }
     if (totalMoveSec > 0.05) {
       moveFrac = clamp01(elapsedMoveSec / totalMoveSec);
-      activeSpeed = movingNow ? (endX - startX) / totalMoveSec : 0;
+      activeSpeed = movingNow ? (dirSign * totalDist) / totalMoveSec : 0;
     } else {
       // Standing/cowering/acting-only beats MUST NEVER slide horizontally!
       moveFrac = 0;
@@ -503,8 +507,15 @@ export function computeActorLocomotion(actor, localT, dur) {
 
   const x = lerp(startX, endX, moveFrac);
   const y = lerp(startY, endY, moveFrac);
-  const walkDistPx = Math.hypot(x - startX, y - startY);
-  return { x, y, velX: activeSpeed, walkDistPx };
+  const scale = lerp(startScale, endScale, moveFrac);
+  const rawDist = Math.hypot(x - startX, y - startY);
+  // v47.0 Logarithmic Z-Axis Perspective Stride Integration:
+  // Normalizes world ground units across changing depth scale so stride cadence accelerates naturally as an actor recedes!
+  const perspUnitPerPx = Math.abs(scale - startScale) > 0.03
+    ? Math.log(scale / startScale) / (scale - startScale)
+    : 1 / Math.max(0.25, startScale);
+  const walkDistPx = rawDist * perspUnitPerPx * scale;
+  return { x, y, scale, velX: activeSpeed, walkDistPx };
 }
 
 /**
@@ -1751,6 +1762,16 @@ export function renderHighCraftActorSvg({
        <path d="M ${-10 * wMul},2 C ${-16 * wMul},42 ${-22 * wMul},82 ${-20 * wMul},115" fill="none" stroke="${c.bottomShadow}" stroke-width="3.2" opacity="0.58" stroke-linecap="round"/>
        <path d="M ${8 * wMul},2 C ${12 * wMul},42 ${16 * wMul},82 ${16 * wMul},116" fill="none" stroke="${c.bottomShadow}" stroke-width="2.4" opacity="0.38" stroke-linecap="round"/>
        <path d="M ${20 * wMul},4 C ${32 * wMul},42 ${42 * wMul},82 ${44 * wMul},112" fill="none" stroke="#ffffff" stroke-width="2.6" opacity="0.28" stroke-linecap="round"/>
+       ${spec.headKind === "queen" || spec.headKind === "mother"
+         ? `<g opacity="0.52" stroke="${c.accent}" stroke-width="1.2" fill="none">
+              <polygon points="0,20 9,34 0,48 -9,34"/>
+              <polygon points="0,56 12,74 0,92 -12,74"/>
+              <line x1="0" y1="4" x2="0" y2="102" stroke-dasharray="4 4"/>
+            </g>`
+         : spec.headKind === "snow_white"
+         ? `<path d="M ${waistL},0 Q ${-10 * wMul},20 0,8 Q ${10 * wMul},20 ${waistR},0" fill="#ffffff" opacity="0.26" stroke="${c.accent}" stroke-width="1.1"/>
+            <path d="M ${-56 * wMul},96 Q ${-28 * wMul},106 0,98 Q ${28 * wMul},106 ${56 * wMul},96" fill="none" stroke="#fff9eb" stroke-width="2.0" opacity="0.62"/>`
+         : ""}
        <path d="M ${-66 * wMul},101 Q 0,113 ${66 * wMul},101" fill="none" stroke="#fff7dc" stroke-width="2.4" opacity="0.48"${spec.artStyle === "paper_cutout" ? ' stroke-dasharray="6 4"' : ""}/>
        <path d="M ${-67 * wMul},105 Q 0,117 ${67 * wMul},105" fill="none" stroke="${c.bottomShadow}" stroke-width="3.2" opacity="0.52"/>
        ${rimColor ? `<path d="M ${waistR},2 C ${54 * wMul},38 ${67 * wMul},82 ${67 * wMul},106" fill="none" stroke="${rimColor}" stroke-width="3.0" opacity="0.46" stroke-linecap="round"/>` : ""}
@@ -1772,7 +1793,12 @@ export function renderHighCraftActorSvg({
     : hk === "prince"
     ? `<path d="M ${bodiceL + 4},-52 L ${waistR - 4},-4" stroke="#f2b82e" stroke-width="5" opacity="0.85" stroke-linecap="round"/>`
     : hk === "huntsman" || hk === "bearded_ranger"
-    ? `<path d="M ${bodiceL + 4},-50 L ${waistR - 4},-4" stroke="#5c3a22" stroke-width="5.5" opacity="0.88" stroke-linecap="round"/>`
+    ? `<path d="M ${bodiceL + 4},-50 L ${waistR - 4},-4" stroke="#5c3a22" stroke-width="5.5" opacity="0.92" stroke-linecap="round"/>
+       <path d="M ${bodiceL + 7},-46 L ${bodiceL + 9},-8 M ${bodiceR - 7},-46 L ${bodiceR - 9},-8" stroke="#9c7a54" stroke-width="1.2" stroke-dasharray="3 2.5" opacity="0.72"/>
+       <circle cx="-2" cy="-28" r="3.4" fill="#c99b3b" stroke="#3b240c" stroke-width="0.9"/>`
+    : hk === "queen" || hk === "mother"
+    ? `<path d="M -9,-48 L 0,-10 L 9,-48" fill="none" stroke="${c.accent}" stroke-width="1.5" opacity="0.72"/>
+       <polygon points="0,-46 5,-39 0,-32 -5,-39" fill="${hk === "queen" ? "#2ef2a8" : "#d92638"}" stroke="${c.accent}" stroke-width="1.1"/>`
     : "";
 
   const bodiceSvg = `

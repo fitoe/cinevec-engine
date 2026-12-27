@@ -92,8 +92,17 @@ export function runSpatialAlignmentGate(prodDir, planOverride = null) {
     const sorted = [...s.actors].sort((a, b) => String(a.cast_id).localeCompare(String(b.cast_id)));
     const a0 = sorted[0];
     const a1 = sorted[1];
-    const sc0 = Number(a0.scale || 1);
-    const sc1 = Number(a1.scale || 1);
+    const resolveCoPlaneScale = (actor, partner) => {
+      const sStart = Number(actor.scale || 1);
+      if (!Number.isFinite(Number(actor.toScale))) return sStart;
+      const sEnd = Number(actor.toScale);
+      const py = Number(partner.y ?? 580);
+      const dStart = Math.abs(Number(actor.y ?? 580) - py);
+      const dEnd = Math.abs(Number(actor.toY ?? actor.y ?? 580) - py);
+      return dEnd <= dStart ? sEnd : sStart;
+    };
+    const sc0 = resolveCoPlaneScale(a0, a1);
+    const sc1 = resolveCoPlaneScale(a1, a0);
     if (sc0 > 0.05 && sc1 > 0.05) {
       const key = `${a0.cast_id}:${a1.cast_id}`;
       if (!pairRatios.has(key)) pairRatios.set(key, []);

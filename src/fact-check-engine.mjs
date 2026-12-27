@@ -200,8 +200,10 @@ export function runDeterministicFactCheck(plan, spine = null) {
       if (hasWalkBeat) {
         locoChecked++;
         const dx = a.toX !== undefined ? Math.abs(Number(a.toX) - Number(a.x)) : 0;
-        if (dx < 20) {
-          violations.push(`[FACT-LOCOMOTION] Shot ${s.id} actor '${a.cast_id}' has walk/run action with horizontal travel ${dx}px (< 20px) — causes treadmill moonwalking in place!`);
+        const dy = a.toY !== undefined ? Math.abs(Number(a.toY) - Number(a.y)) : 0;
+        const travelPx = Math.hypot(dx, dy);
+        if (travelPx < 20) {
+          violations.push(`[FACT-LOCOMOTION] Shot ${s.id} actor '${a.cast_id}' has walk/run action with travel ${Math.round(travelPx)}px (< 20px) — causes treadmill moonwalking in place!`);
         } else {
           const shotDur = Math.max(0.5, Number(s.end || 0) - Number(s.start || 0));
           const isPureWalkOrRun = !Array.isArray(a.acting_beats) || a.acting_beats.every((b) => {
@@ -209,7 +211,7 @@ export function runDeterministicFactCheck(plan, spine = null) {
             return act === "walk" || act === "run";
           });
           if (isPureWalkOrRun && s.start !== undefined && s.end !== undefined) {
-            const speed = dx / shotDur;
+            const speed = travelPx / shotDur;
             const normAct = normalizeAction(a.action);
             const minSpd = normAct === "run" ? 100 : 45;
             if (speed < minSpd) {
@@ -379,7 +381,7 @@ export function runDeterministicFactCheck(plan, spine = null) {
       if (rigType === "statue" && stSpec.has_pedestal && effectivePedestal === true) {
         violations.push(`[FACT-DOUBLE-PEDESTAL] Shot ${s.id} statue '${a.cast_id}' renders built-in mini-pedestal (hasPedestal=true) on stage '${stKey}' which already paints a marble pedestal!`);
       }
-      if (Number.isFinite(stSpec.ground_y) && !a.lock_y) {
+      if (Number.isFinite(stSpec.ground_y) && !a.lock_y && !Number.isFinite(a.toScale)) {
         const act = normalizeAction(a.action);
         if (rigType !== "flyer" && !SEATED_ACTIONS.has(act)) {
           groundContactChecked++;

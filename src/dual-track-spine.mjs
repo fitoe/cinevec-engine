@@ -325,7 +325,8 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
       const action = normalizeAction(a.action || firstBeat?.action || (cast_id === fallbackSpeaker ? "talk" : "idle"));
 
       let y = Number.isFinite(a.y) ? a.y : (stageGroundY ?? 575);
-      if (stageGroundY !== null && stageSpec.snap_ground && !a.lock_y) {
+      const hasZDepthScale = Number.isFinite(a.toScale);
+      if (stageGroundY !== null && stageSpec.snap_ground && !a.lock_y && !hasZDepthScale) {
         if (rigType !== "flyer") {
           y = stageGroundY;
         } else if (action === "perch" || action === "shiver") {
@@ -379,6 +380,7 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
           ? stageGroundY - 1
           : a.toY;
       }
+      if (Number.isFinite(a.toScale)) out.toScale = a.toScale;
       if (Number.isFinite(a.arcY)) out.arcY = a.arcY;
       if (rigType) out.rigType = rigType;
       if (a.hasPedestal !== undefined) {
@@ -472,6 +474,7 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
       focus_y: Number.isFinite(spec.focus_y) ? spec.focus_y : autoFocusY,
       ...(spec.ots_actor ? { ots_actor: spec.ots_actor, ots_side: spec.ots_side || "left" } : {}),
       ...(spec.fg_occluder ? { fg_occluder: spec.fg_occluder } : {}),
+      ...(spec.fg_wipe ? { fg_wipe: spec.fg_wipe } : {}),
       ...(spec.camera_angle
         ? { camera_angle: spec.camera_angle }
         : stageSpec.pedestal_elevation === "low_angle" || /(low|upward)/i.test(`${spec.stage_plate || ""} ${stage_id}`)
