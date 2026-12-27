@@ -134,12 +134,65 @@ export function scopeSvgFragmentIds(svgMarkup, prefix) {
  *   - `contactForeSvg`  : `<g data-layer="foreground">` (contact furniture like desks/sewing tables/balustrades) -> rendered IN FRONT OF actors at `cam.fgTransform` (`1.00x` Z=0 contact-locked!)
  *   - `parallaxForeSvg` : `<g data-layer="foreground-parallax">` or `<g data-layer="foreground" data-parallax="near">` -> rendered IN FRONT OF contact foreground at `cam.foreTransform` (`1.32x` near-lens parallax!)
  */
-export function splitStageForegroundSvg(svgMarkup, shotId = "sh") {
-  if (!svgMarkup || !/\bdata-layer=["'](sky|far|foreground|foreground-parallax)["']/i.test(svgMarkup)) {
-    return { skySvg: "", bgSvg: svgMarkup || "", contactForeSvg: "", parallaxForeSvg: "", foreSvg: "" };
+export function splitStageForegroundSvg(svgMarkup, shotId = "sh", opts = {}) {
+  const autoParallax = Boolean(opts.autoParallax);
+  let workingSvg = svgMarkup || "";
+
+  // v42.0 Zero-Cost Topological Auto-Depth Sky/Cloud Parallax Splitter:
+  // When `autoParallax: true` on an exterior VTracer stage without explicit `data-layer="sky"`,
+  // automatically lifts the sky backdrop `<rect>`, celestial moon/stars, and upper-sky cloud `<path>`s
+  // (`maxY <= -35` in center-origin coords, i.e. strictly above screenY=325 horizon!) into `skySvg` (`cam.bgTransform`),
+  // while keeping ALL buildings, ground cobblestones & pedestals 100% contact-locked at Z=0 (`cam.fgTransform`)!
+  if (autoParallax && workingSvg && !/\bdata-layer=["'](sky|far)["']/i.test(workingSvg)) {
+    const autoSkyParts = [];
+    workingSvg = workingSvg.replace(/^(\s*<rect\b[^>]*\bwidth=["']1280["'][^>]*\/>)/i, (_, bgRect) => {
+      autoSkyParts.push(bgRect);
+      return "";
+    });
+    workingSvg = workingSvg.replace(/<g\b[^>]*\bid=["'][^"']*night_sky_celestial["'][^>]*>[\s\S]*?<\/g>/gi, (celGroup) => {
+      autoSkyParts.push(celGroup);
+      return "";
+    });
+    // Extract sky-only cloud/gradient paths inside `<g transform="translate(640,360)">` whose maxY <= -42 (never touching buildings/ground!)
+    const extractedCloudPaths = [];
+    workingSvg = workingSvg.replace(
+      /(<g\b[^>]*\btransform=["']translate\(640,360\)["'][^>]*>)([\s\S]*?)(<\/g>)/i,
+      (_, openG, innerPaths, closeG) => {
+        const keptPaths = innerPaths.replace(/<path\b[^>]*\/>/gi, (pTag) => {
+          if (/\bfill-rule=["']evenodd["']/i.test(pTag)) return pTag;
+          const dM = pTag.match(/\bd="([^"]+)"/i);
+          if (!dM) return pTag;
+          const re = /(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g;
+          let maxY = -Infinity;
+          let count = 0;
+          let pm;
+          while ((pm = re.exec(dM[1])) !== null) {
+            const y = Number(pm[2]);
+            if (y > maxY) maxY = y;
+            count++;
+          }
+          if (count > 0 && maxY <= -45) {
+            extractedCloudPaths.push(pTag);
+            return "";
+          }
+          return pTag;
+        });
+        return `${openG}${keptPaths}${closeG}`;
+      }
+    );
+    if (extractedCloudPaths.length > 0) {
+      autoSkyParts.push(`<g transform="translate(640,360)">${extractedCloudPaths.join("")}</g>`);
+    }
+    if (autoSkyParts.length > 0) {
+      workingSvg = `<g data-layer="sky">${autoSkyParts.join("")}</g>${workingSvg}`;
+    }
   }
 
-  const defsBlocks = (svgMarkup.match(/<defs\b[^>]*>[\s\S]*?<\/defs>/gi) || []).join("");
+  if (!workingSvg || !/\bdata-layer=["'](sky|far|foreground|foreground-parallax)["']/i.test(workingSvg)) {
+    return { skySvg: "", bgSvg: workingSvg || "", contactForeSvg: "", parallaxForeSvg: "", foreSvg: "" };
+  }
+
+  const defsBlocks = (workingSvg.match(/<defs\b[^>]*>[\s\S]*?<\/defs>/gi) || []).join("");
   const tagRe = /<\/?g\b[^>]*>/gi;
   const ranges = [];
   let curStart = -1;
@@ -147,7 +200,7 @@ export function splitStageForegroundSvg(svgMarkup, shotId = "sh") {
   let curPlane = "";
   let m;
 
-  while ((m = tagRe.exec(svgMarkup)) !== null) {
+  while ((m = tagRe.exec(workingSvg)) !== null) {
     const tag = m[0];
     const isClose = tag.startsWith("</");
     const isSelfClosing = !isClose && /\/>\s*$/.test(tag);
@@ -184,7 +237,7 @@ export function splitStageForegroundSvg(svgMarkup, shotId = "sh") {
   }
 
   if (ranges.length === 0) {
-    return { skySvg: "", bgSvg: svgMarkup, contactForeSvg: "", parallaxForeSvg: "", foreSvg: "" };
+    return { skySvg: "", bgSvg: workingSvg, contactForeSvg: "", parallaxForeSvg: "", foreSvg: "" };
   }
 
   let bgSvg = "";
@@ -194,14 +247,14 @@ export function splitStageForegroundSvg(svgMarkup, shotId = "sh") {
   const parallaxForeGroups = [];
 
   for (const r of ranges) {
-    bgSvg += svgMarkup.slice(lastIdx, r.start);
-    const chunk = svgMarkup.slice(r.start, r.end);
+    bgSvg += workingSvg.slice(lastIdx, r.start);
+    const chunk = workingSvg.slice(r.start, r.end);
     if (r.plane === "sky") skyGroups.push(chunk);
     else if (r.plane === "parallaxFore") parallaxForeGroups.push(chunk);
     else contactForeGroups.push(chunk);
     lastIdx = r.end;
   }
-  bgSvg += svgMarkup.slice(lastIdx);
+  bgSvg += workingSvg.slice(lastIdx);
 
   const wrapPlane = (groups, prefix) => {
     if (groups.length === 0) return "";

@@ -87,12 +87,15 @@ export function renderFlyerEntitySvg({
   const backHi = spec.hairHi || (species === "dove" ? "#ffffff" : species === "raven" ? "#2e354d" : "#2f4f85");
   const bellyCol = spec.colors?.skin || (species === "raven" ? "#232738" : "#f6f2e9");
   const throatCol = spec.colors?.accent || (species === "dove" ? "#d9e2f0" : species === "raven" ? "#39304a" : "#c84630");
-  const lineCol = spec.lineCol || "#1a1110";
+  const isCelGhibli = spec.artStyle === "cel_anime";
+  const lineCol = spec.lineCol || (isCelGhibli ? "#2b1b14" : "#1a1110");
   const sf = facing < 0 ? -1 : 1;
   const localLight = lightDir !== 0 ? lightDir * sf : 1;
 
-  const wingFreq = isHover ? 19.0 : isGlide ? 3.2 : 13.5;
-  const flap = isGlide ? 0.35 + 0.12 * Math.sin(t * wingFreq) : Math.sin(t * wingFreq);
+  // v42.0 Traditional 12fps "On-Twos" Keyframed Cel Wingbeat Timing for Ghibli cel_anime flyers!
+  const animT = (isCelGhibli && isFlying && !isGlide) ? Math.floor(Math.max(0, t) * 12) / 12 : t;
+  const wingFreq = isHover ? 19.0 : isGlide ? 3.2 : 14.5;
+  const flap = isGlide ? 0.35 + 0.12 * Math.sin(animT * wingFreq) : Math.sin(animT * wingFreq);
   const beakOpen = speechLevel > 0.06 ? Math.min(1, speechLevel) * 7.5 : 0;
   const listenNod = listenLevel > 0.05 ? -listenLevel * 5.2 + Math.sin(t * 5.5) * 1.4 : 0;
   const listenBlink = listenLevel <= 0.04 && (t % 3.4) > 3.25;
@@ -100,12 +103,80 @@ export function renderFlyerEntitySvg({
   const hasRuby = prop === "ruby" || spec.hasRubyInBeak;
 
   const rubySvg = hasRuby
-    ? `<g transform="translate(27, ${2 + beakOpen * 0.3})">
-        <polygon points="0,-7 6,-2 4,6 -4,6 -6,-2" fill="#e01138" stroke="#590414" stroke-width="1.1"/>
-        <polygon points="0,-7 5,-2 0,2 -3,-2" fill="#ff758f" opacity="0.85"/>
-        <circle cx="-1.5" cy="-2.5" r="1.4" fill="#ffffff"/>
+    ? `<g transform="translate(17.2, ${(1.0 + beakOpen * 0.25).toFixed(1)})">
+        <circle cx="0" cy="0" r="10.2" fill="#ff4d6d" opacity="0.24" stroke="none"/>
+        <polygon points="0,-6.8 5.8,-1.8 4.0,5.8 -4.0,5.8 -5.8,-1.8" fill="#e01138" stroke="${lineCol}" stroke-width="1.2" stroke-linejoin="round"/>
+        <polygon points="0,-6.8 4.8,-1.8 0,2.0 -3.0,-1.8" fill="#ff7a93" opacity="0.92" stroke="none"/>
+        <circle cx="-1.5" cy="-2.4" r="1.35" fill="#ffffff" stroke="none"/>
       </g>`
     : "";
+
+  if (isCelGhibli && species === "swallow") {
+    // v42.0 Hand-Crafted Studio Ghibli 5-Phase Cel-Shaded Swallow Rig (100% style match from WS to 5.4x ECU!)
+    const wingPhase = Math.round(((flap + 1) * 0.5) * 4); // 0=deep downstroke, 1=down-mid, 2=level glide, 3=up-sweep, 4=high upstroke
+    const FAR_WINGS = [
+      "M -2,1 C 8,16 2,30 -16,34 C -14,20 -10,9 -9,1 Z",
+      "M -2,-1 C 8,8 0,18 -18,21 C -15,11 -11,4 -9,0 Z",
+      "M -3,-3 C 8,-10 -4,-16 -24,-14 C -19,-7 -13,-2 -10,0 Z",
+      "M -3,-4 C 8,-22 -6,-34 -24,-36 C -20,-21 -15,-9 -10,-1 Z",
+      "M -2,-5 C 12,-30 2,-46 -16,-50 C -18,-33 -15,-16 -10,-1 Z",
+    ];
+    const NEAR_WINGS = [
+      "M 1,1 C 14,18 6,36 -18,44 C -20,34 -18,22 -14,12 C -19,18 -24,25 -28,28 C -26,16 -20,6 -13,2 Z",
+      "M 1,0 C 14,10 2,22 -24,26 C -23,18 -19,10 -14,4 Z",
+      "M 1,-2 C 14,-8 -4,-16 -34,-15 C -30,-7 -22,-1 -13,3 Z",
+      "M 1,-3 C 14,-24 -2,-38 -28,-42 C -27,-31 -23,-20 -17,-11 C -23,-17 -29,-24 -34,-27 C -31,-14 -22,-4 -13,2 Z",
+      "M 2,-4 C 18,-32 8,-52 -16,-58 C -20,-45 -19,-31 -16,-19 C -22,-27 -27,-36 -31,-41 C -30,-25 -23,-10 -13,2 Z",
+    ];
+    const COVERT_BANDS = [
+      "M -1,2 C 7,12 2,21 -12,25 C -12,15 -9,7 -7,2 Z",
+      "M -1,0 C 7,6 0,12 -14,14 C -12,8 -9,3 -7,1 Z",
+      "M -1,-2 C 7,-6 -3,-10 -18,-9 C -15,-4 -11,-1 -7,1 Z",
+      "M -1,-3 C 8,-14 -1,-23 -16,-25 C -15,-15 -12,-7 -7,1 Z",
+      "M 0,-3 C 10,-19 4,-31 -10,-35 C -12,-23 -11,-11 -7,1 Z",
+    ];
+
+    if (isFlying) {
+      const bodyBob = (flap * -2.6).toFixed(1);
+      const tailDrag = (flap * 4.5).toFixed(1);
+      const tilt = isHover ? -17 : angleDeg;
+      return `<g transform="translate(${x.toFixed(1)}, ${y.toFixed(1)}) scale(${(sf * scale).toFixed(3)}, ${scale.toFixed(3)})">
+        <g transform="translate(0, ${bodyBob}) rotate(${tilt.toFixed(1)})" stroke="${lineCol}" stroke-linejoin="round" stroke-linecap="round">
+          <!-- Far Wing (2-tone deep slate indigo) -->
+          <path d="${FAR_WINGS[wingPhase]}" fill="#11203d" stroke-width="1.35"/>
+          <!-- Forked Swallow Tail Streamers with Secondary Drag -->
+          <g transform="translate(-18, 3) rotate(${tailDrag}) translate(18, -3)">
+            <path d="M -17,0 L -56,-12 L -35,1 L -58,13 L -17,5 Z" fill="${backCol}" stroke-width="1.35"/>
+            <path d="M -22,1 L -45,-7 M -22,4 L -47,9" fill="none" stroke="${backHi}" stroke-width="0.9" opacity="0.7"/>
+          </g>
+          <!-- Sculpted Cream Belly & Warm Cel Shadow -->
+          <path d="M -22,2 C -12,-9 9,-10 21,-3 C 17,9 -3,12 -22,4 Z" fill="${bellyCol}" stroke-width="1.35"/>
+          <path d="M -21,4 C -6,9 12,8 19,1 C 14,9 -4,11 -21,4 Z" fill="#dfd7c8" stroke="none"/>
+          <!-- Sleek Glossy Indigo Back Saddle & Sheen -->
+          <path d="M -23,2 C -12,-10 10,-10 21,-3 C 8,-1 -6,1 -23,2 Z" fill="${backCol}" stroke-width="1.3"/>
+          <path d="M -14,-5 C -3,-8 8,-8 16,-4 C 6,-4 -5,-3 -14,-5 Z" fill="${backHi}" stroke="none" opacity="0.82"/>
+          <!-- Near Keyframed Ghibli Wing + Pale Secondary Covert Highlight -->
+          <path d="${NEAR_WINGS[wingPhase]}" fill="${backCol}" stroke-width="1.45"/>
+          <path d="${COVERT_BANDS[wingPhase]}" fill="${backHi}" stroke="none" opacity="0.75"/>
+          <!-- Expressive Ghibli Swallow Head, Russet Gorget & Twin-Catchlight Eye -->
+          <g transform="translate(18.5, -3.2) rotate(${(headTilt * 0.5).toFixed(1)})">
+            <path d="M -8.2,1 C -8.5,-5.5 -3.5,-9.2 2.5,-8.6 C 7.8,-8.0 10.2,-3.8 9.2,1.8 C 7.8,6.8 1.5,8.5 -4.5,6.5 C -7.2,5.4 -8.1,3.2 -8.2,1 Z" fill="${backCol}" stroke-width="1.35"/>
+            <path d="M -3.5,-6.6 C 0.5,-8.0 5.0,-7.2 7.2,-4.6" fill="none" stroke="${backHi}" stroke-width="1.2" opacity="0.8"/>
+            <path d="M -1.8,0.8 C 3.2,0.4 8.2,2.2 8.5,5.6 C 4.5,8.4 -1.5,7.8 -4.2,4.6 Z" fill="${throatCol}" stroke="none"/>
+            <!-- Tapered Cartoon Upper & Lower Beak -->
+            <path d="M 7.2,-2.2 L 17.8,-0.2 L 7.4,1.6 Z" fill="#2a2024" stroke-width="1.1"/>
+            <path d="M 7.2,1.5 L 16.4,${(2.3 + beakOpen * 0.45).toFixed(1)} L 6.6,${(3.4 + beakOpen * 0.3).toFixed(1)} Z" fill="#1d1518" stroke-width="1.0"/>
+            <!-- Large Expressive Ghibli Bird Eye -->
+            <ellipse cx="2.8" cy="-2.1" rx="2.35" ry="2.45" fill="#121016" stroke="none"/>
+            <circle cx="3.5" cy="-2.9" r="0.92" fill="#ffffff" stroke="none"/>
+            <circle cx="2.1" cy="-1.2" r="0.45" fill="#bfe4ff" stroke="none"/>
+            ${rimColor ? `<path d="M -5,-7.6 Q 2,-9.5 8,-4.5" fill="none" stroke="${rimColor}" stroke-width="1.25" opacity="0.72"/>` : ""}
+            ${rubySvg}
+          </g>
+        </g>
+      </g>`;
+    }
+  }
 
   const defs = `<defs>
     <linearGradient id="${uid}_back" x1="0" y1="0" x2="1" y2="1">

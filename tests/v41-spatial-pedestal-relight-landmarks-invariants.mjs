@@ -9,7 +9,7 @@ import { compileVisualChoreographyToDirectorPlan } from "../src/dual-track-spine
 import { runSpatialAlignmentGate } from "../src/spatial-alignment-gate.mjs";
 import { CINEVEC_ENGINE_VERSION } from "../src/engine-info.ts";
 
-assert.equal(CINEVEC_ENGINE_VERSION, "41.0.0", "Engine version must be 41.0.0");
+assert.ok(Number.parseInt(String(CINEVEC_ENGINE_VERSION).split(".")[0], 10) >= 41, `Engine version must be >= 41.0.0, got ${CINEVEC_ENGINE_VERSION}`);
 
 // 1. Deterministic CV Auto-Landmark & Stateful Prop Socket Extractor (`analyzePoseSvgLandmarks`)
 {

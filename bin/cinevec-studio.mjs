@@ -51,6 +51,7 @@ import { buildVisualContactSheet } from "../src/visual-contact-sheet.mjs";
 import { renderSampledChamberScoreMp3 } from "../src/acoustic-score-renderer.mjs";
 import { renderSampledFoleyBank } from "../src/acoustic-foley-bank.mjs";
 import { analyzePoseSvgLandmarks } from "../src/pose-landmarks.mjs";
+import { prepareAnimatedHeroBaseSvg } from "../src/living-hero-cutouts.mjs";
 import { runSpatialAlignmentGate } from "../src/spatial-alignment-gate.mjs";
 import { exportTurboMp4 } from "../src/turbo-mp4-exporter.mjs";
 import { syncStoryIrAudio, probeAudioEnvelope24fps } from "../src/audio-first-sync.mjs";
@@ -478,19 +479,29 @@ export function generateDirectorEntry(prodDir, outEntryPath) {
   const stageSvgs = {};
   const contactForeSvgs = {};
   const foreSvgs = {};
+  const heroMeta = {};
   const castMap = stagedPlan.cast || {};
   const sharedAssetDefs = [poseDefsSvg];
   const cachedPlateByPath = new Map();
   let plateSeq = 0;
 
-  const loadDeduplicatedSvgPlate = (fp) => {
-    if (cachedPlateByPath.has(fp)) return cachedPlateByPath.get(fp);
+  const loadDeduplicatedSvgPlate = (fp, plateOpts = {}) => {
+    const heroAct = plateOpts.heroAction || "";
+    const autoPx = Boolean(plateOpts.autoParallax);
+    const cacheKey = `${fp}::${heroAct}::${autoPx ? 1 : 0}`;
+    if (cachedPlateByPath.has(cacheKey)) return cachedPlateByPath.get(cacheKey);
     const pKey = `pl${++plateSeq}`;
-    const rawInner = fs.readFileSync(fp, "utf8")
+    let rawInner = fs.readFileSync(fp, "utf8")
       .replace(/^[\s\S]*?<svg\b[^>]*>/i, "")
       .replace(/<\/svg>\s*$/i, "");
+    let extractedMeta = null;
+    if (heroAct) {
+      const prep = prepareAnimatedHeroBaseSvg(rawInner, heroAct);
+      rawInner = prep.svg;
+      extractedMeta = prep.meta;
+    }
     const scoped = scopeShotSvgIds(rawInner, pKey);
-    const { skySvg, bgSvg, contactForeSvg, parallaxForeSvg } = splitStageForegroundSvg(scoped, pKey);
+    const { skySvg, bgSvg, contactForeSvg, parallaxForeSvg } = splitStageForegroundSvg(scoped, pKey, { autoParallax: autoPx });
 
     // Pool static `<g transform="translate(640,360)">...</g>` VTracer path groups (or pure static backgrounds) ONCE in `<defs>`!
     let pooled = false;
@@ -507,8 +518,8 @@ export function generateDirectorEntry(prodDir, outEntryPath) {
       bgRefSvg = `<use href="#${defId}"/>`;
     }
 
-    const entry = { skySvg, bgSvg: bgRefSvg, contactForeSvg, parallaxForeSvg };
-    cachedPlateByPath.set(fp, entry);
+    const entry = { skySvg, bgSvg: bgRefSvg, contactForeSvg, parallaxForeSvg, heroMeta: extractedMeta };
+    cachedPlateByPath.set(cacheKey, entry);
     return entry;
   };
 
@@ -524,7 +535,7 @@ export function generateDirectorEntry(prodDir, outEntryPath) {
       const plateFp = plateCandidates.find((p) => p && fs.existsSync(p));
       const bokeh = renderPortraitBokehBackdropSvg(mood, s.id);
       if (plateFp) {
-        const { skySvg, bgSvg, contactForeSvg, parallaxForeSvg } = loadDeduplicatedSvgPlate(plateFp);
+        const { skySvg, bgSvg, contactForeSvg, parallaxForeSvg } = loadDeduplicatedSvgPlate(plateFp, { autoParallax: !s.interior });
         skySvgs[s.id] = `${skySvg}<g opacity="0.22">${bokeh}</g>`;
         stageSvgs[s.id] = `${bgSvg}<g opacity="0.16">${bokeh}</g>`;
         contactForeSvgs[s.id] = contactForeSvg;
@@ -547,10 +558,11 @@ export function generateDirectorEntry(prodDir, outEntryPath) {
       const loaded = fp
         ? (isInsert
           ? (() => {
-              const e = loadDeduplicatedSvgPlate(fp);
+              const e = loadDeduplicatedSvgPlate(fp, { heroAction: s.hero_action || "", autoParallax: false });
+              if (e.heroMeta) heroMeta[s.id] = e.heroMeta;
               return { skySvg: "", bgSvg: `${e.skySvg}${e.bgSvg}${e.contactForeSvg}${e.parallaxForeSvg}`, contactForeSvg: "", parallaxForeSvg: "" };
             })()
-          : loadDeduplicatedSvgPlate(fp))
+          : loadDeduplicatedSvgPlate(fp, { autoParallax: !s.interior }))
         : {
             skySvg: "",
             bgSvg: s.stage_preset
@@ -595,12 +607,13 @@ export function generateDirectorEntry(prodDir, outEntryPath) {
   }
   const sharedDefsMarkup = sharedAssetDefs.filter(Boolean).join("\n");
   const vectorAssetBank = {
-    schema: "cinevec.vector-asset-bank/v38",
+    schema: "cinevec.vector-asset-bank/v42",
     sharedDefs: sharedDefsMarkup,
     skySvgs,
     stageSvgs,
     contactForeSvgs,
     foreSvgs,
+    heroMeta,
   };
   const previewsDir = path.join(abs, "previews");
   fs.mkdirSync(previewsDir, { recursive: true });
@@ -613,6 +626,7 @@ import { mountDirectorShell } from "@cinevec/engine/director-shell";
 import { evaluateSnappyCamera, renderHighCraftActorSvg, computeActorLocomotion, clamp01, lerp } from "@cinevec/engine/flat-vector-runtime";
 import { renderLivingStageMidgroundSvg, renderLivingStageForegroundSvg, renderActorCastShadowSvg, renderPureVectorOpticsOverlaySvg } from "@cinevec/engine/living-stage-fx";
 import { animateLivingSvgLayers } from "@cinevec/engine/living-svg-layers";
+import { renderLivingHeroActionOverlaySvg } from "@cinevec/engine/living-hero-cutouts";
 import { computeDuckedTrackVolume } from "@cinevec/engine/soundscape-library";
 
 type VectorAssetBank = {
@@ -621,9 +635,10 @@ type VectorAssetBank = {
   stageSvgs: Record<string, string>;
   contactForeSvgs: Record<string, string>;
   foreSvgs: Record<string, string>;
+  heroMeta?: Record<string, any>;
 };
 
-const EMPTY_BANK: VectorAssetBank = { sharedDefs: "", skySvgs: {}, stageSvgs: {}, contactForeSvgs: {}, foreSvgs: {} };
+const EMPTY_BANK: VectorAssetBank = { sharedDefs: "", skySvgs: {}, stageSvgs: {}, contactForeSvgs: {}, foreSvgs: {}, heroMeta: {} };
 let __CACHED_BANK__: VectorAssetBank | null = (globalThis as any).__INLINE_VECTOR_BANK__ || null;
 
 const PLAN = ${JSON.stringify(stagedPlan)};
@@ -686,6 +701,7 @@ const StudioFilm: React.FC = () => {
   const STAGE_SVGS = bank.stageSvgs;
   const CONTACT_FORE_SVGS = bank.contactForeSvgs;
   const FORE_SVGS = bank.foreSvgs;
+  const HERO_META = bank.heroMeta || {};
 
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
@@ -738,7 +754,7 @@ const StudioFilm: React.FC = () => {
     const isOtsShot = shot.grammar === "OTS_REVERSE" || shot.size === "OTS" || Boolean(shot.ots_actor);
     const grade = shot.grade ? GRADE_TINTS[shot.grade] : null;
     const ambientOp = (shot.grade === "night_moon" || shot.grade === "gothic_violet" || shot.grade === "forest_dusk") ? 0.22 : 0;
-    const actorsMarkup = (shot.svg && shot.grammar === "INSERT_ECU") ? "" : (shot.actors || []).filter((a: any) => {
+    const actorsMarkup = (shot.svg && shot.grammar === "INSERT_ECU" && !shot.allow_ecu_actors) ? "" : (shot.actors || []).filter((a: any) => {
       if (!(isOtsShot && shot.ots_actor && a.cast_id === shot.ots_actor)) return true;
       const aSpec = a.spec || cast[a.cast_id] || {};
       const stSpec = (PLAN as any).stages?.[shot.stage_plate || shot.stage_id] || {};
@@ -761,10 +777,11 @@ const StudioFilm: React.FC = () => {
       const sp = isSpeaker ? activeVoiceLevel : 0;
       const listenLv = isListener ? activeVoiceLevel : 0;
       const castShadow = PLAN.enable_living_fx ? renderActorCastShadowSvg(loco.x, loco.y, a.scale || 1, shot.interior ? 1 : -1) : "";
-      return castShadow + renderHighCraftActorSvg({ x: loco.x, y: loco.y, scale: a.scale || 1, view: a.view || "three_quarter", facing: a.facing ?? 1, action: a.action || a.pose || "idle", t: localT, speechLevel: sp, listenLevel: listenLv, expr: a.expr || "neutral", gaze: a.gaze || "center", prop: a.prop || "", actingBeats: a.acting_beats, velocityX: loco.velX, walkDistPx: loco.walkDistPx, angleDeg: loco.angleDeg || 0, landed: Boolean(loco.landed), cameraAngle: shot.camera_angle || "eye_level", ambientTint: grade?.color || "", ambientOpacity: ambientOp, wind: shotWind, rimColor: shotRim, lightDir: shot.light_dir ?? 0, spec });
+      return castShadow + renderHighCraftActorSvg({ x: loco.x, y: loco.y, scale: a.scale || 1, view: a.view || "three_quarter", facing: a.facing ?? 1, action: a.action || a.pose || "idle", t: localT, speechLevel: sp, listenLevel: listenLv, expr: a.expr || "neutral", gaze: a.gaze || "center", prop: a.prop || "", actingBeats: a.acting_beats, velocityX: loco.velX, walkDistPx: loco.walkDistPx, angleDeg: loco.angleDeg || 0, landed: Boolean(loco.landed), cameraAngle: shot.camera_angle || "eye_level", ambientTint: grade?.color || "", ambientOpacity: ambientOp, grade: shot.grade || "", interior: Boolean(shot.interior), wind: shotWind, rimColor: shotRim, lightDir: shot.light_dir ?? 0, spec });
     }).join("");
     const shotSeed = (Number(String(shot.id || "1").replace(/\D/g, "")) || 1);
     const isHeroCard = Boolean(shot.svg) || shot.grammar === "EYES_ECU";
+    const heroActionSvg = shot.hero_action ? renderLivingHeroActionOverlaySvg(shot.hero_action, localT, dur, { heroMeta: HERO_META[shot.id] }) : "";
     const livingMid = (PLAN.enable_living_fx && !isHeroCard) ? renderLivingStageMidgroundSvg(shot.mood || "", shot.grade || "", t, Boolean(shot.interior), shotSeed) : "";
     const livingFore = (PLAN.enable_living_fx && !isHeroCard) ? renderLivingStageForegroundSvg(shot.mood || "", shot.grade || "", t, Boolean(shot.interior), shotSeed) : "";
     const isInteriorWeather = Boolean(shot.interior && (shot.atmosphere === "snow" || shot.atmosphere === "rain" || shot.atmosphere === "petals"));
@@ -794,7 +811,7 @@ const StudioFilm: React.FC = () => {
         {SKY_SVGS[shot.id] && (
           <g transform={cam.bgTransform} dangerouslySetInnerHTML={{ __html: animateLivingSvgLayers(SKY_SVGS[shot.id] || "", t, cam) }} />
         )}
-        <g transform={cam.fgTransform} dangerouslySetInnerHTML={{ __html: animateLivingSvgLayers(STAGE_SVGS[shot.id] || "", t, cam) + livingMid }} />
+        <g transform={cam.fgTransform} dangerouslySetInnerHTML={{ __html: animateLivingSvgLayers(STAGE_SVGS[shot.id] || "", t, cam) + livingMid + heroActionSvg }} />
         {(shot.grammar === "PORTRAIT_CU" || shot.grammar === "OTS_REVERSE" || shot.size === "CU" || shot.size === "OTS") && !shot.svg && (
           <rect width="1280" height="720" fill={grade?.color || "#0b1428"} opacity={0.12} />
         )}

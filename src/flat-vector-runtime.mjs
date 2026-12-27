@@ -1393,6 +1393,8 @@ export function renderHighCraftActorSvg({
   cameraAngle = "eye_level",
   ambientTint = "",
   ambientOpacity = 0,
+  grade = "",
+  interior = false,
   wind = 0.25,
   rimColor = "",
   lightDir = 0,
@@ -1422,6 +1424,8 @@ export function renderHighCraftActorSvg({
       rimColor,
       lightDir: safeLightDir,
       ambientOpacity,
+      grade,
+      interior,
       spec: { ...spec, ...rawSpec },
     });
   }
@@ -1798,6 +1802,8 @@ export function renderTracedPoseActorSvg({
   rimColor = "",
   lightDir = 0,
   ambientOpacity = 0,
+  grade = "",
+  interior = false,
   spec = {},
 }) {
   const poseMap = spec.poseSvgs || {};
@@ -1869,18 +1875,25 @@ export function renderTracedPoseActorSvg({
   const plantedY = y + soleSinkLocal * scale;
 
   const uid = `tp_${Math.abs(Math.round(x * 13 + y * 7 + t * 100)) % 99991}`;
+  const isNightExterior = !interior && (grade === "moonlit_teal" || grade === "night_moon" || grade === "winter_cool");
+  const isWarmCandleInt = Boolean(interior) && (grade === "winter_warm" || grade === "golden_bloom");
+
   let shadowSvg = "";
   if (cameraAngle !== "low_angle") {
+    const moonCastSvg = isNightExterior
+      ? `<ellipse cx="${(-localLight * 18).toFixed(1)}" cy="${(-soleSinkLocal + 2.6).toFixed(1)}" rx="${isStatue ? 50 : 58}" ry="7.2" fill="#050c1d" opacity="0.34"/>`
+      : "";
     if (lm?.leftFootAnchor && lm?.rightFootAnchor) {
       const [lx, ly] = lm.leftFootAnchor;
       const [rx, ry] = lm.rightFootAnchor;
       shadowSvg =
+        moonCastSvg +
         `<ellipse cx="${(-localLight * 4).toFixed(1)}" cy="${(-soleSinkLocal + 1.5).toFixed(1)}" rx="${isStatue ? 34 : 44}" ry="5.5" fill="#070c18" opacity="0.24"/>` +
         `<ellipse cx="${lx.toFixed(1)}" cy="${(ly + 0.8).toFixed(1)}" rx="15" ry="3.6" fill="#070c18" opacity="0.42"/>` +
         `<ellipse cx="${rx.toFixed(1)}" cy="${(ry + 0.8).toFixed(1)}" rx="15" ry="3.6" fill="#070c18" opacity="0.42"/>`;
     } else {
       const shadowRx = isStatue ? 38 : 48;
-      shadowSvg = `<ellipse cx="${(-localLight * 5).toFixed(1)}" cy="1.5" rx="${shadowRx}" ry="6.5" fill="#070c18" opacity="0.38"/>`;
+      shadowSvg = moonCastSvg + `<ellipse cx="${(-localLight * 5).toFixed(1)}" cy="1.5" rx="${shadowRx}" ry="6.5" fill="#070c18" opacity="0.38"/>`;
     }
   }
 
@@ -1973,13 +1986,27 @@ export function renderTracedPoseActorSvg({
     poseLayers = `<g opacity="${prevOp.toFixed(3)}">${poseMap[prevKey] || ""}</g><g opacity="${curOp.toFixed(3)}">${poseMap[curKey] || ""}</g>`;
   }
 
+  // v42.0 Environmental Night / Candlelight Actor Relighting (`<feColorMatrix>`, 0 blur penalty, browser + Rust `resvg` parity!):
+  // Eliminates the "bright daytime yellow character pasted onto midnight background" seam!
+  let envLutDefs = "";
+  let envFilterAttr = "";
+  if (isNightExterior) {
+    envLutDefs = `<defs><filter id="${uid}_env_lut" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0.68 0.03 0.06 0 -0.02  0.03 0.73 0.11 0 0.01  0.05 0.13 0.94 0 0.07  0 0 0 1 0"/></filter></defs>`;
+    envFilterAttr = ` filter="url(#${uid}_env_lut)"`;
+  } else if (isWarmCandleInt) {
+    const fl = (1.03 + Math.sin(t * 7.8) * 0.024).toFixed(3);
+    envLutDefs = `<defs><filter id="${uid}_env_lut" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="${fl} 0.02 0 0 0.01  0.01 0.97 0 0 0  0 0.01 0.88 0 -0.01  0 0 0 1 0"/></filter></defs>`;
+    envFilterAttr = ` filter="url(#${uid}_env_lut)"`;
+  }
+
   const brightFilter = ambientOpacity > 0.03
     ? ` style="filter: brightness(${(1 - ambientOpacity * 0.36).toFixed(2)})"`
     : "";
 
   return `<g transform="translate(${x.toFixed(1)}, ${plantedY.toFixed(1)}) scale(${(flipX * scale).toFixed(3)}, ${(scale * breathScaleY).toFixed(3)})"${brightFilter}>
+    ${envLutDefs}
     ${shadowSvg}
-    <g transform="translate(0, ${settleDipY.toFixed(2)}) rotate(${swayDeg.toFixed(2)})">
+    <g transform="translate(0, ${settleDipY.toFixed(2)}) rotate(${swayDeg.toFixed(2)})"${envFilterAttr}>
       ${poseLayers}
       ${sewingKinematicsSvg}
       ${visemeSvg}

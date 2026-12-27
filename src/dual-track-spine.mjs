@@ -393,7 +393,7 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
       size === "EWS" || size === "BROLL" || spec.type === "broll" || spec.type === "establishing" ? "ESTABLISHING_WIDE" :
       "TWO_SHOT_STAGING"
     );
-    const actors = (grammar === "ESTABLISHING_WIDE" && (size === "EWS" || size === "BROLL")) || grammar === "INSERT_ECU"
+    const actors = (grammar === "ESTABLISHING_WIDE" && (size === "EWS" || size === "BROLL")) || (grammar === "INSERT_ECU" && !spec.allow_ecu_actors)
       ? []
       : normalizeActors(spec.actors, spec.speaker || "", stageSpec);
     const focusActor = actors[0];
@@ -465,6 +465,22 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
       ...(spec.interior !== undefined ? { interior: Boolean(spec.interior) } : isInterior ? { interior: true } : {}),
       ...(weatherClip ? { weather_clip: weatherClip } : {}),
       ...(spec.svg ? { svg: spec.svg } : {}),
+      ...(spec.allow_ecu_actors ? { allow_ecu_actors: true } : {}),
+      ...(() => {
+        if (spec.hero_action) return { hero_action: String(spec.hero_action) };
+        const svgStr = String(spec.svg || "");
+        if (!svgStr) return {};
+        if (/hp_ecu_golden_statue\.svg$/i.test(svgStr)) return { hero_action: "sapphire_sun_glint" };
+        if (/hp_ecu_swallow_portrait\.svg$/i.test(svgStr)) return { hero_action: "soaring_sunset_swallow" };
+        if (/hp_ecu_teardrop_fall\.svg$/i.test(svgStr)) return { hero_action: "teardrop_gravity_fall" };
+        if (/hp_ecu_teardrop_splash_wing\.svg$/i.test(svgStr)) return { hero_action: "teardrop_wing_splash" };
+        if (/hp_hero_prince_weeping\.svg$/i.test(svgStr)) return { hero_action: "weeping_prince_hover" };
+        if (/hp_ecu_seamstress_hands\.svg$/i.test(svgStr)) return { hero_action: "seamstress_hand_stitch" };
+        if (/hp_hero_sick_boy_attic\.svg$/i.test(svgStr)) return { hero_action: "sick_boy_fever_breath" };
+        if (/hp_ecu_beak_pluck_ruby\.svg$/i.test(svgStr)) return { hero_action: "pluck_ruby_hilt" };
+        if (/hp_hero_ruby_flight\.svg$/i.test(svgStr)) return { hero_action: "moon_ruby_flight" };
+        return {};
+      })(),
       ...(spec.grade ? { grade: spec.grade } : {}),
       ...(spec.mirror_pulse ? { mirror_pulse: true } : {}),
       ...(spec.flash_color ? { flash_color: spec.flash_color } : {}),

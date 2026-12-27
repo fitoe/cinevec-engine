@@ -16,6 +16,7 @@ import { spawnSync } from "node:child_process";
 import { evaluateSnappyCamera, renderHighCraftActorSvg, computeActorLocomotion } from "./flat-vector-runtime.mjs";
 import { splitStageForegroundSvg, scopeSvgFragmentIds, animateLivingSvgLayers } from "./living-svg-layers.mjs";
 import { analyzePoseSvgLandmarks } from "./pose-landmarks.mjs";
+import { prepareAnimatedHeroBaseSvg, renderLivingHeroActionOverlaySvg } from "./living-hero-cutouts.mjs";
 import { renderOtsForegroundSilhouetteSvg, renderPortraitBokehBackdropSvg, resolveMoodKey } from "./shot-grammar-engine.mjs";
 
 function findHeadlessBrowserExe() {
@@ -131,12 +132,24 @@ export function buildVisualContactSheet(prodDir, opts = {}) {
       shot.stage_id ? path.join(abs, "stages", `${shot.stage_id}.svg`) : "",
     ];
     const fp = candidates.find((p) => p && fs.existsSync(p));
+    let cellHeroMeta = null;
     const rawScoped = fp
-      ? scopeSvgFragmentIds(fs.readFileSync(fp, "utf8"), `cs_${shot.id}`)
+      ? (() => {
+          let inner = fs.readFileSync(fp, "utf8").replace(/^[\s\S]*?<svg\b[^>]*>/i, "").replace(/<\/svg>\s*$/i, "");
+          if (isInsert && shot.hero_action) {
+            const prep = prepareAnimatedHeroBaseSvg(inner, shot.hero_action);
+            inner = prep.svg;
+            cellHeroMeta = prep.meta;
+          }
+          return scopeSvgFragmentIds(inner, `cs_${shot.id}`);
+        })()
       : `<rect width="1280" height="720" fill="#101a30"/>`;
     const { skySvg, bgSvg, contactForeSvg, parallaxForeSvg } = (!isInsert && fp)
-      ? splitStageForegroundSvg(rawScoped, `cs_${shot.id}`)
+      ? splitStageForegroundSvg(rawScoped, `cs_${shot.id}`, { autoParallax: !shot.interior })
       : { skySvg: "", bgSvg: rawScoped, contactForeSvg: "", parallaxForeSvg: "" };
+    const heroActionSvg = shot.hero_action
+      ? renderLivingHeroActionOverlaySvg(shot.hero_action, localT, dur, { heroMeta: cellHeroMeta })
+      : "";
 
     const bokeh = isCu ? `<g opacity="0.16">${renderPortraitBokehBackdropSvg(mood, `cs_${shot.id}`)}</g>` : "";
     const otsSpec = (shot.ots_actor && cast[shot.ots_actor]) || {};
@@ -157,7 +170,7 @@ export function buildVisualContactSheet(prodDir, opts = {}) {
       ? renderOtsForegroundSilhouetteSvg(otsSpec, shot.ots_side || "left", `cs_${shot.id}`, { hasSwordRuby: otsActorEntry?.hasSwordRuby })
       : "";
 
-    const actorsMarkup = (shot.svg && shot.grammar === "INSERT_ECU")
+    const actorsMarkup = (shot.svg && shot.grammar === "INSERT_ECU" && !shot.allow_ecu_actors)
       ? ""
       : (shot.actors || [])
           .filter((a) => !(isOts && !isCoLocatedOts && shot.ots_actor && a.cast_id === shot.ots_actor))
@@ -188,6 +201,8 @@ export function buildVisualContactSheet(prodDir, opts = {}) {
               angleDeg: loco.angleDeg || 0,
               landed: Boolean(loco.landed),
               cameraAngle: shot.camera_angle || "eye_level",
+              grade: shot.grade || "",
+              interior: Boolean(shot.interior),
               lightDir: shot.light_dir ?? 0,
               rimColor: "#ffe299",
               spec,
@@ -204,7 +219,7 @@ export function buildVisualContactSheet(prodDir, opts = {}) {
       <g transform="scale(${scaleCell})" clip-path="url(#${clipId})">
         <rect width="1280" height="720" fill="#080e1c"/>
         ${skySvg ? `<g transform="${cam.bgTransform}">${animateLivingSvgLayers(skySvg, globalT, cam)}</g>` : ""}
-        <g transform="${cam.fgTransform}">${animateLivingSvgLayers(bgSvg, globalT, cam)}${bokeh}</g>
+        <g transform="${cam.fgTransform}">${animateLivingSvgLayers(bgSvg, globalT, cam)}${bokeh}${heroActionSvg}</g>
         <g transform="${cam.fgTransform}">${actorsMarkup}</g>
         ${contactForeSvg ? `<g transform="${cam.fgTransform}">${animateLivingSvgLayers(contactForeSvg, globalT, cam)}</g>` : ""}
         <g transform="${isOts ? `translate(${(-cam.tx * 0.45).toFixed(1)},${(-cam.ty * 0.35).toFixed(1)})` : cam.foreTransform}">${animateLivingSvgLayers(parallaxForeSvg, globalT, cam)}${otsFore}</g>

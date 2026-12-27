@@ -76,18 +76,20 @@ export function renderLockedMonumentPedestalSvg(elevation = "eye_level", opts = 
     const wFront = 304 * scale;
     const wShaft = 266 * scale;
 
-    const backPlinthSvg = `<g id="locked_pedestal_high_angle" stroke="${line}" stroke-width="2.1" stroke-linejoin="round">
-      <!-- Column Shaft Extending to Bottom -->
-      <rect x="${(cx - wShaft).toFixed(1)}" y="${(topFrontY + 22).toFixed(1)}" width="${(wShaft * 2).toFixed(1)}" height="${Math.max(40, 730 - topFrontY).toFixed(1)}" fill="${frontFace}"/>
-      <rect x="${(cx - wShaft + 26).toFixed(1)}" y="${(topFrontY + 42).toFixed(1)}" width="${(wShaft * 2 - 52).toFixed(1)}" height="${Math.max(24, 710 - topFrontY).toFixed(1)}" fill="${pal.panelInset}" stroke-width="1.6"/>
-      <!-- Stepped Overhanging Capital Molding -->
-      <polygon points="${(cx - wFront + 8).toFixed(1)},${(topFrontY + 12).toFixed(1)} ${(cx + wFront - 8).toFixed(1)},${(topFrontY + 12).toFixed(1)} ${(cx + wShaft + 6).toFixed(1)},${(topFrontY + 26).toFixed(1)} ${(cx - wShaft - 6).toFixed(1)},${(topFrontY + 26).toFixed(1)}" fill="${pal.deepSoffit}"/>
-      <rect x="${(cx - wFront).toFixed(1)}" y="${topFrontY.toFixed(1)}" width="${(wFront * 2).toFixed(1)}" height="13" rx="1.5" fill="${leftFace}"/>
-      <!-- Broad Foreshortened Top Limestone Platform (actors stand deep inside at footY!) -->
+    const backPlinthSvg = `<g id="locked_pedestal_high_angle" stroke="${line}" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round">
+      <!-- Column Shaft Extending to Bottom with Hand-Inked Ashlar Stonework -->
+      <path d="M ${(cx - wShaft).toFixed(1)},${(topFrontY + 23).toFixed(1)} C ${(cx - wShaft - 1.5).toFixed(1)},${(topFrontY + 75).toFixed(1)} ${(cx - wShaft + 1).toFixed(1)},680 ${(cx - wShaft).toFixed(1)},730 L ${(cx + wShaft).toFixed(1)},730 C ${(cx + wShaft - 1).toFixed(1)},680 ${(cx + wShaft + 1.5).toFixed(1)},${(topFrontY + 75).toFixed(1)} ${(cx + wShaft).toFixed(1)},${(topFrontY + 23).toFixed(1)} Z" fill="${frontFace}"/>
+      <rect x="${(cx - wShaft + 26).toFixed(1)}" y="${(topFrontY + 42).toFixed(1)}" width="${(wShaft * 2 - 52).toFixed(1)}" height="${Math.max(24, 710 - topFrontY).toFixed(1)}" rx="3" fill="${pal.panelInset}" stroke-width="1.6"/>
+      <!-- Carved Cyma-Recta Capital Molding -->
+      <path d="M ${(cx - wFront + 6).toFixed(1)},${(topFrontY + 13).toFixed(1)} L ${(cx + wFront - 6).toFixed(1)},${(topFrontY + 13).toFixed(1)} C ${(cx + wFront - 12).toFixed(1)},${(topFrontY + 21).toFixed(1)} ${(cx + wShaft + 12).toFixed(1)},${(topFrontY + 23).toFixed(1)} ${(cx + wShaft + 5).toFixed(1)},${(topFrontY + 27).toFixed(1)} L ${(cx - wShaft - 5).toFixed(1)},${(topFrontY + 27).toFixed(1)} C ${(cx - wShaft - 12).toFixed(1)},${(topFrontY + 23).toFixed(1)} ${(cx - wFront + 12).toFixed(1)},${(topFrontY + 21).toFixed(1)} ${(cx - wFront + 6).toFixed(1)},${(topFrontY + 13).toFixed(1)} Z" fill="${pal.deepSoffit}"/>
+      <rect x="${(cx - wFront).toFixed(1)}" y="${topFrontY.toFixed(1)}" width="${(wFront * 2).toFixed(1)}" height="13.5" rx="2.5" fill="${leftFace}"/>
+      <!-- Hand-Inked Stone Block Seam Notches -->
+      <line x1="${(cx - wFront * 0.36).toFixed(1)}" y1="${topFrontY.toFixed(1)}" x2="${(cx - wFront * 0.36).toFixed(1)}" y2="${(topFrontY + 13.5).toFixed(1)}" stroke="${line}" stroke-width="1.3" opacity="0.55"/>
+      <line x1="${(cx + wFront * 0.38).toFixed(1)}" y1="${topFrontY.toFixed(1)}" x2="${(cx + wFront * 0.38).toFixed(1)}" y2="${(topFrontY + 13.5).toFixed(1)}" stroke="${line}" stroke-width="1.3" opacity="0.55"/>
+      <!-- Broad Foreshortened Top Limestone Platform -->
       <polygon points="${(cx - wBack).toFixed(1)},${topBackY.toFixed(1)} ${(cx + wBack).toFixed(1)},${topBackY.toFixed(1)} ${(cx + wFront).toFixed(1)},${topFrontY.toFixed(1)} ${(cx - wFront).toFixed(1)},${topFrontY.toFixed(1)}" fill="${pal.topPlane}"/>
-      <!-- Inner Carved Platform Border Line -->
-      <polygon points="${(cx - wBack + 18).toFixed(1)},${(topBackY + 8).toFixed(1)} ${(cx + wBack - 18).toFixed(1)},${(topBackY + 8).toFixed(1)} ${(cx + wFront - 22).toFixed(1)},${(topFrontY - 9).toFixed(1)} ${(cx - wFront + 22).toFixed(1)},${(topFrontY - 9).toFixed(1)}" fill="none" stroke="${pal.shadeFace}" stroke-width="1.3"/>
-      <line x1="${(cx - wFront + 2).toFixed(1)}" y1="${(topFrontY + 1.5).toFixed(1)}" x2="${(cx + wFront - 2).toFixed(1)}" y2="${(topFrontY + 1.5).toFixed(1)}" stroke="${pal.highlight}" stroke-width="1.6"/>
+      <path d="M ${(cx - wBack + 18).toFixed(1)},${(topBackY + 8).toFixed(1)} L ${(cx + wBack - 18).toFixed(1)},${(topBackY + 8).toFixed(1)} L ${(cx + wFront - 22).toFixed(1)},${(topFrontY - 9).toFixed(1)} L ${(cx - wFront + 22).toFixed(1)},${(topFrontY - 9).toFixed(1)} Z" fill="none" stroke="${pal.shadeFace}" stroke-width="1.3"/>
+      <line x1="${(cx - wFront + 3).toFixed(1)}" y1="${(topFrontY + 1.8).toFixed(1)}" x2="${(cx + wFront - 3).toFixed(1)}" y2="${(topFrontY + 1.8).toFixed(1)}" stroke="${pal.highlight}" stroke-width="1.7"/>
     </g>`;
 
     return { backPlinthSvg, frontCorniceOccluderSvg: "", footPlantY: footY };
@@ -105,24 +107,27 @@ export function renderLockedMonumentPedestalSvg(elevation = "eye_level", opts = 
     const wMid = 156 * scale;
     const wShaft = 136 * scale;
 
-    const backPlinthSvg = `<g id="locked_pedestal_low_angle_shaft" stroke="${line}" stroke-width="2.1" stroke-linejoin="round">
-      <!-- Tall Monument Column Shaft -->
-      <rect x="${(cx - wShaft).toFixed(1)}" y="${(soffitBotY + 12).toFixed(1)}" width="${(wShaft * 2).toFixed(1)}" height="${Math.max(40, 735 - soffitBotY).toFixed(1)}" fill="${frontFace}"/>
+    const backPlinthSvg = `<g id="locked_pedestal_low_angle_shaft" stroke="${line}" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round">
+      <!-- Tall Monument Column Shaft with Subtle Curved Entasis & Hand-Inked Ashlar Joints -->
+      <path d="M ${(cx - wShaft).toFixed(1)},${(soffitBotY + 12).toFixed(1)} Q ${(cx - wShaft - 1.4).toFixed(1)},${((soffitBotY + 735) * 0.5).toFixed(1)} ${(cx - wShaft - 2.2).toFixed(1)},735 L ${(cx + wShaft + 2.2).toFixed(1)},735 Q ${(cx + wShaft + 1.4).toFixed(1)},${((soffitBotY + 735) * 0.5).toFixed(1)} ${(cx + wShaft).toFixed(1)},${(soffitBotY + 12).toFixed(1)} Z" fill="${frontFace}"/>
       <!-- Side Light/Shade Chamfer Band -->
-      <rect x="${(cx - wShaft).toFixed(1)}" y="${(soffitBotY + 12).toFixed(1)}" width="${(26 * scale).toFixed(1)}" height="${Math.max(40, 735 - soffitBotY).toFixed(1)}" fill="${leftFace}" stroke="none"/>
-      <rect x="${(cx + wShaft - 24 * scale).toFixed(1)}" y="${(soffitBotY + 12).toFixed(1)}" width="${(24 * scale).toFixed(1)}" height="${Math.max(40, 735 - soffitBotY).toFixed(1)}" fill="${rightTrim}" stroke="none"/>
-      <rect x="${(cx - wShaft).toFixed(1)}" y="${(soffitBotY + 12).toFixed(1)}" width="${(wShaft * 2).toFixed(1)}" height="${Math.max(40, 735 - soffitBotY).toFixed(1)}" fill="none"/>
+      <rect x="${(cx - wShaft + 1).toFixed(1)}" y="${(soffitBotY + 13).toFixed(1)}" width="${(26 * scale).toFixed(1)}" height="${Math.max(40, 735 - soffitBotY).toFixed(1)}" fill="${leftFace}" stroke="none"/>
+      <rect x="${(cx + wShaft - 25 * scale).toFixed(1)}" y="${(soffitBotY + 13).toFixed(1)}" width="${(24 * scale).toFixed(1)}" height="${Math.max(40, 735 - soffitBotY).toFixed(1)}" fill="${rightTrim}" stroke="none"/>
+      <!-- Hand-Inked Horizontal Ashlar Mortar Course -->
+      <line x1="${(cx - wShaft).toFixed(1)}" y1="${(soffitBotY + 68).toFixed(1)}" x2="${(cx + wShaft).toFixed(1)}" y2="${(soffitBotY + 68).toFixed(1)}" stroke="${line}" stroke-width="1.25" opacity="0.46"/>
       <!-- Recessed Classical Panel -->
-      <rect x="${(cx - wShaft + 24 * scale).toFixed(1)}" y="${(soffitBotY + 30).toFixed(1)}" width="${((wShaft - 24 * scale) * 2).toFixed(1)}" height="${Math.max(30, 725 - soffitBotY).toFixed(1)}" fill="${pal.panelInset}" stroke-width="1.6"/>
-      <!-- Lower Necking Molding & Upward-Visible Dark Underside Soffit -->
-      <rect x="${(cx - wMid + 6).toFixed(1)}" y="${soffitBotY.toFixed(1)}" width="${((wMid - 6) * 2).toFixed(1)}" height="13" rx="1.5" fill="${frontFace}"/>
-      <polygon points="${(cx - wCap + 4).toFixed(1)},${lipBotY.toFixed(1)} ${(cx + wCap - 4).toFixed(1)},${lipBotY.toFixed(1)} ${(cx + wMid).toFixed(1)},${soffitBotY.toFixed(1)} ${(cx - wMid).toFixed(1)},${soffitBotY.toFixed(1)}" fill="${pal.deepSoffit}"/>
+      <rect x="${(cx - wShaft + 24 * scale).toFixed(1)}" y="${(soffitBotY + 30).toFixed(1)}" width="${((wShaft - 24 * scale) * 2).toFixed(1)}" height="${Math.max(30, 725 - soffitBotY).toFixed(1)}" rx="2.5" fill="${pal.panelInset}" stroke-width="1.6"/>
+      <!-- Lower Necking Molding & Curved Cyma-Recta Dark Underside Soffit -->
+      <rect x="${(cx - wMid + 6).toFixed(1)}" y="${soffitBotY.toFixed(1)}" width="${((wMid - 6) * 2).toFixed(1)}" height="13" rx="2.2" fill="${frontFace}"/>
+      <path d="M ${(cx - wCap + 4).toFixed(1)},${lipBotY.toFixed(1)} L ${(cx + wCap - 4).toFixed(1)},${lipBotY.toFixed(1)} C ${(cx + wCap - 10).toFixed(1)},${(lipBotY + 9).toFixed(1)} ${(cx + wMid + 6).toFixed(1)},${(soffitBotY - 4).toFixed(1)} ${(cx + wMid).toFixed(1)},${soffitBotY.toFixed(1)} L ${(cx - wMid).toFixed(1)},${soffitBotY.toFixed(1)} C ${(cx - wMid - 6).toFixed(1)},${(soffitBotY - 4).toFixed(1)} ${(cx - wCap + 10).toFixed(1)},${(lipBotY + 9).toFixed(1)} ${(cx - wCap + 4).toFixed(1)},${lipBotY.toFixed(1)} Z" fill="${pal.deepSoffit}"/>
     </g>`;
 
-    // Z+1 Foreground Cornice Lip: physically occludes the bottom ~9px of the statue's boots as seen from below!
-    const frontCorniceOccluderSvg = `<g id="locked_pedestal_low_angle_cornice_fg" data-layer="foreground" stroke="${line}" stroke-width="2.1" stroke-linejoin="round">
-      <rect x="${(cx - wCap).toFixed(1)}" y="${lipTopY.toFixed(1)}" width="${(wCap * 2).toFixed(1)}" height="${(lipBotY - lipTopY).toFixed(1)}" rx="1.5" fill="${leftFace}"/>
-      <line x1="${(cx - wCap + 3).toFixed(1)}" y1="${(lipTopY + 2).toFixed(1)}" x2="${(cx + wCap - 3).toFixed(1)}" y2="${(lipTopY + 2).toFixed(1)}" stroke="${pal.highlight}" stroke-width="1.5"/>
+    // Z+1 Foreground Cornice Lip: curved hand-inked Ghibli stone molding occluding bottom ~9px of boot soles!
+    const frontCorniceOccluderSvg = `<g id="locked_pedestal_low_angle_cornice_fg" data-layer="foreground" stroke="${line}" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round">
+      <rect x="${(cx - wCap).toFixed(1)}" y="${lipTopY.toFixed(1)}" width="${(wCap * 2).toFixed(1)}" height="${(lipBotY - lipTopY).toFixed(1)}" rx="2.6" fill="${leftFace}"/>
+      <line x1="${(cx - wCap * 0.42).toFixed(1)}" y1="${lipTopY.toFixed(1)}" x2="${(cx - wCap * 0.42).toFixed(1)}" y2="${lipBotY.toFixed(1)}" stroke="${line}" stroke-width="1.3" opacity="0.52"/>
+      <line x1="${(cx + wCap * 0.35).toFixed(1)}" y1="${lipTopY.toFixed(1)}" x2="${(cx + wCap * 0.35).toFixed(1)}" y2="${lipBotY.toFixed(1)}" stroke="${line}" stroke-width="1.3" opacity="0.52"/>
+      <line x1="${(cx - wCap + 4).toFixed(1)}" y1="${(lipTopY + 2).toFixed(1)}" x2="${(cx + wCap - 4).toFixed(1)}" y2="${(lipTopY + 2).toFixed(1)}" stroke="${pal.highlight}" stroke-width="1.5"/>
     </g>`;
 
     return { backPlinthSvg, frontCorniceOccluderSvg, footPlantY: footY };
@@ -144,25 +149,30 @@ export function renderLockedMonumentPedestalSvg(elevation = "eye_level", opts = 
   const wStep1 = 126 * scale;
   const wStep2 = 148 * scale;
 
-  const backPlinthSvg = `<g id="locked_pedestal_eye_level" stroke="${line}" stroke-width="2.0" stroke-linejoin="round">
+  const backPlinthSvg = `<g id="locked_pedestal_eye_level" stroke="${line}" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round">
     <!-- Ground Ambient Contact Shadow on Plaza Cobblestones -->
-    <ellipse cx="${(cx - lightSide * 18 * scale).toFixed(1)}" cy="${(baseBotY + 3).toFixed(1)}" rx="${(wStep2 * 1.16).toFixed(1)}" ry="${(11 * scale).toFixed(1)}" fill="#091122" opacity="0.34" stroke="none"/>
-    <!-- Two-Tier Stepped Monument Base -->
-    <rect x="${(cx - wStep2).toFixed(1)}" y="${step2TopY.toFixed(1)}" width="${(wStep2 * 2).toFixed(1)}" height="${(baseBotY - step2TopY).toFixed(1)}" rx="1.5" fill="${frontFace}"/>
-    <rect x="${(cx - wStep1).toFixed(1)}" y="${step1TopY.toFixed(1)}" width="${(wStep1 * 2).toFixed(1)}" height="${(step2TopY - step1TopY).toFixed(1)}" rx="1.5" fill="${leftFace}"/>
-    <!-- Main Classical Limestone Column Shaft -->
-    <rect x="${(cx - wShaft).toFixed(1)}" y="${soffitBotY.toFixed(1)}" width="${(wShaft * 2).toFixed(1)}" height="${Math.max(24, step1TopY - soffitBotY).toFixed(1)}" fill="${frontFace}"/>
-    <rect x="${(cx - wShaft).toFixed(1)}" y="${soffitBotY.toFixed(1)}" width="${(18 * scale).toFixed(1)}" height="${Math.max(24, step1TopY - soffitBotY).toFixed(1)}" fill="${leftFace}" stroke="none"/>
-    <rect x="${(cx + wShaft - 16 * scale).toFixed(1)}" y="${soffitBotY.toFixed(1)}" width="${(16 * scale).toFixed(1)}" height="${Math.max(24, step1TopY - soffitBotY).toFixed(1)}" fill="${rightTrim}" stroke="none"/>
-    <rect x="${(cx - wShaft).toFixed(1)}" y="${soffitBotY.toFixed(1)}" width="${(wShaft * 2).toFixed(1)}" height="${Math.max(24, step1TopY - soffitBotY).toFixed(1)}" fill="none"/>
-    <!-- Recessed Framed Tablet -->
-    <rect x="${(cx - wShaft + 18 * scale).toFixed(1)}" y="${(soffitBotY + 14 * scale).toFixed(1)}" width="${((wShaft - 18 * scale) * 2).toFixed(1)}" height="${Math.max(12, step1TopY - soffitBotY - 28 * scale).toFixed(1)}" fill="${pal.panelInset}" stroke-width="1.5"/>
-    <!-- Capital Cyma Molding & Overhanging Cornice -->
-    <polygon points="${(cx - wCap + 5 * scale).toFixed(1)},${capBotY.toFixed(1)} ${(cx + wCap - 5 * scale).toFixed(1)},${capBotY.toFixed(1)} ${(cx + wShaft + 3 * scale).toFixed(1)},${soffitBotY.toFixed(1)} ${(cx - wShaft - 3 * scale).toFixed(1)},${soffitBotY.toFixed(1)}" fill="${pal.deepSoffit}"/>
-    <rect x="${(cx - wCap).toFixed(1)}" y="${topFrontY.toFixed(1)}" width="${(wCap * 2).toFixed(1)}" height="${(capBotY - topFrontY).toFixed(1)}" rx="1.5" fill="${leftFace}"/>
-    <!-- Foreshortened Top Limestone Platform (statue stands 7px INSIDE at footY!) -->
+    <ellipse cx="${(cx - lightSide * 22 * scale).toFixed(1)}" cy="${(baseBotY + 3).toFixed(1)}" rx="${(wStep2 * 1.20).toFixed(1)}" ry="${(11 * scale).toFixed(1)}" fill="#091122" opacity="0.36" stroke="none"/>
+    <!-- Two-Tier Stepped Ashlar Limestone Base with Hand-Inked Mortar Joints -->
+    <rect x="${(cx - wStep2).toFixed(1)}" y="${step2TopY.toFixed(1)}" width="${(wStep2 * 2).toFixed(1)}" height="${(baseBotY - step2TopY).toFixed(1)}" rx="2.4" fill="${frontFace}"/>
+    <line x1="${(cx - wStep2 * 0.35).toFixed(1)}" y1="${step2TopY.toFixed(1)}" x2="${(cx - wStep2 * 0.35).toFixed(1)}" y2="${baseBotY.toFixed(1)}" stroke="${line}" stroke-width="1.2" opacity="0.48"/>
+    <line x1="${(cx + wStep2 * 0.42).toFixed(1)}" y1="${step2TopY.toFixed(1)}" x2="${(cx + wStep2 * 0.42).toFixed(1)}" y2="${baseBotY.toFixed(1)}" stroke="${line}" stroke-width="1.2" opacity="0.48"/>
+    <rect x="${(cx - wStep1).toFixed(1)}" y="${step1TopY.toFixed(1)}" width="${(wStep1 * 2).toFixed(1)}" height="${(step2TopY - step1TopY).toFixed(1)}" rx="2.4" fill="${leftFace}"/>
+    <line x1="${(cx + wStep1 * 0.12).toFixed(1)}" y1="${step1TopY.toFixed(1)}" x2="${(cx + wStep1 * 0.12).toFixed(1)}" y2="${step2TopY.toFixed(1)}" stroke="${line}" stroke-width="1.2" opacity="0.45"/>
+    <!-- Main Classical Limestone Column Shaft with Subtle Curved Entasis & Ashlar Courses -->
+    <path d="M ${(cx - wShaft).toFixed(1)},${soffitBotY.toFixed(1)} Q ${(cx - wShaft - 1.2 * scale).toFixed(1)},${((soffitBotY + step1TopY) * 0.5).toFixed(1)} ${(cx - wShaft).toFixed(1)},${step1TopY.toFixed(1)} L ${(cx + wShaft).toFixed(1)},${step1TopY.toFixed(1)} Q ${(cx + wShaft + 1.2 * scale).toFixed(1)},${((soffitBotY + step1TopY) * 0.5).toFixed(1)} ${(cx + wShaft).toFixed(1)},${soffitBotY.toFixed(1)} Z" fill="${frontFace}"/>
+    <rect x="${(cx - wShaft + 1).toFixed(1)}" y="${(soffitBotY + 1).toFixed(1)}" width="${(20 * scale).toFixed(1)}" height="${Math.max(22, step1TopY - soffitBotY - 2).toFixed(1)}" fill="${leftFace}" stroke="none"/>
+    <rect x="${(cx + wShaft - 18 * scale).toFixed(1)}" y="${(soffitBotY + 1).toFixed(1)}" width="${(17 * scale).toFixed(1)}" height="${Math.max(22, step1TopY - soffitBotY - 2).toFixed(1)}" fill="${rightTrim}" stroke="none"/>
+    <path d="M ${(cx - wShaft).toFixed(1)},${soffitBotY.toFixed(1)} Q ${(cx - wShaft - 1.2 * scale).toFixed(1)},${((soffitBotY + step1TopY) * 0.5).toFixed(1)} ${(cx - wShaft).toFixed(1)},${step1TopY.toFixed(1)} L ${(cx + wShaft).toFixed(1)},${step1TopY.toFixed(1)} Q ${(cx + wShaft + 1.2 * scale).toFixed(1)},${((soffitBotY + step1TopY) * 0.5).toFixed(1)} ${(cx + wShaft).toFixed(1)},${soffitBotY.toFixed(1)} Z" fill="none"/>
+    <!-- Recessed Framed Tablet with Chamfered Arch-Corners -->
+    <rect x="${(cx - wShaft + 19 * scale).toFixed(1)}" y="${(soffitBotY + 14 * scale).toFixed(1)}" width="${((wShaft - 19 * scale) * 2).toFixed(1)}" height="${Math.max(12, step1TopY - soffitBotY - 28 * scale).toFixed(1)}" rx="${(3.2 * scale).toFixed(1)}" fill="${pal.panelInset}" stroke-width="1.5"/>
+    <!-- Sculpted Curved Cyma-Recta Capital Molding & Overhanging Cornice -->
+    <path d="M ${(cx - wCap + 4 * scale).toFixed(1)},${capBotY.toFixed(1)} L ${(cx + wCap - 4 * scale).toFixed(1)},${capBotY.toFixed(1)} C ${(cx + wCap - 8 * scale).toFixed(1)},${(capBotY + 6 * scale).toFixed(1)} ${(cx + wShaft + 8 * scale).toFixed(1)},${(soffitBotY - 3 * scale).toFixed(1)} ${(cx + wShaft + 2 * scale).toFixed(1)},${soffitBotY.toFixed(1)} L ${(cx - wShaft - 2 * scale).toFixed(1)},${soffitBotY.toFixed(1)} C ${(cx - wShaft - 8 * scale).toFixed(1)},${(soffitBotY - 3 * scale).toFixed(1)} ${(cx - wCap + 8 * scale).toFixed(1)},${(capBotY + 6 * scale).toFixed(1)} ${(cx - wCap + 4 * scale).toFixed(1)},${capBotY.toFixed(1)} Z" fill="${pal.deepSoffit}"/>
+    <rect x="${(cx - wCap).toFixed(1)}" y="${topFrontY.toFixed(1)}" width="${(wCap * 2).toFixed(1)}" height="${(capBotY - topFrontY).toFixed(1)}" rx="${(2.2 * scale).toFixed(1)}" fill="${leftFace}"/>
+    <line x1="${(cx - wCap * 0.38).toFixed(1)}" y1="${topFrontY.toFixed(1)}" x2="${(cx - wCap * 0.38).toFixed(1)}" y2="${capBotY.toFixed(1)}" stroke="${line}" stroke-width="1.2" opacity="0.48"/>
+    <line x1="${(cx + wCap * 0.34).toFixed(1)}" y1="${topFrontY.toFixed(1)}" x2="${(cx + wCap * 0.34).toFixed(1)}" y2="${capBotY.toFixed(1)}" stroke="${line}" stroke-width="1.2" opacity="0.48"/>
+    <!-- Foreshortened Top Limestone Platform -->
     <polygon points="${(cx - wTopBack).toFixed(1)},${topBackY.toFixed(1)} ${(cx + wTopBack).toFixed(1)},${topBackY.toFixed(1)} ${(cx + wCap).toFixed(1)},${topFrontY.toFixed(1)} ${(cx - wCap).toFixed(1)},${topFrontY.toFixed(1)}" fill="${pal.topPlane}"/>
-    <line x1="${(cx - wCap + 2).toFixed(1)}" y1="${(topFrontY + 1.5).toFixed(1)}" x2="${(cx + wCap - 2).toFixed(1)}" y2="${(topFrontY + 1.5).toFixed(1)}" stroke="${pal.highlight}" stroke-width="1.4"/>
+    <line x1="${(cx - wCap + 3).toFixed(1)}" y1="${(topFrontY + 1.6).toFixed(1)}" x2="${(cx + wCap - 3).toFixed(1)}" y2="${(topFrontY + 1.6).toFixed(1)}" stroke="${pal.highlight}" stroke-width="1.5"/>
   </g>`;
 
   return { backPlinthSvg, frontCorniceOccluderSvg: "", footPlantY: footY };

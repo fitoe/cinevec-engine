@@ -1,6 +1,6 @@
 # @cinevec/engine
 
-**一体化院线级纯矢量动画电影引擎与制片工作台（v41.0 Spatial-Perspective Lock, Unified Vector Pedestal & CV Auto-Landmarks Monorepo）**
+**一体化院线级纯矢量动画电影引擎与制片工作台（v42.0 True 2D Cel-Animated Close-Ups, Night Actor Relighting & Topological 2.5D Parallax Monorepo）**
 
 将 **`@cinevec/engine`（L0 11 维总导演圣经 + 双轨分剪 NLE + 2.5D 接触锁焦多平面摄影机 + 多物种 OTS 正反打 + 14 轴事实门禁）** 与 **`vectorfilm`（Rust `VisionCortex VTracer` 高精度图像纯矢量化）** 深度合龙，并内置真实采样声学室内乐配乐引擎与单图全片 40 镜视觉总表自检闭环。
 
@@ -9,7 +9,7 @@
 ## 极简架构
 
 ```text
-cinevec-engine     → 主力仓库（核心引擎 / CLI / 丝滑镂空清线 VTracer / 唯一锁定多透视底座与昼夜矢量换光 / CV 自动特征与状态道具槽 / 28核NVENC极速导出 / 39 套测试）
+cinevec-engine     → 主力仓库（核心引擎 / CLI / 12fps吉卜力赛璐珞逐帧特写动作 / 夜景与烛光<feColorMatrix>角色融入 / 唯一锁定手绘石雕多透视底座 / 28核NVENC极速导出 / 40 套测试）
 X:\films\<slug>\   → 影片产物盘（与代码仓彻底解耦：总纲 / 剧本 / 纯矢量舞台与原画姿态 / 语音与室内乐 / 成片）
 vectorfilm         → 独立 Rust VisionCortex VTracer 高清图像矢量化与 VF02 .vf 底层运行时
 ```
@@ -34,6 +34,11 @@ vectorfilm         → 独立 Rust VisionCortex VTracer 高清图像矢量化与
    - **唯一标准多透视底座（`renderLockedMonumentPedestalSvg`）+ 昼夜同源矢量换光（`relightVectorStageDayToNight`）**：背景严禁自画底座或重复家具；全片共用同一套三机位矢量底座（`eye_level` 台面纵深落脚 / `high_angle` 宽台面 / `low_angle` `Z+1` 前景上檐物理遮靴），黄昏与夜晚共用 100% 同一套矢量街道建筑几何；
    - **多俯仰角透视姿态自动路由与 CV 自动特征提取（`analyzePoseSvgLandmarks`）**：`low_angle` 仰拍镜头自动切换仰视透视角色专姿；矢量化后由代码自动识别左右眼眶下缘（眼泪 0.0px 对齐，原生蓝眼绝不叠画假圆点）、剑柄红宝石精确贝塞尔抠槽（啄取后自动切换暗金空凹槽）、前后双脚掌支撑中心接地线（消除 3/4 站姿悬空感）与双手缝纫捏合点；
    - **7 道硬性门禁（新增 `L4-SPATIAL-ALIGNMENT`）**：覆盖 `L0-CREATIVE-BIBLE`、`L4-DIRECTOR`、`L4-SHOTLIST-COVERAGE`、`L4-DUAL-TRACK`、`L4-AUDIO-PATHS`、`L4-FACT-CHECK` 与 `L4-SPATIAL-ALIGNMENT`（拦截仰视贴平视姿、底座缺失透视档与角色跨镜体量比跳变）。
+7. **v42.0 真 2D 赛璐珞特写动态表演、环境光角色重打光与零成本拓扑天空多平面视差（`living-hero-cutouts.mjs` / `entity-rigs.mjs` / `living-svg-layers.mjs`）**
+   - **终结“特写镜头死图推拉（PPT 动效感）”**：自动剥离纯矢量特写底图上的静态手绘飞鸟/水滴并提取动态红宝石抠槽，注入真正的 **12fps（一拍二 On-Twos）/ 24fps 前景特写表演**（`sh07` 吉卜力燕子晚霞展翅侧倾、`sh14` 重力加速下落拉伸泪珠、`sh16` 羽翼水花皇冠飞溅、`sh20` 王子脸颊滚落泪珠+燕子振翅悬停凝视、`sh29` 银针金线穿引缎面、`sh30` 烛火摇曳与病童呼吸、`sh37` `u=0.48` 燕喙真实啄出红宝石且剑柄同步变暗金空槽、`sh40` 衔红宝石掠过弯月）；
+   - **远近景 100% 统一的吉卜力 5 相位赛璐珞燕子骨架（`entity-rigs.mjs`）**：从大全景到 `5.4x` 满屏特写共用同一套手绘感主飞羽/覆羽、双高光眼神与一拍二拍翅律动；
+   - **零模糊纯矢量环境光角色融入（`<feColorMatrix>`）+ 手绘微弧石雕底座**：夜晚外景自动将白昼亮黄雕像压入普鲁士蓝月光古铜色调并投射月光斜影，阁楼内景自动包裹 24fps 呼吸暖烛光（全程 0 `<feGaussianBlur>`，浏览器与 Rust `resvg` 100% 像素一致）；
+   - **零成本拓扑天空/云层 2.5D 视差自动分层（`autoParallax`）**：外景舞台自动将天幕底板、月亮星辰与地平线上方云层（`maxY <= -45`）提入远景视差层（`cam.bgTransform`），建筑与底座保持 `Z=0` 零滑步锁死。
 
 ## 常用 CLI 命令
 
@@ -70,5 +75,5 @@ node bin/cinevec-preview.mjs --entry <director-entry.tsx> --port 7884 --public <
 ## 运行测试
 
 ```powershell
-npm test   # 39 套确定性不变量与门禁测试全绿
+npm test   # 40 套确定性不变量与门禁测试全绿
 ```

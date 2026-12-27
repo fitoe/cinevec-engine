@@ -30,6 +30,7 @@ import {
 import { renderStagePresetSvg } from "./flat-stage-library.mjs";
 import { resolveVectorFilmCli } from "./vtracer-bridge.mjs";
 import { analyzePoseSvgLandmarks } from "./pose-landmarks.mjs";
+import { prepareAnimatedHeroBaseSvg, renderLivingHeroActionOverlaySvg } from "./living-hero-cutouts.mjs";
 
 const GRADE_TINTS = {
   winter_cool: { color: "#1d4470", opacity: 0.09 },
@@ -130,6 +131,7 @@ export function loadTurboFilmContext(prodDir) {
   let stageSvgs = {};
   let contactForeSvgs = {};
   let foreSvgs = {};
+  let heroMeta = {};
 
   if (fs.existsSync(bankPath)) {
     const bank = JSON.parse(fs.readFileSync(bankPath, "utf8"));
@@ -138,6 +140,7 @@ export function loadTurboFilmContext(prodDir) {
     stageSvgs = bank.stageSvgs || {};
     contactForeSvgs = bank.contactForeSvgs || {};
     foreSvgs = bank.foreSvgs || {};
+    heroMeta = bank.heroMeta || {};
   } else {
     // Fallback: build stage SVGs directly on the fly if vector-asset-bank.json hasn't been generated yet
     for (const s of plan.shots || []) {
@@ -150,11 +153,16 @@ export function loadTurboFilmContext(prodDir) {
       ];
       const fp = candidates.find((p) => p && fs.existsSync(p));
       if (fp) {
-        const inner = scopeSvgFragmentIds(
-          fs.readFileSync(fp, "utf8").replace(/^[\s\S]*?<svg\b[^>]*>/i, "").replace(/<\/svg>\s*$/i, ""),
-          `tb_${s.id}`
-        );
-        const split = isInsert ? { skySvg: "", bgSvg: inner, contactForeSvg: "", parallaxForeSvg: "" } : splitStageForegroundSvg(inner, `tb_${s.id}`);
+        let rawInner = fs.readFileSync(fp, "utf8").replace(/^[\s\S]*?<svg\b[^>]*>/i, "").replace(/<\/svg>\s*$/i, "");
+        if (isInsert && s.hero_action) {
+          const prep = prepareAnimatedHeroBaseSvg(rawInner, s.hero_action);
+          rawInner = prep.svg;
+          if (prep.meta) heroMeta[s.id] = prep.meta;
+        }
+        const inner = scopeSvgFragmentIds(rawInner, `tb_${s.id}`);
+        const split = isInsert
+          ? { skySvg: "", bgSvg: inner, contactForeSvg: "", parallaxForeSvg: "" }
+          : splitStageForegroundSvg(inner, `tb_${s.id}`, { autoParallax: !s.interior });
         skySvgs[s.id] = split.skySvg;
         stageSvgs[s.id] = split.bgSvg;
         contactForeSvgs[s.id] = split.contactForeSvg;
@@ -244,14 +252,14 @@ export function loadTurboFilmContext(prodDir) {
     }
   }
 
-  return { abs, plan, cast, defMap, skySvgs, stageSvgs, contactForeSvgs, foreSvgs };
+  return { abs, plan, cast, defMap, skySvgs, stageSvgs, contactForeSvgs, foreSvgs, heroMeta };
 }
 
 /**
  * Render exact frame `frameIdx` at `fps` to a self-contained UTF-8 SVG string with minimal per-frame `<defs>`.
  */
 export function renderTurboFrameSvg(ctx, frameIdx, fps = 24) {
-  const { plan, cast, defMap, skySvgs, stageSvgs, contactForeSvgs, foreSvgs } = ctx;
+  const { plan, cast, defMap, skySvgs, stageSvgs, contactForeSvgs, foreSvgs, heroMeta = {} } = ctx;
   const t = frameIdx / Math.max(1, fps);
   const shots = plan.shots || [];
   const voices = plan.audio_tracks?.voices || [];
@@ -307,7 +315,7 @@ export function renderTurboFrameSvg(ctx, frameIdx, fps = 24) {
     const ambientOp = shot.grade === "night_moon" || shot.grade === "gothic_violet" || shot.grade === "forest_dusk" ? 0.22 : 0;
 
     const actorsMarkup =
-      shot.svg && shot.grammar === "INSERT_ECU"
+      shot.svg && shot.grammar === "INSERT_ECU" && !shot.allow_ecu_actors
         ? ""
         : (shot.actors || [])
             .filter((a) => {
@@ -357,6 +365,8 @@ export function renderTurboFrameSvg(ctx, frameIdx, fps = 24) {
                   cameraAngle: shot.camera_angle || "eye_level",
                   ambientTint: grade?.color || "",
                   ambientOpacity: ambientOp,
+                  grade: shot.grade || "",
+                  interior: Boolean(shot.interior),
                   wind: shotWind,
                   rimColor: shotRim,
                   lightDir: shot.light_dir ?? 0,
@@ -382,7 +392,8 @@ export function renderTurboFrameSvg(ctx, frameIdx, fps = 24) {
     const blackMask = Math.max(blackFadeIn, blackFadeOut);
 
     const skyPart = skySvgs[shot.id] ? `<g transform="${cam.bgTransform}">${animateLivingSvgLayers(skySvgs[shot.id], t, cam)}</g>` : "";
-    const stagePart = `<g transform="${cam.fgTransform}">${animateLivingSvgLayers(stageSvgs[shot.id] || "", t, cam)}${livingMid}</g>`;
+    const heroActionSvg = shot.hero_action ? renderLivingHeroActionOverlaySvg(shot.hero_action, localT, dur, { heroMeta: heroMeta[shot.id] }) : "";
+    const stagePart = `<g transform="${cam.fgTransform}">${animateLivingSvgLayers(stageSvgs[shot.id] || "", t, cam)}${livingMid}${heroActionSvg}</g>`;
     const cuScrim = (shot.grammar === "PORTRAIT_CU" || shot.grammar === "OTS_REVERSE" || shot.size === "CU" || shot.size === "OTS") && !shot.svg
       ? `<rect width="1280" height="720" fill="${grade?.color || "#0b1428"}" opacity="0.12"/>`
       : "";
