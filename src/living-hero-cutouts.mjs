@@ -132,10 +132,7 @@ export function prepareAnimatedHeroBaseSvg(rawSvg, heroAction = "") {
       }
       return tag;
     });
-    cleaned = cleaned.replace(
-      /<\/g>\s*$/i,
-      `<rect x="-108" y="-335" width="216" height="372" rx="44" fill="#152843"/></g>`
-    );
+    cleaned = `${cleaned}<rect x="528" y="0" width="224" height="392" rx="46" fill="#152843"/>`;
     return { svg: cleaned, meta: null };
   }
 
