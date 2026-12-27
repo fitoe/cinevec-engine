@@ -1866,12 +1866,28 @@ export function renderTracedPoseActorSvg({
   const settleDipY = (!isStatue && isTransitioning) ? Math.sin(settlePhase * Math.PI) * 2.4 : 0;
   const settleTiltDeg = (!isStatue && isTransitioning) ? Math.sin(settlePhase * Math.PI) * 1.7 : 0;
 
-  // Secondary micro-motion: rigid zero-breath for statues; organic breathing & subtle acting sway for living characters!
-  const isSewingNow = !isStatue && /sew/.test(activeActStr.toLowerCase());
+  // Secondary micro-motion: rigid zero-breath for statues; organic breathing, 12fps On-Twos walk/run stride bob & acting sway for living characters!
+  const actLower = activeActStr.toLowerCase();
+  const isSewingNow = !isStatue && /sew/.test(actLower);
+  const isRunningNow = !isStatue && /\brun\b|flee|sprint/.test(actLower);
+  const isWalkingNow = !isStatue && !isRunningNow && /\bwalk\b|march|approach/.test(actLower);
+  const stepT = Math.floor(Math.max(0, t) * 12) / 12;
+  const stridePhase = stepT * (isRunningNow ? 15.5 : 9.2);
+  const locoBobY = isRunningNow
+    ? -Math.abs(Math.sin(stridePhase)) * 7.8
+    : isWalkingNow
+    ? -Math.abs(Math.sin(stridePhase)) * 4.2
+    : 0;
+  const locoLeanDeg = isRunningNow
+    ? 6.2 + Math.sin(stridePhase) * 2.6
+    : isWalkingNow
+    ? 1.8 + Math.sin(stridePhase) * 1.6
+    : 0;
   const breathScaleY = isStatue ? 1 : (1 + Math.sin(t * 2.2) * 0.008);
   const swayDeg = isStatue
     ? 0
-    : (isSewingNow ? Math.sin(t * 5.2) * 0.95 : Math.sin(t * 1.4) * 0.45)
+    : locoLeanDeg
+      + (isSewingNow ? Math.sin(t * 5.2) * 0.95 : Math.sin(t * 1.4) * 0.45)
       + settleTiltDeg
       + (listenLevel > 0.05 ? listenLevel * 1.6 : 0)
       + (speechLevel > 0.08 ? Math.sin(t * 6.4) * speechLevel * 1.1 : 0);
@@ -1879,7 +1895,7 @@ export function renderTracedPoseActorSvg({
   const lm = (spec.poseLandmarks && spec.poseLandmarks[curKey]) || spec.autoLandmarks || null;
   // Dual-foot sole grounding: sink 3/4-stance midpoint onto the floor/pedestal top plane so BOTH boots plant firmly!
   const soleSinkLocal = (cameraAngle !== "low_angle" && lm && Number.isFinite(lm.soleSinkPx)) ? Number(lm.soleSinkPx) : 0;
-  const plantedY = y + soleSinkLocal * scale;
+  const plantedY = y + (soleSinkLocal + locoBobY) * scale;
 
   const uid = `tp_${Math.abs(Math.round(x * 13 + y * 7 + t * 100)) % 99991}`;
   const isNightExterior = !interior && (grade === "moonlit_teal" || grade === "night_moon" || grade === "winter_cool");
@@ -1964,17 +1980,20 @@ export function renderTracedPoseActorSvg({
 
   let visemeSvg = "";
   const activeVisemeAnchor = spec.visemeAnchor || (!isHandsOnFace ? lm?.autoVisemeAnchor : null);
-  if (!isStatue && speechLevel > 0.08 && activeVisemeAnchor) {
+  if ((!isStatue || spec.hasSpeakingMouth) && speechLevel > 0.06 && activeVisemeAnchor) {
     const [vx, vy, vSc = 1] = activeVisemeAnchor;
     const m = clamp01(speechLevel);
     const VISEME_SEQ = ["ah", "ee", "oh", "ah", "fv", "ee", "oh", "ah"];
     const shape = VISEME_SEQ[Math.floor(Math.max(0, t * 24) / 3) % VISEME_SEQ.length];
-    const lip = spec.lipColor || "#9e4a48";
-    const rx = (shape === "oh" ? 2.4 + m * 1.6 : shape === "ee" ? 3.8 + m * 1.8 : 3.2 + m * 2.0) * vSc;
-    const ry = (shape === "fv" ? 1.1 : shape === "ee" ? 1.4 + m * 1.6 : 1.8 + m * 3.0) * vSc;
+    const lip = spec.lipColor || "#b53b4a";
+    const cavityCol = spec.mouthInnerColor || "#5e1924";
+    const effSc = vSc * 1.18;
+    const rx = (shape === "oh" ? 2.5 + m * 1.8 : shape === "ee" ? 4.0 + m * 2.0 : 3.4 + m * 2.2) * effSc;
+    const ry = (shape === "fv" ? 1.2 : shape === "ee" ? 1.6 + m * 1.8 : 2.1 + m * 3.3) * effSc;
     visemeSvg = `<g data-auto-viseme="1" transform="translate(${vx}, ${vy})">
-      <ellipse cx="0" cy="0" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}" fill="#5e1924" stroke="${lip}" stroke-width="1.1"/>
-      ${m > 0.35 && shape !== "oh" ? `<line x1="${(-rx * 0.55).toFixed(1)}" y1="${(-ry * 0.35).toFixed(1)}" x2="${(rx * 0.55).toFixed(1)}" y2="${(-ry * 0.35).toFixed(1)}" stroke="#fff8f2" stroke-width="1.1" stroke-linecap="round"/>` : ""}
+      <ellipse cx="0" cy="0" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}" fill="${cavityCol}" stroke="${lip}" stroke-width="1.35"/>
+      ${m > 0.25 && shape !== "oh" ? `<line x1="${(-rx * 0.56).toFixed(1)}" y1="${(-ry * 0.36).toFixed(1)}" x2="${(rx * 0.56).toFixed(1)}" y2="${(-ry * 0.36).toFixed(1)}" stroke="#fff8f2" stroke-width="1.15" stroke-linecap="round"/>` : ""}
+      ${m > 0.32 ? `<ellipse cx="0" cy="${(ry * 0.34).toFixed(1)}" rx="${(rx * 0.52).toFixed(1)}" ry="${(ry * 0.32).toFixed(1)}" fill="${lip}" opacity="0.68"/>` : ""}
     </g>`;
   }
 

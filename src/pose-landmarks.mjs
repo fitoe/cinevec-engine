@@ -305,27 +305,76 @@ export function analyzePoseSvgLandmarks(poseSvg) {
   const faceSkinCands = parsedPaths.filter(
     (p) =>
       !p.isInkRing &&
-      p.minY <= eyeLocalY + charH * 0.08 &&
+      p.minY <= eyeLocalY + charH * 0.07 &&
       p.maxY >= eyeLocalY - charH * 0.04 &&
-      Math.abs(p.cx - headCenterX) <= maxHeadHalfW * 1.15 &&
+      p.cy <= charMinY + charH * 0.30 &&
+      Math.abs(p.cx - headCenterX) <= maxHeadHalfW * 0.95 &&
       p.w >= 6 &&
       p.w <= charW * 0.85 &&
       p.r >= 135 &&
       p.g >= 95 &&
       p.r > p.b + 18
   );
-  const faceToneFill = faceSkinCands.length > 0
-    ? faceSkinCands.sort((a, b) => b.w * b.h - a.w * a.h)[0].fill
-    : "#edd0b4";
+  const bestFaceSkin = faceSkinCands.length > 0
+    ? faceSkinCands.sort((a, b) => b.w * b.h - a.w * a.h)[0]
+    : null;
+  const faceToneFill = bestFaceSkin ? bestFaceSkin.fill : "#edd0b4";
+
+  // Clamp face box strictly to the head/chin zone (even when VTracer merges face + neck + bare chest into one skin path!)
+  const faceMinX = bestFaceSkin ? Math.max(bestFaceSkin.minX, headCenterX - maxHeadHalfW) : headCenterX - maxHeadHalfW * 0.6;
+  const faceMaxX = bestFaceSkin ? Math.min(bestFaceSkin.maxX, headCenterX + maxHeadHalfW) : headCenterX + maxHeadHalfW * 0.6;
+  const faceMinY = bestFaceSkin ? Math.max(bestFaceSkin.minY, charMinY + charH * 0.03) : eyeLocalY - charH * 0.06;
+  const faceMaxY = bestFaceSkin
+    ? Math.min(bestFaceSkin.maxY, eyeLocalY + Math.max(15, charH * 0.095))
+    : eyeLocalY + Math.max(15, charH * 0.095);
+  const faceW = Math.max(6, faceMaxX - faceMinX);
+  const faceH = Math.max(8, faceMaxY - faceMinY);
 
   const eyeMidX = eyeAnchors.length > 0
     ? eyeAnchors.reduce((s, e) => s + e[0], 0) / eyeAnchors.length
-    : headCenterX;
-  const autoVisemeAnchor = [
-    round1(eyeMidX + (eyeMidX - headCenterX) * 0.25),
-    round1(eyeLocalY + Math.max(8.5, charH * 0.056)),
-    round1(Math.max(0.68, Math.min(1.15, charH / 285))),
-  ];
+    : (faceMinX + faceMaxX) * 0.5;
+  const effEyeY = eyeLocalY;
+
+  // Prefer snapping directly onto painted lip/mouth color blobs strictly inside the clamped head-chin box (never chest/sleeves/chair!)
+  const lipCands = parsedPaths.filter((p) => {
+    if (p.isInkRing) return false;
+    if (
+      p.cx < faceMinX + 1.0 ||
+      p.cx > faceMaxX - 1.0 ||
+      p.cy < effEyeY + Math.max(3.5, faceH * 0.14) ||
+      p.cy > faceMaxY - 0.8
+    ) {
+      return false;
+    }
+    return (
+      p.w >= 1.4 &&
+      p.w <= Math.max(12, faceW * 0.65) &&
+      p.h >= 0.6 &&
+      p.h <= Math.max(9, charH * 0.045) &&
+      ((p.r >= 110 && p.r > p.g * 1.22 && p.r > p.b * 1.10) ||
+        (p.g >= 150 && p.g > p.r * 1.35))
+    );
+  });
+  const baseVisemeScale = round1(Math.max(0.84, Math.min(1.32, charH / 245)));
+  const autoVisemeAnchor = lipCands.length > 0
+    ? (() => {
+        const targetMouthX = bestFaceSkin
+          ? faceMinX + faceW * 0.62
+          : eyeMidX + (eyeMidX - headCenterX) * 0.28;
+        const bestLip = lipCands.sort((a, b) => Math.abs(a.cx - targetMouthX) - Math.abs(b.cx - targetMouthX))[0];
+        return [round1(bestLip.cx), round1(bestLip.cy), baseVisemeScale];
+      })()
+    : bestFaceSkin
+    ? [
+        round1(faceMinX + faceW * 0.62),
+        round1(effEyeY + Math.max(8.5, (faceMaxY - effEyeY) * 0.64)),
+        baseVisemeScale,
+      ]
+    : [
+        round1(eyeMidX + (eyeMidX - headCenterX) * 0.30),
+        round1(effEyeY + Math.max(9.0, charH * 0.058)),
+        baseVisemeScale,
+      ];
 
   return {
     charBounds: {

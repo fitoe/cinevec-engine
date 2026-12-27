@@ -113,12 +113,18 @@ export function buildLockedAudioSpine(prodDir, opts = {}) {
   const parsed = parseFountain(fountainText);
   const voiceMap = buildVoiceCastingMap(cast, cfg.lang || "zh");
 
-  // Map localized speaker names in Fountain (e.g. "生母王后") -> cast_id ("birth_queen")
-  const speakerToCastId = { ...(cfg.speakerMap || {}) };
-  for (const [cid, spec] of Object.entries(cast)) {
-    speakerToCastId[cid] = cid;
-    if (spec?.name) speakerToCastId[spec.name] = cid;
+  // Map localized & uppercase Fountain speaker names (e.g. "GOOD_QUEEN", "生母王后") -> cast_id ("good_queen") case-insensitively!
+  const normSpeakerKey = (k) => String(k || "").trim().toLowerCase().replace(/[\s\-]+/g, "_");
+  const speakerToCastId = {};
+  for (const [k, v] of Object.entries(cfg.speakerMap || {})) {
+    speakerToCastId[normSpeakerKey(k)] = v;
   }
+  for (const [cid, spec] of Object.entries(cast)) {
+    speakerToCastId[normSpeakerKey(cid)] = cid;
+    if (spec?.name) speakerToCastId[normSpeakerKey(spec.name)] = cid;
+  }
+  speakerToCastId.narrator = "narrator";
+  speakerToCastId["旁白"] = "narrator";
 
   const audioDir = path.join(abs, "audio");
   fs.mkdirSync(audioDir, { recursive: true });
@@ -141,9 +147,23 @@ export function buildLockedAudioSpine(prodDir, opts = {}) {
     for (const el of sc.elements) {
       if (el.type !== "narration" && el.type !== "dialogue") continue;
       rawConcat += stripWs(el.text);
+      const normSpk = normSpeakerKey(el.speaker);
+      const mappedCastId = speakerToCastId[normSpk];
+      if (
+        el.type === "dialogue" &&
+        !mappedCastId &&
+        Object.keys(cast).length > 0 &&
+        normSpk &&
+        normSpk !== "narrator" &&
+        normSpk !== "旁白"
+      ) {
+        throw new Error(
+          `[LOCK-SPINE] Fountain dialogue speaker '${el.speaker}' did not match any cast ID or speakerMap in cast-stages.json (available: ${Object.keys(cast).join(", ")}) — refusing silent fallback to narrator!`
+        );
+      }
       const speakerId = el.type === "narration"
         ? "narrator"
-        : (speakerToCastId[el.speaker] || "narrator");
+        : (mappedCastId || "narrator");
       const voice = voiceMap[speakerId] || voiceMap.narrator;
       const sentences = splitIntoSubtitleSentences(el.text, maxChars);
 
@@ -165,7 +185,13 @@ export function buildLockedAudioSpine(prodDir, opts = {}) {
         let duration = null;
         const needsSynth = !fs.existsSync(absMp3) || fs.statSync(absMp3).size < 512 || (() => {
           const prevSameId = (prevSpine?.cues || []).find((x) => x.id === id);
-          return Boolean(prevSameId && prevSameId.text_hash && prevSameId.text_hash !== text_hash);
+          return Boolean(
+            prevSameId && (
+              (prevSameId.text_hash && prevSameId.text_hash !== text_hash) ||
+              (prevSameId.speaker && prevSameId.speaker !== speakerId) ||
+              (prevSameId.voice && prevSameId.voice !== voice)
+            )
+          );
         })();
         if (!needsSynth) {
           duration = probeAudioDurationSec(absMp3);

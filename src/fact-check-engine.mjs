@@ -169,10 +169,24 @@ export function runDeterministicFactCheck(plan, spine = null) {
     }
   }
 
-  // Axis 5 · FACT-LIPSYNC: Dialogue speaker cast IDs must exist in plan.cast
+  // Axis 5 · FACT-LIPSYNC: Dialogue speaker cast IDs must exist in plan.cast, never silently drop to narrator, and carry real 24fps waveform `env`!
+  const spineCueById = new Map((spine?.cues || []).map((c) => [c.id, c]));
   for (const v of voices) {
-    if (v.speaker_cast_id && !(v.speaker_cast_id in cast)) {
-      violations.push(`[FACT-LIPSYNC] Voice cue ${v.id} references unknown speaker_cast_id '${v.speaker_cast_id}'.`);
+    const sc = spineCueById.get(v.id);
+    const rawLabel = String(sc?.speaker_label || v.speaker_label || "").trim();
+    const isNarratorLabel = !rawLabel || /^(narrator|旁白|narration)$/i.test(rawLabel);
+    if (!isNarratorLabel && !v.speaker_cast_id) {
+      violations.push(
+        `[FACT-LIPSYNC] Dialogue cue ${v.id} (speaker_label='${rawLabel}') has empty speaker_cast_id — character dialogue silently fell back to narrator with ZERO lip-sync!`
+      );
+    }
+    if (v.speaker_cast_id) {
+      if (!(v.speaker_cast_id in cast)) {
+        violations.push(`[FACT-LIPSYNC] Voice cue ${v.id} references unknown speaker_cast_id '${v.speaker_cast_id}'.`);
+      }
+      if (Array.isArray(v.env) && v.env.length === 0) {
+        violations.push(`[FACT-LIPSYNC] Spoken dialogue cue ${v.id} ('${v.speaker_cast_id}') has empty 24fps waveform envelope env[]!`);
+      }
     }
   }
 
@@ -528,9 +542,17 @@ export function runFactCheckOnDir(prodDir) {
   const spine = fs.existsSync(spinePath) ? JSON.parse(fs.readFileSync(spinePath, "utf8")) : null;
   const res = runDeterministicFactCheck(plan, spine);
 
-  // v34.0 SVG Asset Hygiene Gates:
+  const biblePath = path.join(abs, "00-creative-bible.json");
+  const bible = fs.existsSync(biblePath) ? JSON.parse(fs.readFileSync(biblePath, "utf8")) : null;
+  const lockedArtQuality = String(
+    bible?.art_direction?.default_art_quality || bible?.art_direction?.artQuality || ""
+  ).toLowerCase();
+  const requireHighCraftVectors = lockedArtQuality === "high";
+
+  // v34.0 + v43.2 SVG Asset Hygiene & High-Craft Art Density Gates:
   //   1. FACT-CLEAN-STAGE : stages/*.svg must be pure architectural/environmental plates (zero baked `hc*` runtime paper-doll rigs!)
   //   2. FACT-HERO-BESPOKE: shots/*.svg hero/ECU keyframes must be true bespoke artwork (zero dumped `hc*` paper-doll rigs!)
+  //   3. FACT-ART-DENSITY : when L0 bible locks `default_art_quality: "high"`, block 5-10KB LLM hand-coded geometric stick-SVGs & 2KB procedural paper-dolls!
   const DUMPED_RIG_RE = /\bhc\d+_(top|bot|skin|hair|blush)\b/;
   let stagesScanned = 0;
   let heroShotsScanned = 0;
@@ -539,20 +561,65 @@ export function runFactCheckOnDir(prodDir) {
   if (fs.existsSync(stagesDir)) {
     for (const f of fs.readdirSync(stagesDir).filter((x) => x.endsWith(".svg")).sort()) {
       stagesScanned++;
-      const svg = fs.readFileSync(path.join(stagesDir, f), "utf8");
+      const fp = path.join(stagesDir, f);
+      const svg = fs.readFileSync(fp, "utf8");
       if (DUMPED_RIG_RE.test(svg)) {
         res.violations.push(`[FACT-CLEAN-STAGE] Stage SVG 'stages/${f}' bakes a dumped runtime paper-doll character rig (hc*_*) into the background plate! Stages must contain pure environment/architecture only.`);
       }
       if (/data-layer=["']foreground["']/i.test(svg)) foreground25dStages++;
+      if (requireHighCraftVectors) {
+        const bytes = Buffer.byteLength(svg, "utf8");
+        const subpathCount = (svg.match(/[Mm]\s*[-+0-9.]/g) || []).length;
+        if (bytes < 22000 || subpathCount < 28) {
+          res.violations.push(
+            `[FACT-ART-DENSITY] Stage 'stages/${f}' is only ${(bytes / 1024).toFixed(1)}KB (${subpathCount} subpaths) — below high-craft Dual-Cel-Ink VTracer threshold (>= 22KB & >= 28 subpaths; LLM geometric programmer-SVG fallback is forbidden when artQuality='high')!`
+          );
+        }
+      }
     }
   }
   const shotsDir = path.join(abs, "shots");
   if (fs.existsSync(shotsDir)) {
     for (const f of fs.readdirSync(shotsDir).filter((x) => x.endsWith(".svg")).sort()) {
       heroShotsScanned++;
-      const svg = fs.readFileSync(path.join(shotsDir, f), "utf8");
+      const fp = path.join(shotsDir, f);
+      const svg = fs.readFileSync(fp, "utf8");
       if (DUMPED_RIG_RE.test(svg)) {
         res.violations.push(`[FACT-HERO-BESPOKE] Hero/ECU SVG 'shots/${f}' dumps a raw runtime paper-doll humanoid rig (hc*_*) instead of bespoke vector keyframe artwork!`);
+      }
+      if (requireHighCraftVectors) {
+        const bytes = Buffer.byteLength(svg, "utf8");
+        const subpathCount = (svg.match(/[Mm]\s*[-+0-9.]/g) || []).length;
+        if (bytes < 18000 || subpathCount < 25) {
+          res.violations.push(
+            `[FACT-ART-DENSITY] Hero/ECU 'shots/${f}' is only ${(bytes / 1024).toFixed(1)}KB (${subpathCount} subpaths) — below high-craft Dual-Cel-Ink VTracer threshold (>= 18KB & >= 25 subpaths)!`
+          );
+        }
+      }
+    }
+  }
+  if (requireHighCraftVectors && plan?.cast) {
+    for (const [cid, spec] of Object.entries(plan.cast)) {
+      const rt = spec?.rigType || "humanoid";
+      if (rt === "flyer") continue;
+      const hasPoses = spec?.tracedPoses && Object.keys(spec.tracedPoses).length > 0;
+      const hasParts = spec?.partSlots && Object.keys(spec.partSlots).length > 0;
+      if (!hasPoses && !hasParts) {
+        res.violations.push(
+          `[FACT-ART-DENSITY] Cast '${cid}' lacks hand-painted tracedPoses/partSlots under artQuality='high' (fell back to 2KB procedural geometric paper-doll)!`
+        );
+      } else if (hasPoses) {
+        for (const [pk, relP] of Object.entries(spec.tracedPoses)) {
+          const pfp = path.resolve(abs, String(relP));
+          if (fs.existsSync(pfp)) {
+            const pBytes = fs.statSync(pfp).size;
+            if (pBytes < 14000) {
+              res.violations.push(
+                `[FACT-ART-DENSITY] Traced pose '${cid}.${pk}' (${relP}) is only ${(pBytes / 1024).toFixed(1)}KB (< 14KB VTracer cel-ink minimum; hand-coded programmer stick-SVG is forbidden)!`
+              );
+            }
+          }
+        }
       }
     }
   }

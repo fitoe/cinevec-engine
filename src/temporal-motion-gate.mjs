@@ -116,6 +116,60 @@ export function runTemporalMotionGate(prodDir) {
     }
   }
 
+  // 5. [MOTION-LIPSYNC-PROOF] (v43.2): Verify visible speaking actors actually emit live viseme / speech resonance animation!
+  let spokenCuesVerified = 0;
+  for (const v of voices) {
+    if (!v.speaker_cast_id || Number(v.duration || 0) < 0.7) continue;
+    if (!Array.isArray(v.env) || v.env.length === 0) {
+      violations.push(`[MOTION-MISSING-WAVEFORM] Spoken cue '${v.id}' (${v.speaker_cast_id}) lacks 24fps PCM envelope env[]!`);
+      continue;
+    }
+    const vStart = Number(v.start || 0);
+    const vEnd = vStart + Number(v.duration || 1);
+    const sampleFracs = [0.2, 0.38, 0.56, 0.74];
+    let speakerOnScreenCount = 0;
+    let visemeActiveCount = 0;
+    for (const frac of sampleFracs) {
+      const gt = vStart + (vEnd - vStart) * frac;
+      const sh = shots.find((s) => gt >= Number(s.start || 0) && gt < Number(s.end || 0));
+      if (!sh) continue;
+      const isInsert = Boolean(sh.svg && sh.grammar === "INSERT_ECU" && !sh.allow_ecu_actors);
+      if (isInsert) continue;
+      const isOtsHidden = (sh.grammar === "OTS_REVERSE" || sh.size === "OTS" || Boolean(sh.ots_actor)) && sh.ots_actor === v.speaker_cast_id;
+      const hasSpeakerActor = !isOtsHidden && (sh.actors || []).some((a) => a.cast_id === v.speaker_cast_id);
+      if (!hasSpeakerActor) continue;
+      speakerOnScreenCount++;
+      const lt = Math.max(0, gt - Number(sh.start || 0));
+      const { activeV, activeVoiceLevel } = sampleActiveVoiceAtTime(voices, gt, fps);
+      const ev = evaluateShotSceneLayers(sh, lt, gt, {
+        plan,
+        cast,
+        skySvgs,
+        stageSvgs,
+        contactForeSvgs,
+        foreSvgs,
+        heroMeta,
+        activeV,
+        activeVoiceLevel,
+      });
+      if (
+        /data-auto-viseme=["']1["']|_aura\)|data-flyer-beak-open|rx=["'][2-9]\.\d["']\s+ry=["'][1-9]\.\d["']\s+fill=["']#(5e1924|4f121d|8f2136)/i.test(
+          ev.actorsMarkup
+        )
+      ) {
+        visemeActiveCount++;
+      }
+    }
+    if (speakerOnScreenCount >= 2) {
+      spokenCuesVerified++;
+      if (visemeActiveCount === 0) {
+        violations.push(
+          `[MOTION-NO-LIPSYNC] Spoken cue '${v.id}' (${v.speaker_cast_id}) had speaker visible on screen across ${speakerOnScreenCount} samples, but ZERO frames rendered active lip-sync / speech resonance!`
+        );
+      }
+    }
+  }
+
   return {
     passed: violations.length === 0,
     gate: gate,
@@ -124,6 +178,7 @@ export function runTemporalMotionGate(prodDir) {
       framesEvaluated,
       internallyAnimatedShots,
       actionCloseupShotsChecked,
+      spokenCuesVerified,
     },
     violations,
   };

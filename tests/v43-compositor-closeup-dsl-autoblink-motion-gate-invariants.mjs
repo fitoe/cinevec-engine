@@ -17,6 +17,7 @@ import { runTemporalMotionGate } from "../src/temporal-motion-gate.mjs";
 import { indexSharedAssetDefs, replaceBalancedCenterGroups } from "../src/turbo-mp4-exporter.mjs";
 import { gateDirectorPlan } from "../src/studio-gates.ts";
 import { gateShotListCoverage } from "../src/preprod-breakdown.mjs";
+import { runDeterministicFactCheck } from "../src/fact-check-engine.mjs";
 
 console.log("=== @cinevec/engine v43.0 Unified Frame Compositor, Story-Agnostic Close-Up DSL & L5 Temporal Motion Gate Invariants ===");
 
@@ -160,4 +161,25 @@ const covPass = gateShotListCoverage(
 );
 assert.equal(covPass.passed, true, "gateShotListCoverage MUST ignore non-registry atmosphere nouns when registered hand-socket props are covered!");
 
-console.log("ALL v43.1 FRAME COMPOSITOR, BALANCED POOLING, KNEEL HYGIENE, PROP-ENTITY CAST & L5 TEMPORAL MOTION INVARIANTS PASSED!");
+//    (e) v43.2.0 Lip-Sync & Speaking-Entity Guards:
+//        - `FACT-LIPSYNC` MUST catch dialogue cues (`speaker_label !== NARRATOR`) that silently lost `speaker_cast_id`
+const brokenLipRes = runDeterministicFactCheck(
+  {
+    project: "broken-lip",
+    cast: { snow_white: { name: "SnowWhite", headKind: "snow_white", outfit: "bell_gown", colors: { top: "#1D468A", bottom: "#F0C44D" } } },
+    audio_tracks: { voices: [{ id: "cue_01", start: 0, duration: 3.0, speaker_cast_id: "", line: "好心的猎人，饶了我的命吧！" }] },
+    shots: [{ id: "sh01", scene: "sc01", size: "CU", type: "dialogue", start: 0, end: 3.5, actors: [{ cast_id: "snow_white", x: 640, y: 580 }] }],
+  },
+  { cues: [{ id: "cue_01", speaker: "narrator", speaker_label: "SNOW_WHITE", line: "好心的猎人，饶了我的命吧！" }] }
+);
+assert.equal(brokenLipRes.passed, false, "FACT-LIPSYNC MUST fail when a non-narrator dialogue cue has empty speaker_cast_id!");
+assert.ok(brokenLipRes.violations.some((v) => v.includes("FACT-LIPSYNC")), "Expected FACT-LIPSYNC violation on dropped speaker_cast_id!");
+
+//        - Speaking `rigType: "statue"` with `hasSpeakingMouth: true` (e.g. Magic Mirror) MUST render live viseme mouth
+const speakingMirrorSvg = renderHighCraftActorSvg({
+  x: 640, y: 600, t: 0.4, speechLevel: 0.65,
+  spec: { rigType: "statue", hasSpeakingMouth: true, lipColor: "#2ef2a8", mouthInnerColor: "#061c17", poseSvgs: { default: tracedHumanPose }, poseLandmarks: { default: lm } },
+});
+assert.ok(speakingMirrorSvg.includes(`data-auto-viseme="1"`), "Statue/Mirror with hasSpeakingMouth:true MUST animate viseme mouth when speaking!");
+
+console.log("ALL v43.2 FRAME COMPOSITOR, LIPSYNC HARD-GATE, ART-DENSITY, BALANCED POOLING & L5 TEMPORAL MOTION INVARIANTS PASSED!");
