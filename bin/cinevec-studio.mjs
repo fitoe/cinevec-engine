@@ -976,7 +976,7 @@ function cmdCheck(prodDir) {
     const checkAudioSrc = (label, src) => {
       if (!src || /^https?:|^data:/i.test(src)) return;
       const resolved = path.resolve(previewBase, src);
-      const check = validateSoundscapeAsset(resolved);
+      const check = validateSoundscapeAsset(resolved, fs);
       if (!check.valid) {
         if (check.reason === "banned_synthetic_oscillator_sfx") {
           audioViolations.push(`Banned synthetic oscillator SFX for ${label}: '${src}' — use real recorded CC0 Foley or leave sfx empty.`);
