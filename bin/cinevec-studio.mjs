@@ -563,7 +563,16 @@ export function generateDirectorEntry(prodDir, outEntryPath) {
         stageSvgs[s.id] = `<g opacity="0.88">${baseStage}</g><rect width="1280" height="720" fill="#070c18" opacity="0.16"/>${presetBeams}`;
         const otsSpec = (s.ots_actor && castMap[s.ots_actor]) || {};
         const otsActorInShot = (s.actors || []).find((a) => a.cast_id === s.ots_actor);
-        foreSvgs[s.id] = `${parallaxForeSvg}${renderOtsForegroundSilhouetteSvg(otsSpec, s.ots_side || "left", s.id, { hasSwordRuby: otsActorInShot?.hasSwordRuby })}`;
+        const coLocatedOts = Boolean(
+          otsActorInShot &&
+          (s.actors || []).some(
+            (other) =>
+              other.cast_id !== s.ots_actor &&
+              Math.abs((other.x ?? 640) - (otsActorInShot.x ?? 640)) < 90 &&
+              Math.abs((other.y ?? 550) - (otsActorInShot.y ?? 550)) < 45
+          )
+        );
+        foreSvgs[s.id] = `${parallaxForeSvg}${coLocatedOts ? "" : renderOtsForegroundSilhouetteSvg(otsSpec, s.ots_side || "left", s.id, { hasSwordRuby: otsActorInShot?.hasSwordRuby })}`;
       } else if (s.grammar === "MIRROR_POV") {
         stageSvgs[s.id] = `${baseStage}${presetBeams}`;
         foreSvgs[s.id] = `${parallaxForeSvg}${renderMirrorPovFrameSvg(s.id, resolveMoodRimColor(mood, s.grade || "emerald_mirror"))}`;
@@ -721,7 +730,12 @@ const StudioFilm: React.FC = () => {
     const isOtsShot = shot.grammar === "OTS_REVERSE" || shot.size === "OTS" || Boolean(shot.ots_actor);
     const grade = shot.grade ? GRADE_TINTS[shot.grade] : null;
     const ambientOp = (shot.grade === "night_moon" || shot.grade === "gothic_violet" || shot.grade === "forest_dusk") ? 0.22 : 0;
-    const actorsMarkup = (shot.svg && shot.grammar === "INSERT_ECU") ? "" : (shot.actors || []).filter((a: any) => !(isOtsShot && shot.ots_actor && a.cast_id === shot.ots_actor)).map((a: any) => {
+    const actorsMarkup = (shot.svg && shot.grammar === "INSERT_ECU") ? "" : (shot.actors || []).filter((a: any) => {
+      if (!(isOtsShot && shot.ots_actor && a.cast_id === shot.ots_actor)) return true;
+      // Never hide a statue/actor when their scene partner is perched right at their feet on the same pedestal!
+      const coLocated = (shot.actors || []).some((other: any) => other.cast_id !== a.cast_id && Math.abs((other.x ?? 640) - (a.x ?? 640)) < 90 && Math.abs((other.y ?? 550) - (a.y ?? 550)) < 45);
+      return coLocated;
+    }).map((a: any) => {
       const baseSpec = a.spec || cast[a.cast_id];
       if (!baseSpec) return "";
       const spec = {

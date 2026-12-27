@@ -136,14 +136,24 @@ export function buildVisualContactSheet(prodDir, opts = {}) {
     const bokeh = isCu ? `<g opacity="0.16">${renderPortraitBokehBackdropSvg(mood, `cs_${shot.id}`)}</g>` : "";
     const otsSpec = (shot.ots_actor && cast[shot.ots_actor]) || {};
     const otsActorEntry = (shot.actors || []).find((a) => a.cast_id === shot.ots_actor);
-    const otsFore = isOts
+    const isCoLocatedOts = Boolean(
+      isOts &&
+      otsActorEntry &&
+      (shot.actors || []).some(
+        (other) =>
+          other.cast_id !== shot.ots_actor &&
+          Math.abs((other.x ?? 640) - (otsActorEntry.x ?? 640)) < 90 &&
+          Math.abs((other.y ?? 550) - (otsActorEntry.y ?? 550)) < 45
+      )
+    );
+    const otsFore = isOts && !isCoLocatedOts
       ? renderOtsForegroundSilhouetteSvg(otsSpec, shot.ots_side || "left", `cs_${shot.id}`, { hasSwordRuby: otsActorEntry?.hasSwordRuby })
       : "";
 
     const actorsMarkup = (shot.svg && shot.grammar === "INSERT_ECU")
       ? ""
       : (shot.actors || [])
-          .filter((a) => !(isOts && shot.ots_actor && a.cast_id === shot.ots_actor))
+          .filter((a) => !(isOts && !isCoLocatedOts && shot.ots_actor && a.cast_id === shot.ots_actor))
           .map((a) => {
             const baseSpec = cast[a.cast_id];
             if (!baseSpec) return "";

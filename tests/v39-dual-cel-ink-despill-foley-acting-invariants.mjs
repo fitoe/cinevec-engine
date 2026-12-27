@@ -64,7 +64,7 @@ assert.equal(TRACE_PROFILES.high_craft.dualInkLayer, false, "v37 high_craft prof
       targetHeight: 240,
     });
     assert.ok(traced.inkPathCount >= 2, `Expected Dual-Channel Cel-Ink to extract fine facial ink paths, got inkPathCount=${traced.inkPathCount}`);
-    assert.ok(traced.svg.includes("#1a1110"), "Expected espresso ink paths (#1a1110) in output SVG");
+    assert.ok(traced.svg.includes("#2b1b14") && traced.svg.includes("fill-rule=\"evenodd\""), "Expected hollow cutout cartoon ink paths (#2b1b14, evenodd) in output SVG");
     assert.ok(!traced.svg.includes("#00ff00"), "Output pose SVG must contain zero #00ff00 chroma background");
     assert.ok(traced.svgKB < 45, `Expected compact Dual-Channel Cel-Ink pose < 45 KB, got ${traced.svgKB} KB`);
   } finally {

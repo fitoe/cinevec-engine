@@ -16,39 +16,42 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 
+const DEFAULT_VF_CLI_V40 = "c:\\Users\\imjzq\\Projects\\vectorfilm\\target\\release\\vectorfilm-cli-v40.exe";
 const DEFAULT_VF_CLI = "c:\\Users\\imjzq\\Projects\\vectorfilm\\target\\release\\vectorfilm-cli.exe";
 
 export const TRACE_PROFILES = {
   lean: {
     id: "lean",
-    label: "v39 双通道墨线+平涂极简混合（默认，~75-130 KB/幅，五官锐利且体积减 90%）",
+    label: "v40 丝滑卡通清线+大色块赛璐璐（默认，流畅三次贝塞尔曲线、零杂乱噪点碎线）",
     celQuantize: true,
     dualInkLayer: true,
-    colors: 18,
-    poseColors: 16,
-    partColors: 12,
-    maxDim: 490,
-    poseMaxDim: 410,
-    partMaxDim: 270,
-    inkMaxDim: 840,
-    poseInkMaxDim: 660,
-    partInkMaxDim: 420,
-    inkThreshold: 137,
-    poseInkThreshold: 138,
-    minArea: 22,
-    poseMinArea: 12,
-    partMinArea: 9,
-    simplify: 1.15,
-    inlineSimplify: 0.90,
-    lineEps: 0.75,
-    rdpEps: 1.0,
-    step: 0.5,
+    medianRadius: 2,
+    colors: 20,
+    poseColors: 18,
+    partColors: 14,
+    maxDim: 640,
+    poseMaxDim: 540,
+    partMaxDim: 320,
+    inkMaxDim: 860,
+    poseInkMaxDim: 700,
+    partInkMaxDim: 440,
+    inkDarkCeiling: 118,
+    inkContrastMin: 18,
+    minArea: 28,
+    poseMinArea: 14,
+    partMinArea: 10,
+    simplify: 0.62,
+    inlineSimplify: 0.52,
+    lineEps: 0.20,
+    rdpEps: 0.36,
+    step: 0.15,
   },
   high_craft: {
     id: "high_craft",
-    label: "v37 高精全彩水彩手绘（保留全细节水彩笔触，~800-1500 KB/幅）",
+    label: "v37 高精全彩手绘（保留全细节笔触，~800-1500 KB/幅）",
     celQuantize: false,
     dualInkLayer: false,
+    medianRadius: 0,
     colors: 36,
     poseColors: 30,
     partColors: 24,
@@ -58,8 +61,8 @@ export const TRACE_PROFILES = {
     inkMaxDim: 920,
     poseInkMaxDim: 720,
     partInkMaxDim: 480,
-    inkThreshold: 138,
-    poseInkThreshold: 137,
+    inkDarkCeiling: 118,
+    inkContrastMin: 18,
     minArea: 14,
     poseMinArea: 10,
     partMinArea: 8,
@@ -75,6 +78,8 @@ export function resolveVectorFilmCli(customPath = "") {
   const candidates = [
     customPath,
     process.env.VECTORFILM_CLI || "",
+    DEFAULT_VF_CLI_V40,
+    path.resolve(process.cwd(), "../vectorfilm/target/release/vectorfilm-cli-v40.exe"),
     DEFAULT_VF_CLI,
     path.resolve(process.cwd(), "../vectorfilm/target/release/vectorfilm-cli.exe"),
   ].filter(Boolean);
@@ -267,8 +272,8 @@ export function vectorSymbolToSvg(symbol, opts = {}) {
   const targetHeight = Number(opts.targetHeight || 112);
 
   const optCfg = isInlineFragment
-    ? { lineEps: Number(opts.lineEps ?? 0.40), rdpEps: Number(opts.rdpEps ?? 0.52), step: Number(opts.step ?? 0.2) }
-    : { lineEps: Number(opts.lineEps ?? 0.75), rdpEps: Number(opts.rdpEps ?? 1.0), step: Number(opts.step ?? 0.5) };
+    ? { lineEps: Number(opts.lineEps ?? 0.16), rdpEps: Number(opts.rdpEps ?? 0.28), step: Number(opts.step ?? 0.1) }
+    : { lineEps: Number(opts.lineEps ?? 0.20), rdpEps: Number(opts.rdpEps ?? 0.36), step: Number(opts.step ?? 0.15) };
 
   const pathEls = [];
   for (const part of parts) {
@@ -307,9 +312,10 @@ export function vectorSymbolToSvg(symbol, opts = {}) {
 }
 
 /**
- * High-Resolution Adaptive Difference-of-Gaussian Ink-Line Extractor (`extractHighResInkPaths`):
- * Extracts crisp facial features (eyes, brows, nose, lips), fingers, needles & architectural ink lines
- * at high resolution (`660-840px`), registered 0.00px identically to the Cel-Paint pass!
+ * v40.0 Smooth True-Dark-Ink Cartoon Line Extractor (`extractHighResInkPaths`):
+ * Unlike raw Difference-of-Gaussian (which hallucinated messy scratchy flecks across light clouds, cheeks & walls),
+ * this strictly gates on GENUINE dark cartoon ink pixels (`Y <= inkDarkCeiling` AND `localMean - Y >= inkContrastMin`),
+ * smooths micro-jaggies via edge-preserving `median=radius=1`, and fits flowing cubic Bézier curves!
  */
 function extractHighResInkPaths(absInRaw, vfCli, {
   id,
@@ -317,40 +323,38 @@ function extractHighResInkPaths(absInRaw, vfCli, {
   isInline,
   cropPrefix,
   inkMaxDim,
-  inkThreshold,
+  inkDarkCeiling = 118,
+  inkContrastMin = 18,
   targetHeight,
   canvasCover,
   tolerance,
-  inkColor = "#1a1110",
-  inkOpacity = 0.78,
+  inkColor = "#2b1b14",
+  inkOpacity = 0.88,
 }) {
   const uid = `ink_${id}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
   const tmpInkPng = path.join(os.tmpdir(), `cinevec_${uid}.png`);
   const tmpInkJson = path.join(os.tmpdir(), `cinevec_${uid}.symbol.json`);
+  const diffGate = 128 + Number(inkContrastMin);
 
   try {
     let fg;
     if (isInline) {
-      // Zero-drift registration trick for #00FF00 chroma-key poses & parts:
-      //   1. Compute ink lines on neutral gray carrier so green border NEVER creates a false double outline;
-      //   2. Composite the exact #00FF00 background mask back around the character silhouette (`#e6e6e6` interior + `#141010` ink),
-      //      guaranteeing `--chroma-key --bottom-pivot` computes the 100.00% IDENTICAL bounding box & foot pivot `(0,0)`!
       fg =
         `[0:v]${cropPrefix}format=rgba,split=2[raw][keysrc];` +
         `[keysrc]colorkey=0x00ff00:0.29:0.0[fg_only];` +
-        `color=c=0x9c9c9c:s=16x16[neutral_bg];[neutral_bg][fg_only]scale2ref[nbg][fg1];` +
-        `[nbg][fg1]overlay=format=auto,format=gray,lut=y='min(val,162)',split=2[ga][gb];` +
-        `[ga]gblur=sigma=2.4[gbl];[gbl][gb]blend=all_mode=grainextract,` +
-        `lut=y='if(gte(val,${inkThreshold}),20,232)',format=rgb24[ink_rgb];` +
+        `color=c=0xd8d8d8:s=16x16[neutral_bg];[neutral_bg][fg_only]scale2ref[nbg][fg1];` +
+        `[nbg][fg1]overlay=format=auto,format=gray,split=3[graw][ga][gb];` +
+        `[ga]gblur=sigma=3.0[gbl];[gbl][gb]blend=all_mode=grainextract[gdiff];` +
+        `[graw][gdiff]blend=all_expr='if(lte(A,${inkDarkCeiling})*gte(B,${diffGate}),16,236)',format=rgb24[ink_rgb];` +
         `[raw]colorkey=0x00ff00:0.29:0.0,alphaextract,format=gray[fg_mask];` +
         `[ink_rgb][fg_mask]alphamerge[masked_char];` +
         `color=c=0x00ff00:s=16x16[green_bg];[green_bg][masked_char]scale2ref[gbg][mc];` +
         `[gbg][mc]overlay=format=auto,format=rgba`;
     } else {
       fg =
-        `[0:v]${cropPrefix}format=gray,lut=y='min(val,160)',split=2[ga][gb];` +
-        `[ga]gblur=sigma=2.5[gbl];[gbl][gb]blend=all_mode=grainextract,` +
-        `lut=y='if(gte(val,${inkThreshold}),20,255)',format=rgba`;
+        `[0:v]${cropPrefix}format=gray,split=3[graw][ga][gb];` +
+        `[ga]gblur=sigma=3.2[gbl];[gbl][gb]blend=all_mode=grainextract[gdiff];` +
+        `[graw][gdiff]blend=all_expr='if(lte(A,${inkDarkCeiling})*gte(B,${diffGate}),16,255)',format=rgba`;
     }
 
     const conv = spawnSync("ffmpeg", ["-v", "error", "-y", "-i", absInRaw, "-lavfi", fg, "-frames:v", "1", tmpInkPng], {
@@ -362,10 +366,11 @@ function extractHighResInkPaths(absInRaw, vfCli, {
     const args = [
       "trace-image",
       "--id", `${id}_ink`,
+      "--cutout",
       "--colors", isInline ? "4" : "2",
       "--max-dim", String(inkMaxDim),
-      "--simplify", isInline ? "0.68" : "0.75",
-      "--min-area", isInline ? "4" : "6",
+      "--simplify", isInline ? "0.42" : "0.52",
+      "--min-area", isInline ? "3" : "14",
       "--tolerance", String(tolerance),
       "--out", tmpInkJson,
     ];
@@ -381,8 +386,8 @@ function extractHighResInkPaths(absInRaw, vfCli, {
 
     const sym = JSON.parse(fs.readFileSync(tmpInkJson, "utf8"));
     const optCfg = isInline
-      ? { lineEps: 0.28, rdpEps: 0.36, step: 0.2 }
-      : { lineEps: 0.44, rdpEps: 0.56, step: 0.3 };
+      ? { lineEps: 0.14, rdpEps: 0.24, step: 0.1 }
+      : { lineEps: 0.18, rdpEps: 0.30, step: 0.15 };
 
     const inkEls = [];
     for (const part of sym.parts || []) {
@@ -391,12 +396,11 @@ function extractHighResInkPaths(absInRaw, vfCli, {
       const [r, g, b, a = 255] = extractRawColor(part);
       if (a < 20) continue;
       if (isChromaGreenColor(r, g, b)) continue;
-      // Keep ONLY the dark ink paths (discard the light `#e8e8e8` / `#ffffff` carrier regions!)
       if (r < 95 && g < 95 && b < 95) {
         let d = optimizeSvgPathD(rawD, optCfg);
         if (!d || d.length < 6) continue;
         if (kind === "part_top") d = shiftSvgPathY(d, targetHeight);
-        inkEls.push(`<path d="${d}" fill="${inkColor}" fill-opacity="${inkOpacity}"/>`);
+        inkEls.push(`<path d="${d}" fill="${inkColor}" fill-rule="evenodd" fill-opacity="${inkOpacity}"/>`);
       }
     }
     return inkEls;
@@ -442,11 +446,13 @@ export function tracePngToPureVectorSvg(inputImagePath, outSvgPath, opts = {}) {
   const celQuantize = !preserveAccents && (opts.celQuantize !== undefined ? Boolean(opts.celQuantize) : prof.celQuantize);
   const ffArgs = ["-v", "error", "-y", "-i", absInRaw];
   if (celQuantize) {
-    // Use `stats_mode=diff` + 26-32 colors so small high-contrast accents (gold thread, red throat, candle flame) get dedicated palette slots!
-    const fg = `[0:v]${cropPrefix}hqdn3d=7:5:10:8,split[s0][s1];[s0]palettegen=max_colors=${paletteColors}:stats_mode=diff[p];[s1][p]paletteuse=dither=none`;
+    // Edge-preserving `median=radius=2` melts away brush speckles/noise while keeping cartoon outlines razor-smooth!
+    const medFilter = prof.medianRadius && !isInline ? `median=radius=${prof.medianRadius},` : (isInline ? "median=radius=1," : "");
+    const fg = `[0:v]${cropPrefix}${medFilter}hqdn3d=6:5:8:6,split[s0][s1];[s0]palettegen=max_colors=${paletteColors}:stats_mode=diff[p];[s1][p]paletteuse=dither=none`;
     ffArgs.push("-lavfi", fg, tmpPng);
   } else {
-    const vf = `${cropPrefix}${opts.denoise === false ? "null" : "hqdn3d=5:4:7:6"}`;
+    const medFilter = isInline ? "median=radius=1," : "median=radius=2,";
+    const vf = `${cropPrefix}${opts.denoise === false ? "null" : `${medFilter}hqdn3d=5:4:7:6`}`;
     ffArgs.push("-vf", vf, tmpPng);
   }
 
@@ -489,12 +495,13 @@ export function tracePngToPureVectorSvg(inputImagePath, outSvgPath, opts = {}) {
           isInline,
           cropPrefix,
           inkMaxDim: Number(opts.inkMaxDim ?? (isPart ? prof.partInkMaxDim : kind === "pose" ? prof.poseInkMaxDim : prof.inkMaxDim)),
-          inkThreshold: Number(opts.inkThreshold ?? (isInline ? prof.poseInkThreshold : prof.inkThreshold)),
+          inkDarkCeiling: Number(opts.inkDarkCeiling ?? prof.inkDarkCeiling ?? 74),
+          inkContrastMin: Number(opts.inkContrastMin ?? prof.inkContrastMin ?? 14),
           targetHeight,
           canvasCover: opts.canvasCover || "1280x720",
           tolerance,
-          inkColor: opts.inkColor || "#1a1110",
-          inkOpacity: Number(opts.inkOpacity ?? 0.76),
+          inkColor: opts.inkColor || "#2b1b14",
+          inkOpacity: Number(opts.inkOpacity ?? 0.88),
         })
       : [];
 

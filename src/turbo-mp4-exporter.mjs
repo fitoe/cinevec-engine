@@ -166,7 +166,16 @@ export function loadTurboFilmContext(prodDir) {
       if (s.grammar === "OTS_REVERSE" || s.size === "OTS") {
         const otsSpec = (s.ots_actor && plan.cast?.[s.ots_actor]) || {};
         const otsActor = (s.actors || []).find((a) => a.cast_id === s.ots_actor);
-        foreSvgs[s.id] = `${foreSvgs[s.id] || ""}${renderOtsForegroundSilhouetteSvg(otsSpec, s.ots_side || "left", s.id, { hasSwordRuby: otsActor?.hasSwordRuby })}`;
+        const coLocatedOts = Boolean(
+          otsActor &&
+          (s.actors || []).some(
+            (other) =>
+              other.cast_id !== s.ots_actor &&
+              Math.abs((other.x ?? 640) - (otsActor.x ?? 640)) < 90 &&
+              Math.abs((other.y ?? 550) - (otsActor.y ?? 550)) < 45
+          )
+        );
+        foreSvgs[s.id] = `${foreSvgs[s.id] || ""}${coLocatedOts ? "" : renderOtsForegroundSilhouetteSvg(otsSpec, s.ots_side || "left", s.id, { hasSwordRuby: otsActor?.hasSwordRuby })}`;
       } else if (s.grammar === "PORTRAIT_CU" || (s.size === "CU" && !isInsert)) {
         const mood = s.mood || resolveMoodKey(s.stage_preset || "", s.stage_id || "", s.atmosphere || "");
         stageSvgs[s.id] = `${stageSvgs[s.id] || ""}<g opacity="0.16">${renderPortraitBokehBackdropSvg(mood, s.id)}</g>`;
@@ -292,7 +301,11 @@ export function renderTurboFrameSvg(ctx, frameIdx, fps = 24) {
       shot.svg && shot.grammar === "INSERT_ECU"
         ? ""
         : (shot.actors || [])
-            .filter((a) => !(isOts && shot.ots_actor && a.cast_id === shot.ots_actor))
+            .filter((a) => {
+              if (!(isOts && shot.ots_actor && a.cast_id === shot.ots_actor)) return true;
+              const coLocated = (shot.actors || []).some((other) => other.cast_id !== a.cast_id && Math.abs((other.x ?? 640) - (a.x ?? 640)) < 90 && Math.abs((other.y ?? 550) - (a.y ?? 550)) < 45);
+              return coLocated;
+            })
             .map((a) => {
               const baseSpec = a.spec || cast[a.cast_id];
               if (!baseSpec) return "";
