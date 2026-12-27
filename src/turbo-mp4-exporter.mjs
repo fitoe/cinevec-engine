@@ -351,7 +351,8 @@ export function renderTurboFrameSvg(ctx, frameIdx, fps = 24) {
     const clipId = `wclip_${shot.id}`;
     const otsForeTransform = `translate(${(-cam.tx * 0.45).toFixed(1)},${(-cam.ty * 0.35).toFixed(1)})`;
     const flashOp = shot.flash_color && localT < 0.24 ? (1 - localT / 0.24) * 0.42 : 0;
-    const blackFadeIn = shot.fade_in_black && localT < shot.fade_in_black ? 1 - clamp01(localT / shot.fade_in_black) : 0;
+    const fadeInMax = Number(shot.start || 0) <= 0.05 ? 0.28 : 1.0;
+    const blackFadeIn = shot.fade_in_black && localT < shot.fade_in_black ? fadeInMax * (1 - clamp01(localT / shot.fade_in_black)) : 0;
     const blackFadeOut = shot.fade_out_black && dur - localT < shot.fade_out_black ? 1 - clamp01((dur - localT) / shot.fade_out_black) : 0;
     const blackMask = Math.max(blackFadeIn, blackFadeOut);
 

@@ -83,7 +83,9 @@ await build({
 });
 console.log(`[cinevec-preview] Built show UI bundle in ${Date.now() - t0}ms`);
 
-const INDEX_HTML = (standalone = false, inlineScript = "", inlineAudioJson = "", defaultEp = "", inlineVectorBankJson = "") => `<!doctype html>
+const BUILD_ID = Date.now().toString(36);
+
+const INDEX_HTML = (standalone = false, inlineScript = "", inlineAudioJson = "", defaultEp = "", inlineVectorBankJson = "", hasExternalBank = false) => `<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
@@ -119,7 +121,7 @@ ${inlineVectorBankJson ? `window.__INLINE_VECTOR_BANK__=${inlineVectorBankJson};
 </head>
 <body>
   <div id="root"></div>
-  ${standalone ? `<script>${inlineScript}</script>` : `<script src="./director-app.js"></script>`}
+  ${standalone ? `<script>${inlineScript}</script>` : `${hasExternalBank ? `<script src="./vector-asset-bank.js?v=${BUILD_ID}"></script>\n  ` : ""}<script src="./director-app.js?v=${BUILD_ID}"></script>`}
 </body>
 </html>`;
 
@@ -434,13 +436,37 @@ const server = http.createServer((req, res) => {
   }
 
   if (pathname === "/" || pathname === "/index.html") {
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(INDEX_HTML(false));
+    const hasBank = fs.existsSync(path.join(PUBLIC_DIR, "vector-asset-bank.json"));
+    res.writeHead(200, {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store, no-cache, must-revalidate",
+    });
+    res.end(INDEX_HTML(false, "", "", "", "", hasBank));
     return;
   }
   if (pathname === "/director-app.js") {
-    res.writeHead(200, { "Content-Type": "application/javascript; charset=utf-8" });
+    res.writeHead(200, {
+      "Content-Type": "application/javascript; charset=utf-8",
+      "Cache-Control": "no-store, no-cache, must-revalidate",
+    });
     fs.createReadStream(bundlePath).pipe(res);
+    return;
+  }
+  if (pathname === "/vector-asset-bank.js") {
+    const bankFp = path.join(PUBLIC_DIR, "vector-asset-bank.json");
+    res.writeHead(200, {
+      "Content-Type": "application/javascript; charset=utf-8",
+      "Cache-Control": "no-store, no-cache, must-revalidate",
+      "Access-Control-Allow-Origin": "*",
+    });
+    if (fs.existsSync(bankFp)) {
+      res.write("window.__INLINE_VECTOR_BANK__ = ");
+      const s = fs.createReadStream(bankFp);
+      s.on("end", () => res.end(";\n"));
+      s.pipe(res, { end: false });
+    } else {
+      res.end("window.__INLINE_VECTOR_BANK__ = null;\n");
+    }
     return;
   }
 
@@ -471,6 +497,7 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, {
       "Content-Type": contentType,
       "Access-Control-Allow-Origin": "*",
+      "Cache-Control": ext === ".json" ? "no-store, no-cache, must-revalidate" : "public, max-age=60",
       "Accept-Ranges": "bytes",
       "Content-Length": stat.size,
     });

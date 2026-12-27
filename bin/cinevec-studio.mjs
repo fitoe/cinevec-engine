@@ -642,20 +642,26 @@ function renderAtmosphereSvg(kind: string, t: number): string {
 }
 
 const StudioFilm: React.FC = () => {
-  const [bank, setBank] = useState<VectorAssetBank>(() => __CACHED_BANK__ || EMPTY_BANK);
+  const [bank, setBank] = useState<VectorAssetBank>(() => __CACHED_BANK__ || (globalThis as any).__INLINE_VECTOR_BANK__ || EMPTY_BANK);
   useEffect(() => {
-    if (__CACHED_BANK__) return;
-    const handle = delayRender("Loading CineVec external pure-vector asset bank");
-    fetch("/vector-asset-bank.json")
+    const preloaded = __CACHED_BANK__ || (globalThis as any).__INLINE_VECTOR_BANK__;
+    if (preloaded) {
+      __CACHED_BANK__ = preloaded;
+      if (bank === EMPTY_BANK) setBank(preloaded);
+      return;
+    }
+    const isHeadlessRender = typeof window !== "undefined" && Boolean((window as any).remotion_isBuilding || (window as any).remotion_puppeteer);
+    const handle = isHeadlessRender ? delayRender("Loading CineVec external pure-vector asset bank") : null;
+    fetch("/vector-asset-bank.json", { cache: "no-store" })
       .then((r) => r.json())
       .then((data: VectorAssetBank) => {
         __CACHED_BANK__ = data;
         setBank(data);
-        continueRender(handle);
+        if (handle !== null) continueRender(handle);
       })
       .catch(() => {
         __CACHED_BANK__ = EMPTY_BANK;
-        continueRender(handle);
+        if (handle !== null) continueRender(handle);
       });
   }, []);
   const SHARED_ASSET_DEFS = bank.sharedDefs;
@@ -747,7 +753,8 @@ const StudioFilm: React.FC = () => {
     const otsForeTransform = \`translate(\${(-cam.tx * 0.45).toFixed(1)},\${(-cam.ty * 0.35).toFixed(1)})\`;
     const mirrorPulseOp = shot.mirror_pulse ? (0.13 + 0.11 * Math.sin(t * 4.5)) : 0;
     const flashOp = shot.flash_color && localT < 0.24 ? (1 - localT / 0.24) * 0.42 : 0;
-    const blackFadeIn = shot.fade_in_black && localT < shot.fade_in_black ? 1 - clamp01(localT / shot.fade_in_black) : 0;
+    const fadeInMax = (Number(shot.start || 0) <= 0.05) ? 0.28 : 1.0;
+    const blackFadeIn = shot.fade_in_black && localT < shot.fade_in_black ? fadeInMax * (1 - clamp01(localT / shot.fade_in_black)) : 0;
     const blackFadeOut = shot.fade_out_black && (dur - localT) < shot.fade_out_black ? 1 - clamp01((dur - localT) / shot.fade_out_black) : 0;
     const blackMask = Math.max(blackFadeIn, blackFadeOut);
 

@@ -1870,6 +1870,15 @@ export function renderTracedPoseActorSvg({
     const resOp = speechLevel > 0.05 ? (0.14 + speechLevel * 0.24) : (0.05 + 0.03 * Math.sin(t * 2.0));
     statueFxSvg += `<defs><radialGradient id="${uid}_aura" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#ffe899" stop-opacity="${resOp.toFixed(2)}"/><stop offset="100%" stop-color="#ffe899" stop-opacity="0"/></radialGradient></defs>
       <circle cx="0" cy="-152" r="96" fill="url(#${uid}_aura)"/>`;
+    if (spec.hasSapphires !== false && Array.isArray(spec.sapphireAnchors)) {
+      for (const [ex, ey, er = 2.0] of spec.sapphireAnchors) {
+        statueFxSvg += `<g transform="translate(${ex}, ${ey})">
+          <path d="M ${(-er * 1.45).toFixed(1)},0 Q 0,${(-er * 1.35).toFixed(1)} ${(er * 1.45).toFixed(1)},0" fill="none" stroke="#1a1110" stroke-width="0.95" stroke-linecap="round"/>
+          <ellipse cx="0" cy="0.2" rx="${(er * 1.15).toFixed(1)}" ry="${(er * 0.95).toFixed(1)}" fill="#1d63dc" stroke="#0d295e" stroke-width="0.65"/>
+          <circle cx="${(-er * 0.35).toFixed(1)}" cy="${(-er * 0.25).toFixed(1)}" r="${(er * 0.38).toFixed(1)}" fill="#bfe4ff"/>
+        </g>`;
+      }
+    }
     if (isWeeping) {
       const tearPts = spec.tearAnchors || [[-11, -200], [6, -199]];
       tearPts.forEach(([tx0, ty0], idx) => {

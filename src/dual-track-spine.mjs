@@ -273,7 +273,7 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
 
   const shots = [];
   const voices = [];
-  const sfx = [...(castStages.audio?.sfx || []), ...(visualPlan.global_foley || [])];
+  const sfx = [];
 
   let cursor = 0;
   let shotSeq = 1;
@@ -547,8 +547,8 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
       }
     });
 
-    // Merge declarative `castStages.audio.sfx` cues (supporting either `shot_id` + `offset` or absolute `start`)
-    for (const csfx of castStages.audio?.sfx || []) {
+    // Merge declarative `castStages.audio.sfx` & `visualPlan.global_foley` cues (supporting either `shot_id` + `offset` or absolute `start`)
+    for (const csfx of [...(castStages.audio?.sfx || []), ...(visualPlan.global_foley || [])]) {
       if (!csfx?.src) continue;
       let startSec = Number(csfx.start ?? 0);
       let refDur = 2.0;
@@ -556,14 +556,15 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
         const hostShot = shots.find((s) => s.id === csfx.shot_id);
         if (hostShot) {
           startSec = hostShot.start + Number(csfx.offset || 0);
-          refDur = hostShot.duration;
+          refDur = Math.max(0.5, Number(hostShot.end - hostShot.start));
         }
       }
+      const durVal = Number(csfx.duration);
       sfx.push({
         id: csfx.id || `sfx_cs_${sfx.length + 1}`,
         src: csfx.src,
-        start: round2(Math.max(0, startSec)),
-        duration: Number(csfx.duration || Math.min(refDur + 0.8, 4.2)),
+        start: round2(Math.max(0, Number.isFinite(startSec) ? startSec : 0)),
+        duration: Number.isFinite(durVal) && durVal > 0 ? durVal : round2(Math.min(refDur + 0.8, 4.2)),
         volume: Number(csfx.volume ?? 0.22),
       });
     }
@@ -671,6 +672,27 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
   if (visualPlan.closing_shot && Number(visualPlan.closing_shot.duration || 0) >= 1.5) {
     const lastScene = spine.cues.at(-1)?.scene || "sc01";
     emitShot(visualPlan.closing_shot, lastScene, round2(Number(visualPlan.closing_shot.duration)), "");
+  }
+
+  for (const csfx of [...(castStages.audio?.sfx || []), ...(visualPlan.global_foley || [])]) {
+    if (!csfx?.src) continue;
+    let startSec = Number(csfx.start ?? 0);
+    let refDur = 2.0;
+    if (csfx.shot_id) {
+      const hostShot = shots.find((s) => s.id === csfx.shot_id);
+      if (hostShot) {
+        startSec = hostShot.start + Number(csfx.offset || 0);
+        refDur = Math.max(0.5, Number(hostShot.end - hostShot.start));
+      }
+    }
+    const durVal = Number(csfx.duration);
+    sfx.push({
+      id: csfx.id || `sfx_cs_${sfx.length + 1}`,
+      src: csfx.src,
+      start: round2(Math.max(0, Number.isFinite(startSec) ? startSec : 0)),
+      duration: Number.isFinite(durVal) && durVal > 0 ? durVal : round2(Math.min(refDur + 0.8, 4.2)),
+      volume: Number(csfx.volume ?? 0.22),
+    });
   }
 
   return {
