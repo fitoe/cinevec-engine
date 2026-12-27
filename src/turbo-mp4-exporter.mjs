@@ -549,16 +549,26 @@ export async function exportTurboMp4(prodDir, outMp4Path, opts = {}) {
   ]);
 
   try {
-    const lenBuf = Buffer.allocUnsafe(4);
     for (let f = 0; f < totalFrames; f++) {
-      if (cancelHandle.cancelled) break;
+      if (cancelHandle.cancelled || rustProc.stdin.destroyed || rustProc.stdin.writableEnded) break;
       const svgStr = renderTurboFrameSvg(ctx, f, fps);
-      const svgBytes = Buffer.from(svgStr, "utf8");
-      lenBuf.writeUInt32LE(svgBytes.length, 0);
-      const ok1 = rustProc.stdin.write(lenBuf);
-      const ok2 = rustProc.stdin.write(svgBytes);
-      if (!ok1 || !ok2) {
-        await new Promise((r) => rustProc.stdin.once("drain", r));
+      const svgByteLen = Buffer.byteLength(svgStr, "utf8");
+      // Allocate an immutable per-frame packet (4-byte LE length + UTF-8 SVG payload) so queued writes never overwrite lenBuf!
+      const packet = Buffer.allocUnsafe(4 + svgByteLen);
+      packet.writeUInt32LE(svgByteLen, 0);
+      packet.write(svgStr, 4, svgByteLen, "utf8");
+      if (!rustProc.stdin.write(packet)) {
+        await new Promise((r) => {
+          const done = () => {
+            rustProc.stdin.off("drain", done);
+            rustProc.stdin.off("close", done);
+            rustProc.stdin.off("error", done);
+            r();
+          };
+          rustProc.stdin.once("drain", done);
+          rustProc.stdin.once("close", done);
+          rustProc.stdin.once("error", done);
+        });
       }
     }
     if (!cancelHandle.cancelled) {
