@@ -112,6 +112,49 @@ export function probeAudioDurationSec(filePath) {
   return null;
 }
 
+/**
+ * v34.0 Real 24fps PCM Waveform Amplitude Envelope Extractor (`probeAudioEnvelope24fps`):
+ * Decodes mono PCM via `ffmpeg` and computes per-frame normalized RMS loudness with a speech noise-gate
+ * (`< 0.11 -> 0`) so character mouths/beaks/auras lock to actual spoken syllables and close on pauses!
+ */
+export function probeAudioEnvelope24fps(filePath, fps = 24) {
+  if (!filePath || !fs.existsSync(filePath)) return null;
+  try {
+    const sampleRate = Math.max(800, Math.round(fps * 100));
+    const res = spawnSync(
+      "ffmpeg",
+      ["-v", "error", "-i", filePath, "-ac", "1", "-ar", String(sampleRate), "-f", "s16le", "-"],
+      { maxBuffer: 16 * 1024 * 1024, timeout: 8000 }
+    );
+    if (res.status !== 0 || !res.stdout || res.stdout.length < 4) return null;
+    const pcm = res.stdout;
+    const totalSamples = Math.floor(pcm.length / 2);
+    const samplesPerFrame = Math.max(1, Math.floor(sampleRate / fps));
+    const frameCount = Math.ceil(totalSamples / samplesPerFrame);
+    const rawRms = [];
+    let maxRms = 1e-4;
+    for (let f = 0; f < frameCount; f++) {
+      const s0 = f * samplesPerFrame;
+      const s1 = Math.min(totalSamples, s0 + samplesPerFrame);
+      let sumSq = 0;
+      const n = Math.max(1, s1 - s0);
+      for (let i = s0; i < s1; i++) {
+        const sample = pcm.readInt16LE(i * 2) / 32768;
+        sumSq += sample * sample;
+      }
+      const rms = Math.sqrt(sumSq / n);
+      rawRms.push(rms);
+      if (rms > maxRms) maxRms = rms;
+    }
+    return rawRms.map((val) => {
+      const norm = Math.pow(Math.min(1, val / maxRms), 0.72);
+      return norm < 0.11 ? 0 : +norm.toFixed(2);
+    });
+  } catch {
+    return null;
+  }
+}
+
 function runEdgeTts(text, voice, outPath) {
   const res = spawnSync(
     "edge-tts",

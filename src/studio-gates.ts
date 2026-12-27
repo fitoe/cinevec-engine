@@ -205,8 +205,12 @@ export function gateDirectorPlan(plan: DirectorPlanSpec): GateResult {
               xs.push(a.x);
             }
           }
-          if (!isFlyer && typeof a.y === "number" && (s.size === "WS" || s.size === "MS") && (a.y < 430 || a.y > 635)) {
-            violations.push(`Shot ${s.id} (${s.size}) places full-body actor at unnatural ground y=${a.y} (expected 430..635).`);
+          const stageKey = (s as any).stage_plate || s.stage_id || "";
+          const stageGroundY = Number((plan as any).stages?.[stageKey]?.ground_y);
+          const minGroundY = Number.isFinite(stageGroundY) ? Math.min(430, stageGroundY - 24) : 430;
+          const maxGroundY = Number.isFinite(stageGroundY) ? Math.min(695, Math.max(635, stageGroundY + 28)) : 635;
+          if (!isFlyer && typeof a.y === "number" && (s.size === "WS" || s.size === "MS") && (a.y < minGroundY || a.y > maxGroundY)) {
+            violations.push(`Shot ${s.id} (${s.size}) places full-body actor at unnatural ground y=${a.y} (expected ${minGroundY}..${maxGroundY}).`);
           }
         }
       }

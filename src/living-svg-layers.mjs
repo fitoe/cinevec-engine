@@ -103,3 +103,85 @@ export function animateLivingSvgLayers(svgMarkup, t = 0, cam = { tx: 0, ty: 0 })
     return `<g${updated}>`;
   });
 }
+
+/**
+ * Re-prefix all internal `id="..."`, `url(#...)`, and `href="#..."` references inside an SVG fragment
+ * so foreground & background fragments extracted from the same stage file never collide in the live DOM.
+ */
+export function scopeSvgFragmentIds(svgMarkup, prefix) {
+  if (!svgMarkup || !prefix) return svgMarkup;
+  const ids = new Set();
+  svgMarkup.replace(/\bid=["']([^"']+)["']/g, (_, id) => {
+    ids.add(id);
+    return _;
+  });
+  let out = svgMarkup;
+  for (const id of ids) {
+    const scoped = `${prefix}_${id}`;
+    out = out
+      .replace(new RegExp(`\\bid=["']${id}["']`, "g"), `id="${scoped}"`)
+      .replace(new RegExp(`url\\(#${id}\\)`, "g"), `url(#${scoped})`)
+      .replace(new RegExp(`href=["']#${id}["']`, "g"), `href="#${scoped}"`);
+  }
+  return out;
+}
+
+/**
+ * v34.0 2.5D Scene-Graph Z-Splitter (`data-layer="foreground"`):
+ * Automatically extracts balanced `<g ... data-layer="foreground" ...>...</g>` groups from any stage SVG
+ * into `foreSvg` (rendered in front of midground `actorsMarkup` with 2.5D foreground camera parallax),
+ * while preserving & re-scoping `<defs>...</defs>` so every gradient/pattern resolves without duplicate IDs!
+ */
+export function splitStageForegroundSvg(svgMarkup, shotId = "sh") {
+  if (!svgMarkup || !/data-layer=["']foreground["']/i.test(svgMarkup)) {
+    return { bgSvg: svgMarkup || "", foreSvg: "" };
+  }
+
+  const defsBlocks = (svgMarkup.match(/<defs\b[^>]*>[\s\S]*?<\/defs>/gi) || []).join("");
+  const tagRe = /<\/?g\b[^>]*>/gi;
+  const ranges = [];
+  let fgStart = -1;
+  let fgDepth = 0;
+  let m;
+
+  while ((m = tagRe.exec(svgMarkup)) !== null) {
+    const tag = m[0];
+    const isClose = tag.startsWith("</");
+    const isSelfClosing = !isClose && /\/>\s*$/.test(tag);
+
+    if (fgStart === -1) {
+      if (!isClose && !isSelfClosing && /\bdata-layer=["']foreground["']/i.test(tag)) {
+        fgStart = m.index;
+        fgDepth = 1;
+      }
+    } else {
+      if (isClose) {
+        fgDepth--;
+        if (fgDepth === 0) {
+          ranges.push([fgStart, m.index + tag.length]);
+          fgStart = -1;
+        }
+      } else if (!isSelfClosing) {
+        fgDepth++;
+      }
+    }
+  }
+
+  if (ranges.length === 0) {
+    return { bgSvg: svgMarkup, foreSvg: "" };
+  }
+
+  let bgSvg = "";
+  let lastIdx = 0;
+  const fgGroups = [];
+  for (const [s, e] of ranges) {
+    bgSvg += svgMarkup.slice(lastIdx, s);
+    fgGroups.push(svgMarkup.slice(s, e));
+    lastIdx = e;
+  }
+  bgSvg += svgMarkup.slice(lastIdx);
+
+  const rawFore = `<svg viewBox="0 0 1280 720" width="1280" height="720" overflow="visible">${defsBlocks}${fgGroups.join("")}</svg>`;
+  const foreSvg = scopeSvgFragmentIds(rawFore, `fg_${shotId}`);
+  return { bgSvg, foreSvg };
+}

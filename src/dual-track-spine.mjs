@@ -18,7 +18,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { parseFountain, splitIntoSubtitleSentences } from "./fountain-script-engine.mjs";
-import { buildVoiceCastingMap, probeAudioDurationSec } from "./audio-first-sync.mjs";
+import { buildVoiceCastingMap, probeAudioDurationSec, probeAudioEnvelope24fps } from "./audio-first-sync.mjs";
 import { resolveMoodKey } from "./shot-grammar-engine.mjs";
 import { normalizeActorSpec, normalizeAction } from "./flat-vector-runtime.mjs";
 
@@ -154,7 +154,7 @@ export function buildLockedAudioSpine(prodDir, opts = {}) {
           duration = round2(Math.max(1.8, Math.min(6.8, cjk * 0.23 + words * 0.36 + 0.55)));
         }
 
-        cues.push({
+        const cueObj = {
           id,
           scene: sceneId,
           scene_heading: sc.heading,
@@ -166,7 +166,13 @@ export function buildLockedAudioSpine(prodDir, opts = {}) {
           text_hash,
           src: relSrc,
           duration: round2(duration),
-        });
+        };
+        if (!dryRun && speakerId !== "narrator" && fs.existsSync(absMp3)) {
+          const cachedEnv = !needsSynth && Array.isArray(cached?.env) && cached.env.length > 0 ? cached.env : null;
+          const env = cachedEnv || probeAudioEnvelope24fps(absMp3, 24);
+          if (Array.isArray(env) && env.length > 0) cueObj.env = env;
+        }
+        cues.push(cueObj);
       }
     }
   });
@@ -241,21 +247,38 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
   let cursor = 0;
   let shotSeq = 1;
 
-  const normalizeActors = (rawActors, fallbackSpeaker) => {
+  const normalizeActors = (rawActors, fallbackSpeaker, stageSpec = {}) => {
     const list = Array.isArray(rawActors) ? rawActors : [];
     const valid = list.filter((a) => a && castIds.has(a.cast_id || a.id));
+    const stageGroundY = Number.isFinite(stageSpec.ground_y) ? Number(stageSpec.ground_y) : null;
+    const stageActorScale = Number.isFinite(stageSpec.actor_scale) ? Number(stageSpec.actor_scale) : null;
     return valid.map((a, idx) => {
       const cast_id = a.cast_id || a.id;
+      const castSpec = cast[cast_id] || {};
+      const rigType = a.rigType || castSpec.rigType || "humanoid";
       const defaultX = valid.length === 1 ? 560 : idx === 0 ? 430 : 850;
       const x = Number.isFinite(a.x) ? a.x : defaultX;
       const facing = a.facing === -1 || a.facing === "left" ? -1 : a.facing === 1 || a.facing === "right" ? 1 : (x <= 640 ? 1 : -1);
       const firstBeat = Array.isArray(a.acting_beats) && a.acting_beats.length > 0 ? a.acting_beats[0] : null;
       const action = normalizeAction(a.action || firstBeat?.action || (cast_id === fallbackSpeaker ? "talk" : "idle"));
+
+      let y = Number.isFinite(a.y) ? a.y : (stageGroundY ?? 575);
+      if (stageGroundY !== null && stageSpec.snap_ground && !a.lock_y) {
+        if (rigType !== "flyer") {
+          y = stageGroundY;
+        } else if (action === "perch" || action === "shiver") {
+          y = stageGroundY - 1;
+        }
+      }
+      const scale = Number.isFinite(a.scale)
+        ? (stageActorScale !== null && stageSpec.scale_mode === "anchor" ? round2(a.scale * stageActorScale) : a.scale)
+        : (stageActorScale ?? 1.05);
+
       const out = {
         cast_id,
         x,
-        y: Number.isFinite(a.y) ? a.y : 575,
-        scale: Number.isFinite(a.scale) ? a.scale : 1.05,
+        y,
+        scale,
         view: a.view || (action === "walk" || action === "run" ? "side" : "three_quarter"),
         facing,
         action,
@@ -275,9 +298,18 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
         }));
       }
       if (Number.isFinite(a.toX)) out.toX = a.toX;
-      if (Number.isFinite(a.toY)) out.toY = a.toY;
+      if (Number.isFinite(a.toY)) {
+        out.toY = (stageGroundY !== null && stageSpec.snap_ground && rigType === "flyer" && action === "land" && !a.lock_y)
+          ? stageGroundY - 1
+          : a.toY;
+      }
       if (Number.isFinite(a.arcY)) out.arcY = a.arcY;
-      if (a.rigType || cast[cast_id]?.rigType) out.rigType = a.rigType || cast[cast_id].rigType;
+      if (rigType) out.rigType = rigType;
+      if (a.hasPedestal !== undefined) {
+        out.hasPedestal = Boolean(a.hasPedestal);
+      } else if (rigType === "statue" && stageSpec.has_pedestal) {
+        out.hasPedestal = false;
+      }
       if (a.hasSwordRuby !== undefined) out.hasSwordRuby = Boolean(a.hasSwordRuby);
       if (a.hasSapphires !== undefined) out.hasSapphires = Boolean(a.hasSapphires);
       if (a.weeping !== undefined) out.weeping = Boolean(a.weeping);
@@ -290,8 +322,8 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
     const end = round2(cursor + dur);
     cursor = end;
     const id = `sh${String(shotSeq++).padStart(2, "0")}`;
-    const stage_id = spec.stage_id || defaultStageId;
-    const stageSpec = stages[stage_id] || {};
+    const stage_id = spec.stage_plate || spec.stage_id || defaultStageId;
+    const stageSpec = stages[spec.stage_plate] || stages[spec.stage_id] || stages[stage_id] || {};
     const atmosphere = spec.atmosphere || stageSpec.atmosphere || "none";
     const isInterior = spec.interior !== undefined
       ? Boolean(spec.interior)
@@ -314,7 +346,7 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
     );
     const actors = (grammar === "ESTABLISHING_WIDE" && (size === "EWS" || size === "BROLL")) || grammar === "INSERT_ECU"
       ? []
-      : normalizeActors(spec.actors, spec.speaker || "");
+      : normalizeActors(spec.actors, spec.speaker || "", stageSpec);
     const focusActor = actors[0];
     const twoMidX = actors.length === 2 && size === "MCU" ? Math.round((actors[0].x + actors[1].x) / 2) : null;
 
@@ -396,6 +428,7 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
         duration: cue.duration,
         speaker_cast_id: cue.speaker === "narrator" ? "" : cue.speaker,
         line: cue.line,
+        ...(Array.isArray(cue.env) && cue.env.length > 0 ? { env: cue.env } : {}),
       });
       cueWin.set(cue.id, { ...cue, start: vStart, end: vEnd });
       const postGap = Number(breathMap[cue.id] ?? defaultGap);
@@ -522,6 +555,7 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
       duration: cue.duration,
       speaker_cast_id: cue.speaker === "narrator" ? "" : cue.speaker,
       line: cue.line,
+      ...(Array.isArray(cue.env) && cue.env.length > 0 ? { env: cue.env } : {}),
     });
 
     for (const f of ch.foley || []) {

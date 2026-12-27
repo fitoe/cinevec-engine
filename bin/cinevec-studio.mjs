@@ -45,7 +45,8 @@ import { compileStoryIrToDirectorPlan } from "../src/story-ir-compiler.mjs";
 import { resolveRoleModel, describeModelRoutingTable } from "../src/studio-model-tiers.mjs";
 import { createCreativeBibleTemplate, loadAndGateCreativeBible, approveCreativeBible } from "../src/creative-bible.mjs";
 import { validateSoundscapeAsset } from "../src/soundscape-library.mjs";
-import { syncStoryIrAudio } from "../src/audio-first-sync.mjs";
+import { splitStageForegroundSvg } from "../src/living-svg-layers.mjs";
+import { syncStoryIrAudio, probeAudioEnvelope24fps } from "../src/audio-first-sync.mjs";
 import {
   auditProductionContinuity,
   buildContactSheetHtml,
@@ -387,49 +388,11 @@ export function generateDirectorEntry(prodDir, outEntryPath) {
   for (const sfxItem of stagedPlan.audio_tracks?.sfx || []) {
     if (sfxItem.src) sfxItem.src = stageAudioUrl(sfxItem.src);
   }
-  const extractVoiceEnvelope = (rawSrc) => {
-    if (!rawSrc || /^https?:\/\//i.test(rawSrc)) return null;
-    const resolved = path.resolve(path.join(abs, "previews"), rawSrc);
-    if (!fs.existsSync(resolved)) return null;
-    try {
-      const sampleRate = fps * 100;
-      const res = spawnSync(
-        "ffmpeg",
-        ["-v", "error", "-i", resolved, "-ac", "1", "-ar", String(sampleRate), "-f", "s16le", "-"],
-        { maxBuffer: 16 * 1024 * 1024 }
-      );
-      if (res.status !== 0 || !res.stdout || res.stdout.length < 4) return null;
-      const pcm = res.stdout;
-      const totalSamples = Math.floor(pcm.length / 2);
-      const samplesPerFrame = Math.floor(sampleRate / fps);
-      const frameCount = Math.ceil(totalSamples / samplesPerFrame);
-      const rawRms = [];
-      let maxRms = 1e-4;
-      for (let f = 0; f < frameCount; f++) {
-        const s0 = f * samplesPerFrame;
-        const s1 = Math.min(totalSamples, s0 + samplesPerFrame);
-        let sumSq = 0;
-        const n = Math.max(1, s1 - s0);
-        for (let i = s0; i < s1; i++) {
-          const sample = pcm.readInt16LE(i * 2) / 32768;
-          sumSq += sample * sample;
-        }
-        const rms = Math.sqrt(sumSq / n);
-        rawRms.push(rms);
-        if (rms > maxRms) maxRms = rms;
-      }
-      return rawRms.map((val) => {
-        const norm = Math.pow(Math.min(1, val / maxRms), 0.72);
-        return norm < 0.11 ? 0 : +norm.toFixed(2);
-      });
-    } catch {
-      return null;
-    }
-  };
   for (const v of stagedPlan.audio_tracks?.voices || []) {
     if (v.src) {
-      if (v.speaker_cast_id) {
-        const env = extractVoiceEnvelope(v.src);
+      if (v.speaker_cast_id && (!Array.isArray(v.env) || v.env.length === 0)) {
+        const resolved = path.resolve(path.join(abs, "previews"), v.src);
+        const env = probeAudioEnvelope24fps(resolved, fps);
         if (env && env.length > 0) v.env = env;
       }
       v.src = stageAudioUrl(v.src);
@@ -444,7 +407,7 @@ export function generateDirectorEntry(prodDir, outEntryPath) {
     const mood = s.mood || resolveMoodKey(s.stage_preset || "", s.stage_id || "", s.atmosphere || "");
 
     if ((s.grammar === "EYES_ECU" && !s.svg) || s.grammar === "PORTRAIT_CU" || (s.size === "CU" && !isInsert)) {
-      // Scene-Matched Depth-of-Field Close-Up / Eyes ECU: uses real stage architecture (NEVER the legacy full-screen flesh-wall renderEyesEcuSvg!)
+      // Scene-Matched Depth-of-Field Close-Up / Eyes ECU: uses real stage architecture + 2.5D foreground splitting!
       const plateCandidates = [
         s.stage_plate ? path.join(abs, "stages", `${s.stage_plate}.svg`) : "",
         s.stage_id ? path.join(abs, "stages", `${s.stage_id}.svg`) : "",
@@ -453,12 +416,14 @@ export function generateDirectorEntry(prodDir, outEntryPath) {
       const bokeh = renderPortraitBokehBackdropSvg(mood, s.id);
       if (plateFp) {
         const scopedPlate = scopeShotSvgIds(fs.readFileSync(plateFp, "utf8"), `${s.id}_cu`);
+        const { bgSvg, foreSvg } = splitStageForegroundSvg(scopedPlate, `${s.id}_cu`);
         const cuScale = s.grammar === "EYES_ECU" ? "1.28" : "1.18";
-        stageSvgs[s.id] = `<g transform="translate(640,360) scale(${cuScale}) translate(-640,-360)">${scopedPlate}</g><g opacity="0.18">${bokeh}</g>`;
+        stageSvgs[s.id] = `<g transform="translate(640,360) scale(${cuScale}) translate(-640,-360)">${bgSvg}</g><g opacity="0.18">${bokeh}</g>`;
+        foreSvgs[s.id] = foreSvg ? `<g transform="translate(640,360) scale(${cuScale}) translate(-640,-360)">${foreSvg}</g>` : "";
       } else {
         stageSvgs[s.id] = bokeh;
+        foreSvgs[s.id] = "";
       }
-      foreSvgs[s.id] = "";
     } else {
       const candidates = [
         s.svg ? path.resolve(abs, s.svg) : "",
@@ -468,26 +433,30 @@ export function generateDirectorEntry(prodDir, outEntryPath) {
         s.scene ? path.join(abs, "stages", `${s.scene}.svg`) : "",
       ];
       const fp = candidates.find((p) => p && fs.existsSync(p));
-      const baseStage = fp
+      const rawScoped = fp
         ? scopeShotSvgIds(fs.readFileSync(fp, "utf8"), s.id)
         : s.stage_preset
         ? renderStagePresetSvg(s.stage_preset, { ...(s.stage_params || {}), uid: s.id })
         : `<rect width="1280" height="720" fill="#101a30"/>`;
+      const { bgSvg: baseStage, foreSvg: stageFore } = (!isInsert && fp)
+        ? splitStageForegroundSvg(rawScoped, s.id)
+        : { bgSvg: rawScoped, foreSvg: "" };
       const presetBeams = fp ? "" : renderVolumetricLightBeamsSvg(mood, s.id);
+      const proceduralFore = (isInsert || (fp && !s.fg_occluder)) ? "" : renderForegroundDepthFrameSvg(mood, s.id, s.fg_occluder || "");
 
       if (s.grammar === "OTS_REVERSE" || s.size === "OTS") {
         stageSvgs[s.id] = `<g opacity="0.86">${baseStage}</g><rect width="1280" height="720" fill="#070c18" opacity="0.18"/>${presetBeams}`;
         const otsSpec = (s.ots_actor && castMap[s.ots_actor]) || {};
-        foreSvgs[s.id] = renderOtsForegroundSilhouetteSvg(otsSpec, s.ots_side || "left", s.id);
+        foreSvgs[s.id] = `${stageFore}${renderOtsForegroundSilhouetteSvg(otsSpec, s.ots_side || "left", s.id)}`;
       } else if (s.grammar === "MIRROR_POV") {
         stageSvgs[s.id] = `${baseStage}${presetBeams}`;
-        foreSvgs[s.id] = renderMirrorPovFrameSvg(s.id, resolveMoodRimColor(mood, s.grade || "emerald_mirror"));
+        foreSvgs[s.id] = `${stageFore}${renderMirrorPovFrameSvg(s.id, resolveMoodRimColor(mood, s.grade || "emerald_mirror"))}`;
       } else if (s.grammar === "SILHOUETTE_BACKLIGHT") {
         stageSvgs[s.id] = `${baseStage}${renderSilhouetteBacklightOverlaySvg(mood, s.id)}`;
-        foreSvgs[s.id] = fp ? "" : renderForegroundDepthFrameSvg(mood, s.id, s.fg_occluder || "");
+        foreSvgs[s.id] = `${stageFore}${proceduralFore}`;
       } else {
         stageSvgs[s.id] = `${baseStage}${isInsert ? "" : presetBeams}`;
-        foreSvgs[s.id] = (isInsert || (fp && !s.fg_occluder)) ? "" : renderForegroundDepthFrameSvg(mood, s.id, s.fg_occluder || "");
+        foreSvgs[s.id] = `${stageFore}${proceduralFore}`;
       }
     }
   }
@@ -574,6 +543,7 @@ const StudioFilm: React.FC = () => {
       if (!baseSpec) return "";
       const spec = {
         ...baseSpec,
+        ...(a.hasPedestal !== undefined ? { hasPedestal: a.hasPedestal } : {}),
         ...(a.hasSwordRuby !== undefined ? { hasSwordRuby: a.hasSwordRuby } : {}),
         ...(a.hasSapphires !== undefined ? { hasSapphires: a.hasSapphires } : {}),
         ...(a.weeping !== undefined ? { weeping: a.weeping } : {}),
@@ -796,6 +766,10 @@ export function assembleCinemaHtml(prodDir, outHtmlPath) {
     }
     function getVoiceLevel(v, nowT) {
       if (!v || nowT < v.start || nowT > v.start + (v.duration || 3.0)) return 0;
+      if (Array.isArray(v.env) && v.env.length > 0) {
+        const idx = Math.min(v.env.length - 1, Math.max(0, Math.floor((nowT - v.start) * (v.envelope_fps || 24))));
+        return v.env[idx] ?? 0;
+      }
       if (Array.isArray(v.envelope) && v.envelope.length > 0) {
         const idx = Math.floor((nowT - v.start) * (v.envelope_fps || 15));
         if (idx >= 0 && idx < v.envelope.length) return Math.min(1, v.envelope[idx] / 9);
@@ -998,10 +972,7 @@ function cmdCheck(prodDir) {
         metrics: { checked: (plan.audio_tracks.bgm ? 1 : 0) + (plan.audio_tracks.sfx?.length || 0) + (plan.audio_tracks.voices?.length || 0) },
       });
     }
-    const factSpine = fs.existsSync(path.join(abs, "01-audio-spine.json"))
-      ? JSON.parse(fs.readFileSync(path.join(abs, "01-audio-spine.json"), "utf8"))
-      : null;
-    results.push(runDeterministicFactCheck(plan, factSpine));
+    results.push(runFactCheckOnDir(abs));
   }
 
   const assetsDir = path.join(abs, "assets");

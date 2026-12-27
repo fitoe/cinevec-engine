@@ -350,6 +350,33 @@ export function runDeterministicFactCheck(plan, spine = null) {
     warnings.push(`[FACT-MONTAGE-RHYTHM] Shot durations are metronomic (${minShotDur}s..${maxShotDur}s); vary pacing with long takes (4.5-6s) and fast impact cuts (0.6-1.2s).`);
   }
 
+  // Axis 6I · FACT-GROUND-CONTACT & DOUBLE-PEDESTAL (v34.0): Verify grounded actors match stage architectural ground_y & pedestal flags!
+  const stages = plan?.stages || {};
+  let groundContactChecked = 0;
+  for (const s of shots) {
+    const stKey = s.stage_plate || s.stage_id;
+    const stSpec = (stKey && stages[stKey]) || stages[s.stage_id] || null;
+    if (!stSpec) continue;
+    for (const a of s.actors || []) {
+      const cSpec = cast[a.cast_id] || {};
+      const rigType = a.rigType || cSpec.rigType || "humanoid";
+      const effectivePedestal = a.hasPedestal !== undefined ? a.hasPedestal : cSpec.hasPedestal;
+      if (rigType === "statue" && stSpec.has_pedestal && effectivePedestal === true) {
+        violations.push(`[FACT-DOUBLE-PEDESTAL] Shot ${s.id} statue '${a.cast_id}' renders built-in mini-pedestal (hasPedestal=true) on stage '${stKey}' which already paints a marble pedestal!`);
+      }
+      if (Number.isFinite(stSpec.ground_y) && !a.lock_y) {
+        const act = normalizeAction(a.action);
+        if (rigType !== "flyer" && !SEATED_ACTIONS.has(act)) {
+          groundContactChecked++;
+          const dy = Math.abs(Number(a.y) - Number(stSpec.ground_y));
+          if (dy > 8) {
+            violations.push(`[FACT-GROUND-CONTACT] Shot ${s.id} actor '${a.cast_id}' stands at y=${a.y} while stage '${stKey}' plinth/floor is ground_y=${stSpec.ground_y} (drift ${dy.toFixed(1)}px > 8px)!`);
+          }
+        }
+      }
+    }
+  }
+
   return {
     passed: violations.length === 0,
     gate: `L4-FACT-CHECK:${plan?.project || "unknown"}`,
@@ -363,6 +390,7 @@ export function runDeterministicFactCheck(plan, spine = null) {
       locoChecked,
       zoomPingPongCount,
       sceneSyncChecked,
+      groundContactChecked,
       pacingRangeSec: `${minShotDur}..${maxShotDur}`,
       visualRubricAxes: VISUAL_FACT_CHECK_RUBRIC.length,
     },
@@ -379,5 +407,39 @@ export function runFactCheckOnDir(prodDir) {
   const plan = JSON.parse(fs.readFileSync(planPath, "utf8"));
   const spinePath = path.join(abs, "01-audio-spine.json");
   const spine = fs.existsSync(spinePath) ? JSON.parse(fs.readFileSync(spinePath, "utf8")) : null;
-  return runDeterministicFactCheck(plan, spine);
+  const res = runDeterministicFactCheck(plan, spine);
+
+  // v34.0 SVG Asset Hygiene Gates:
+  //   1. FACT-CLEAN-STAGE : stages/*.svg must be pure architectural/environmental plates (zero baked `hc*` runtime paper-doll rigs!)
+  //   2. FACT-HERO-BESPOKE: shots/*.svg hero/ECU keyframes must be true bespoke artwork (zero dumped `hc*` paper-doll rigs!)
+  const DUMPED_RIG_RE = /\bhc\d+_(top|bot|skin|hair|blush)\b/;
+  let stagesScanned = 0;
+  let heroShotsScanned = 0;
+  let foreground25dStages = 0;
+  const stagesDir = path.join(abs, "stages");
+  if (fs.existsSync(stagesDir)) {
+    for (const f of fs.readdirSync(stagesDir).filter((x) => x.endsWith(".svg")).sort()) {
+      stagesScanned++;
+      const svg = fs.readFileSync(path.join(stagesDir, f), "utf8");
+      if (DUMPED_RIG_RE.test(svg)) {
+        res.violations.push(`[FACT-CLEAN-STAGE] Stage SVG 'stages/${f}' bakes a dumped runtime paper-doll character rig (hc*_*) into the background plate! Stages must contain pure environment/architecture only.`);
+      }
+      if (/data-layer=["']foreground["']/i.test(svg)) foreground25dStages++;
+    }
+  }
+  const shotsDir = path.join(abs, "shots");
+  if (fs.existsSync(shotsDir)) {
+    for (const f of fs.readdirSync(shotsDir).filter((x) => x.endsWith(".svg")).sort()) {
+      heroShotsScanned++;
+      const svg = fs.readFileSync(path.join(shotsDir, f), "utf8");
+      if (DUMPED_RIG_RE.test(svg)) {
+        res.violations.push(`[FACT-HERO-BESPOKE] Hero/ECU SVG 'shots/${f}' dumps a raw runtime paper-doll humanoid rig (hc*_*) instead of bespoke vector keyframe artwork!`);
+      }
+    }
+  }
+  res.metrics.stagesScanned = stagesScanned;
+  res.metrics.heroShotsScanned = heroShotsScanned;
+  res.metrics.foreground25dStages = foreground25dStages;
+  res.passed = res.violations.length === 0;
+  return res;
 }
