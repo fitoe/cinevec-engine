@@ -1405,7 +1405,7 @@ export function renderHighCraftActorSvg({
   const safeFacing = normalizeFacing(facing);
   const safeLightDir = Number.isFinite(Number(lightDir)) ? Math.sign(Number(lightDir)) : 0;
 
-  // v37.0 Traced Pure-Vector Key-Pose Actor Renderer (Cartoon Saloon / Theatrical Limited-Animation Pose Sheets!)
+  // v37.0/v41.0 Traced Pure-Vector Key-Pose Actor Renderer (Elevation-Aware + CV Auto-Landmarks!)
   if (rawSpec?.poseSvgs && typeof rawSpec.poseSvgs === "object" && Object.keys(rawSpec.poseSvgs).length > 0) {
     return renderTracedPoseActorSvg({
       x: safeX,
@@ -1413,6 +1413,7 @@ export function renderHighCraftActorSvg({
       scale: safeScale,
       facing: safeFacing,
       action: action !== "idle" ? action : (poseAlias || action),
+      cameraAngle,
       t,
       speechLevel: speechLevel ?? 0,
       listenLevel: Number(listenLevel || 0),
@@ -1788,6 +1789,7 @@ export function renderTracedPoseActorSvg({
   scale = 1,
   facing = 1,
   action = "idle",
+  cameraAngle = "eye_level",
   t = 0,
   speechLevel = 0,
   listenLevel = 0,
@@ -1808,6 +1810,8 @@ export function renderTracedPoseActorSvg({
   const localLight = lightDir !== 0 ? lightDir * flipX : 1;
 
   const pickPoseKey = (actStr, exprStr) => {
+    if (cameraAngle === "low_angle" && poseMap.low_angle) return "low_angle";
+    if (cameraAngle === "high_angle" && poseMap.high_angle) return "high_angle";
     const a = normalizeAction(actStr || "idle");
     const e = String(exprStr || "").toLowerCase();
     if (e && poseMap[e]) return e;
@@ -1859,42 +1863,64 @@ export function renderTracedPoseActorSvg({
       + (listenLevel > 0.05 ? listenLevel * 1.6 : 0)
       + (speechLevel > 0.08 ? Math.sin(t * 6.4) * speechLevel * 1.1 : 0);
 
-  const uid = `tp_${Math.abs(Math.round(x * 13 + y * 7 + t * 100)) % 99991}`;
-  const shadowRx = isStatue ? 38 : 48;
-  const shadowSvg = `<ellipse cx="${(-localLight * 5).toFixed(1)}" cy="1.5" rx="${shadowRx}" ry="6.5" fill="#070c18" opacity="0.38"/>`;
+  const lm = (spec.poseLandmarks && spec.poseLandmarks[curKey]) || spec.autoLandmarks || null;
+  // Dual-foot sole grounding: sink 3/4-stance midpoint onto the floor/pedestal top plane so BOTH boots plant firmly!
+  const soleSinkLocal = (cameraAngle !== "low_angle" && lm && Number.isFinite(lm.soleSinkPx)) ? Number(lm.soleSinkPx) : 0;
+  const plantedY = y + soleSinkLocal * scale;
 
-  // Statue Golden Speech Resonance Halo & Rolling Crystal Teardrops
+  const uid = `tp_${Math.abs(Math.round(x * 13 + y * 7 + t * 100)) % 99991}`;
+  let shadowSvg = "";
+  if (cameraAngle !== "low_angle") {
+    if (lm?.leftFootAnchor && lm?.rightFootAnchor) {
+      const [lx, ly] = lm.leftFootAnchor;
+      const [rx, ry] = lm.rightFootAnchor;
+      shadowSvg =
+        `<ellipse cx="${(-localLight * 4).toFixed(1)}" cy="${(-soleSinkLocal + 1.5).toFixed(1)}" rx="${isStatue ? 34 : 44}" ry="5.5" fill="#070c18" opacity="0.24"/>` +
+        `<ellipse cx="${lx.toFixed(1)}" cy="${(ly + 0.8).toFixed(1)}" rx="15" ry="3.6" fill="#070c18" opacity="0.42"/>` +
+        `<ellipse cx="${rx.toFixed(1)}" cy="${(ry + 0.8).toFixed(1)}" rx="15" ry="3.6" fill="#070c18" opacity="0.42"/>`;
+    } else {
+      const shadowRx = isStatue ? 38 : 48;
+      shadowSvg = `<ellipse cx="${(-localLight * 5).toFixed(1)}" cy="1.5" rx="${shadowRx}" ry="6.5" fill="#070c18" opacity="0.38"/>`;
+    }
+  }
+
+  // Statue Golden Speech Resonance Halo, Auto-Aligned Rolling Crystal Teardrops & Stateful Ruby Socket
   let statueFxSvg = "";
   if (isStatue) {
     const isWeeping = Boolean(spec.weeping) || /tear|weep|cry|sad|sorrow/.test(String(expr || ""));
     const resOp = speechLevel > 0.05 ? (0.14 + speechLevel * 0.24) : (0.05 + 0.03 * Math.sin(t * 2.0));
     statueFxSvg += `<defs><radialGradient id="${uid}_aura" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#ffe899" stop-opacity="${resOp.toFixed(2)}"/><stop offset="100%" stop-color="#ffe899" stop-opacity="0"/></radialGradient></defs>
       <circle cx="0" cy="-152" r="96" fill="url(#${uid}_aura)"/>`;
-    if (spec.hasSapphires !== false && Array.isArray(spec.sapphireAnchors)) {
-      for (const [ex, ey, er = 2.0] of spec.sapphireAnchors) {
+    // Paint sapphire eye irises at auto-detected `eyeAnchors` ONLY when the traced SVG lacks native blue iris fills!
+    const eyePts = !lm?.hasNativeSapphireEyes ? (spec.sapphireAnchors || lm?.eyeAnchors || null) : null;
+    if (spec.hasSapphires !== false && Array.isArray(eyePts)) {
+      for (const [ex, ey, er = 1.5] of eyePts) {
         statueFxSvg += `<g transform="translate(${ex}, ${ey})">
-          <path d="M ${(-er * 1.45).toFixed(1)},0 Q 0,${(-er * 1.35).toFixed(1)} ${(er * 1.45).toFixed(1)},0" fill="none" stroke="#1a1110" stroke-width="0.95" stroke-linecap="round"/>
-          <ellipse cx="0" cy="0.2" rx="${(er * 1.15).toFixed(1)}" ry="${(er * 0.95).toFixed(1)}" fill="#1d63dc" stroke="#0d295e" stroke-width="0.65"/>
-          <circle cx="${(-er * 0.35).toFixed(1)}" cy="${(-er * 0.25).toFixed(1)}" r="${(er * 0.38).toFixed(1)}" fill="#bfe4ff"/>
+          <ellipse cx="0" cy="0.1" rx="${(er * 1.1).toFixed(1)}" ry="${(er * 0.95).toFixed(1)}" fill="#1d63dc" stroke="#0d295e" stroke-width="0.55"/>
+          <circle cx="${(-er * 0.32).toFixed(1)}" cy="${(-er * 0.25).toFixed(1)}" r="${(er * 0.36).toFixed(1)}" fill="#d8f0ff"/>
         </g>`;
       }
     }
     if (isWeeping) {
-      const tearPts = spec.tearAnchors || [[-11, -200], [6, -199]];
+      const tearPts = (lm?.tearAnchors?.length ? lm.tearAnchors : null) || spec.tearAnchors || [[-10, -212], [1, -212]];
       tearPts.forEach(([tx0, ty0], idx) => {
         const cyc = (t * 0.56 + idx * 0.48) % 1;
-        const ty = ty0 + cyc * 26;
+        const ty = ty0 + cyc * 22;
         const op = cyc < 0.14 ? cyc / 0.14 : cyc > 0.85 ? (1 - cyc) / 0.15 : 0.94;
-        statueFxSvg += `<line x1="${tx0}" y1="${ty0}" x2="${tx0}" y2="${ty.toFixed(1)}" stroke="#d8f2ff" stroke-width="1.1" opacity="0.34"/>
+        statueFxSvg += `<line x1="${tx0}" y1="${ty0}" x2="${tx0}" y2="${ty.toFixed(1)}" stroke="#d8f2ff" stroke-width="1.05" opacity="0.38"/>
           <g transform="translate(${tx0}, ${ty.toFixed(1)})" opacity="${op.toFixed(2)}">
-            <path d="M 0,-4.5 C 2.6,-1 3.4,2.8 0,4.8 C -3.4,2.8 -2.6,-1 0,-4.5 Z" fill="#bfe8ff" stroke="#3b7ca8" stroke-width="0.7"/>
-            <circle cx="-0.8" cy="0.8" r="1.0" fill="#ffffff"/>
+            <path d="M 0,-3.8 C 2.2,-0.8 2.8,2.4 0,4.1 C -2.8,2.4 -2.2,-0.8 0,-3.8 Z" fill="#bfe8ff" stroke="#2f6b96" stroke-width="0.65"/>
+            <circle cx="-0.7" cy="0.7" r="0.85" fill="#ffffff"/>
           </g>`;
       });
     }
-    if (spec.hasSwordRuby === false && spec.rubyCoverAnchor) {
-      const [rx, ry] = spec.rubyCoverAnchor;
-      statueFxSvg += `<circle cx="${rx}" cy="${ry}" r="5.5" fill="#4a3510" stroke="#291c05" stroke-width="1.2"/>`;
+    if (spec.hasSwordRuby === false) {
+      if (lm?.rubySocket?.pathsD?.length > 0) {
+        statueFxSvg += `<g data-empty-socket="sword_ruby">${lm.rubySocket.pathsD.map((d) => `<path d="${d}" fill="#5c4012" stroke="#2b1b14" stroke-width="0.95" stroke-linejoin="round"/>`).join("")}</g>`;
+      } else if (spec.rubyCoverAnchor) {
+        const [rx, ry] = spec.rubyCoverAnchor;
+        statueFxSvg += `<circle cx="${rx}" cy="${ry}" r="5.5" fill="#4a3510" stroke="#291c05" stroke-width="1.2"/>`;
+      }
     }
   }
 
@@ -1917,7 +1943,7 @@ export function renderTracedPoseActorSvg({
   // v39.0 Live 24fps Articulated Sewing Needle & Golden Thread Kinematics during `sit_sew` / `sew` beats!
   let sewingKinematicsSvg = "";
   if (isSewingNow && spec.enableSewingRig !== false) {
-    const [sx, sy] = spec.sewingAnchor || [10, -134];
+    const [sx, sy] = lm?.sewingAnchor || spec.sewingAnchor || [10, -134];
     const sewPhase = t * 6.8;
     const pull = Math.sin(sewPhase);
     const nx = sx + Math.cos(sewPhase) * 3.4;
@@ -1951,7 +1977,7 @@ export function renderTracedPoseActorSvg({
     ? ` style="filter: brightness(${(1 - ambientOpacity * 0.36).toFixed(2)})"`
     : "";
 
-  return `<g transform="translate(${x.toFixed(1)}, ${y.toFixed(1)}) scale(${(flipX * scale).toFixed(3)}, ${(scale * breathScaleY).toFixed(3)})"${brightFilter}>
+  return `<g transform="translate(${x.toFixed(1)}, ${plantedY.toFixed(1)}) scale(${(flipX * scale).toFixed(3)}, ${(scale * breathScaleY).toFixed(3)})"${brightFilter}>
     ${shadowSvg}
     <g transform="translate(0, ${settleDipY.toFixed(2)}) rotate(${swayDeg.toFixed(2)})">
       ${poseLayers}

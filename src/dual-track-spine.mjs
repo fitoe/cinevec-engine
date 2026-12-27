@@ -310,11 +310,24 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
         ? (stageActorScale !== null && stageSpec.scale_mode === "anchor" ? round2(a.scale * stageActorScale) : a.scale)
         : (stageActorScale ?? 1.05);
 
+      // v41.0 Physical Scale Ruler Lock (`physicalScaleRatioTo`): prevents co-stars (e.g. swallow vs statue) from jumping size across cuts!
+      let lockedScale = scale;
+      const ratioSpec = castSpec.physicalScaleRatioTo;
+      if (ratioSpec && ratioSpec.cast_id && Number.isFinite(Number(ratioSpec.ratio))) {
+        const refEntry = valid.find((o) => (o.cast_id || o.id) === ratioSpec.cast_id);
+        if (refEntry) {
+          const refRawSc = Number.isFinite(refEntry.scale)
+            ? (stageActorScale !== null && stageSpec.scale_mode === "anchor" ? round2(refEntry.scale * stageActorScale) : refEntry.scale)
+            : (stageActorScale ?? 1.05);
+          lockedScale = round2(refRawSc * Number(ratioSpec.ratio));
+        }
+      }
+
       const out = {
         cast_id,
         x,
         y,
-        scale,
+        scale: lockedScale,
         view: a.view || (action === "walk" || action === "run" ? "side" : "three_quarter"),
         facing,
         action,
@@ -432,7 +445,13 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
       focus_y: Number.isFinite(spec.focus_y) ? spec.focus_y : autoFocusY,
       ...(spec.ots_actor ? { ots_actor: spec.ots_actor, ots_side: spec.ots_side || "left" } : {}),
       ...(spec.fg_occluder ? { fg_occluder: spec.fg_occluder } : {}),
-      ...(spec.camera_angle ? { camera_angle: spec.camera_angle } : /(low|upward)/i.test(`${spec.stage_plate || ""} ${stage_id}`) ? { camera_angle: "low_angle" } : /(high|canopy|downward)/i.test(`${spec.stage_plate || ""} ${stage_id}`) ? { camera_angle: "high_angle" } : {}),
+      ...(spec.camera_angle
+        ? { camera_angle: spec.camera_angle }
+        : stageSpec.pedestal_elevation === "low_angle" || /(low|upward)/i.test(`${spec.stage_plate || ""} ${stage_id}`)
+        ? { camera_angle: "low_angle" }
+        : stageSpec.pedestal_elevation === "high_angle" || /(high|canopy|downward|reverse)/i.test(`${spec.stage_plate || ""} ${stage_id}`)
+        ? { camera_angle: "high_angle" }
+        : {}),
       ...(spec.light_dir !== undefined
         ? { light_dir: Number(spec.light_dir) }
         : stageSpec.key_light_side === "left"

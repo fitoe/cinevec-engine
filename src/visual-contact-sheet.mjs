@@ -15,6 +15,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { evaluateSnappyCamera, renderHighCraftActorSvg, computeActorLocomotion } from "./flat-vector-runtime.mjs";
 import { splitStageForegroundSvg, scopeSvgFragmentIds, animateLivingSvgLayers } from "./living-svg-layers.mjs";
+import { analyzePoseSvgLandmarks } from "./pose-landmarks.mjs";
 import { renderOtsForegroundSilhouetteSvg, renderPortraitBokehBackdropSvg, resolveMoodKey } from "./shot-grammar-engine.mjs";
 
 function findHeadlessBrowserExe() {
@@ -32,16 +33,20 @@ function loadTracedPosesForCast(absProdDir, cast = {}) {
   for (const [cid, spec] of Object.entries(hydrated)) {
     if (spec?.tracedPoses && typeof spec.tracedPoses === "object") {
       const poseSvgs = {};
+      const poseLandmarks = { ...(spec.poseLandmarks || {}) };
       for (const [poseKey, relPath] of Object.entries(spec.tracedPoses)) {
         const fp = path.resolve(absProdDir, String(relPath));
         if (fs.existsSync(fp)) {
           const raw = fs.readFileSync(fp, "utf8");
           const inner = raw.replace(/^[\s\S]*?<svg\b[^>]*>/i, "").replace(/<\/svg>\s*$/i, "");
+          const lm = analyzePoseSvgLandmarks(inner);
+          if (lm) poseLandmarks[poseKey] = lm;
           poseSvgs[poseKey] = scopeSvgFragmentIds(inner, `pose_${cid}_${poseKey}`);
         }
       }
       if (Object.keys(poseSvgs).length > 0) {
         spec.poseSvgs = poseSvgs;
+        spec.poseLandmarks = poseLandmarks;
       }
     }
     if (spec?.partSlots && typeof spec.partSlots === "object") {
@@ -136,15 +141,17 @@ export function buildVisualContactSheet(prodDir, opts = {}) {
     const bokeh = isCu ? `<g opacity="0.16">${renderPortraitBokehBackdropSvg(mood, `cs_${shot.id}`)}</g>` : "";
     const otsSpec = (shot.ots_actor && cast[shot.ots_actor]) || {};
     const otsActorEntry = (shot.actors || []).find((a) => a.cast_id === shot.ots_actor);
+    const stSpecForOts = plan.stages?.[shot.stage_plate || shot.stage_id] || {};
     const isCoLocatedOts = Boolean(
       isOts &&
-      otsActorEntry &&
-      (shot.actors || []).some(
-        (other) =>
-          other.cast_id !== shot.ots_actor &&
-          Math.abs((other.x ?? 640) - (otsActorEntry.x ?? 640)) < 90 &&
-          Math.abs((other.y ?? 550) - (otsActorEntry.y ?? 550)) < 45
-      )
+      ((otsSpec.rigType === "statue" && stSpecForOts.has_pedestal) ||
+        (otsActorEntry &&
+          (shot.actors || []).some(
+            (other) =>
+              other.cast_id !== shot.ots_actor &&
+              Math.abs((other.x ?? 640) - (otsActorEntry.x ?? 640)) < 90 &&
+              Math.abs((other.y ?? 550) - (otsActorEntry.y ?? 550)) < 45
+          )))
     );
     const otsFore = isOts && !isCoLocatedOts
       ? renderOtsForegroundSilhouetteSvg(otsSpec, shot.ots_side || "left", `cs_${shot.id}`, { hasSwordRuby: otsActorEntry?.hasSwordRuby })

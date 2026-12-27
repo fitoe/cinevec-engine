@@ -324,6 +324,36 @@ export function renderOtsForegroundSilhouetteSvg(actorSpec = {}, side = "left", 
   const rimCol = actorSpec?.colors?.accent || "#9ec5ff";
   const flipTransform = isLeft ? "" : "translate(1280,0) scale(-1,1)";
 
+  // v41.0 Authentic Cel-Cartoon OTS Foreground Framing:
+  // When using cel_anime / traced Ghibli artwork, render real soft-darkened vector character/wing silhouettes
+  // instead of legacy blocky geometric circle-balls or rectangle swords!
+  if (rigType === "flyer" && actorSpec?.artStyle === "cel_anime") {
+    const ox = side === "right" ? 1140 : 140;
+    const sf = side === "right" ? -3.2 : 3.2;
+    return `<g id="${uid}_ots_fg" transform="translate(${ox}, 605) scale(${sf}, 3.2)" opacity="0.92" style="filter: brightness(0.36) contrast(1.12)">
+      <path d="M -26,8 L -64,-6 L -42,6 L -66,18 L -24,11 Z" fill="#101d36" stroke="#1a1110" stroke-width="1.3" stroke-linejoin="round"/>
+      <path d="M -24,6 C -12,-8 10,-9 22,-2 C 18,9 -4,12 -24,7 Z" fill="#dce4f2" stroke="#1a1110" stroke-width="1.3"/>
+      <path d="M -25,5 C -12,-9 11,-9 23,-2 C 8,-1 -6,2 -25,5 Z" fill="#182b4d" stroke="#1a1110" stroke-width="1.3"/>
+      <path d="M -4,-2 C 8,-28 -18,-44 -34,-34 C -36,-18 -22,-4 -14,3 Z" fill="#1e355e" stroke="#1a1110" stroke-width="1.4" stroke-linejoin="round"/>
+      <g transform="translate(19, -4) rotate(-18)">
+        <circle cx="0" cy="0" r="8.4" fill="#182b4d" stroke="#1a1110" stroke-width="1.3"/>
+        <path d="M -1,1 C 3,1 7,3 7,6 C 3,8 -2,7 -4,4 Z" fill="#c84630"/>
+        <polygon points="7,-2.2 18,-0.5 7,1.8" fill="#1b1519"/>
+      </g>
+    </g>`;
+  }
+
+  if (actorSpec?.poseSvgs && (actorSpec.poseSvgs.default || actorSpec.poseSvgs.idle)) {
+    const poseRef = actorSpec.poseSvgs.default || actorSpec.poseSvgs.idle;
+    const ox = side === "right" ? 1145 : 135;
+    const nat = actorSpec.naturalFacing === -1 ? -1 : 1;
+    const faceInward = side === "right" ? -1 : 1;
+    const sx = faceInward * nat * 2.55;
+    return `<g id="${uid}_ots_fg" transform="translate(${ox}, 955) scale(${sx.toFixed(2)}, 2.55)" opacity="0.92" style="filter: brightness(0.32) contrast(1.15)">
+      ${poseRef}
+    </g>`;
+  }
+
   if (rigType === "flyer") {
     const wingCol = actorSpec?.colors?.top || "#14223d";
     const throatCol = actorSpec?.colors?.accent || "#9e3522";

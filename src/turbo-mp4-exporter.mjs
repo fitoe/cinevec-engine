@@ -29,6 +29,7 @@ import {
 } from "./shot-grammar-engine.mjs";
 import { renderStagePresetSvg } from "./flat-stage-library.mjs";
 import { resolveVectorFilmCli } from "./vtracer-bridge.mjs";
+import { analyzePoseSvgLandmarks } from "./pose-landmarks.mjs";
 
 const GRADE_TINTS = {
   winter_cool: { color: "#1d4470", opacity: 0.09 },
@@ -166,16 +167,18 @@ export function loadTurboFilmContext(prodDir) {
       if (s.grammar === "OTS_REVERSE" || s.size === "OTS") {
         const otsSpec = (s.ots_actor && plan.cast?.[s.ots_actor]) || {};
         const otsActor = (s.actors || []).find((a) => a.cast_id === s.ots_actor);
-        const coLocatedOts = Boolean(
-          otsActor &&
-          (s.actors || []).some(
-            (other) =>
-              other.cast_id !== s.ots_actor &&
-              Math.abs((other.x ?? 640) - (otsActor.x ?? 640)) < 90 &&
-              Math.abs((other.y ?? 550) - (otsActor.y ?? 550)) < 45
-          )
+        const stSpecForOts = plan.stages?.[s.stage_plate || s.stage_id] || {};
+        const keepOnPedestal = Boolean(
+          (otsSpec.rigType === "statue" && stSpecForOts.has_pedestal) ||
+          (otsActor &&
+            (s.actors || []).some(
+              (other) =>
+                other.cast_id !== s.ots_actor &&
+                Math.abs((other.x ?? 640) - (otsActor.x ?? 640)) < 90 &&
+                Math.abs((other.y ?? 550) - (otsActor.y ?? 550)) < 45
+            ))
         );
-        foreSvgs[s.id] = `${foreSvgs[s.id] || ""}${coLocatedOts ? "" : renderOtsForegroundSilhouetteSvg(otsSpec, s.ots_side || "left", s.id, { hasSwordRuby: otsActor?.hasSwordRuby })}`;
+        foreSvgs[s.id] = `${foreSvgs[s.id] || ""}${keepOnPedestal ? "" : renderOtsForegroundSilhouetteSvg(otsSpec, s.ots_side || "left", s.id, { hasSwordRuby: otsActor?.hasSwordRuby })}`;
       } else if (s.grammar === "PORTRAIT_CU" || (s.size === "CU" && !isInsert)) {
         const mood = s.mood || resolveMoodKey(s.stage_preset || "", s.stage_id || "", s.atmosphere || "");
         stageSvgs[s.id] = `${stageSvgs[s.id] || ""}<g opacity="0.16">${renderPortraitBokehBackdropSvg(mood, s.id)}</g>`;
@@ -197,20 +200,26 @@ export function loadTurboFilmContext(prodDir) {
   for (const [cid, spec] of Object.entries(cast)) {
     if (spec?.tracedPoses && !spec.poseSvgs) {
       const poseSvgs = {};
+      const poseLandmarks = { ...(spec.poseLandmarks || {}) };
       for (const [poseKey, relPath] of Object.entries(spec.tracedPoses)) {
         const defId = `tp_def_${cid}_${poseKey}`;
-        if (defMap.has(defId)) {
-          poseSvgs[poseKey] = `<use href="#${defId}"/>`;
-        } else {
-          const fp = path.resolve(abs, String(relPath));
-          if (fs.existsSync(fp)) {
-            const inner = fs.readFileSync(fp, "utf8").replace(/^[\s\S]*?<svg\b[^>]*>/i, "").replace(/<\/svg>\s*$/i, "");
+        const fp = path.resolve(abs, String(relPath));
+        if (fs.existsSync(fp)) {
+          const inner = fs.readFileSync(fp, "utf8").replace(/^[\s\S]*?<svg\b[^>]*>/i, "").replace(/<\/svg>\s*$/i, "");
+          const lm = analyzePoseSvgLandmarks(inner);
+          if (lm) poseLandmarks[poseKey] = lm;
+          if (!defMap.has(defId)) {
             defMap.set(defId, `<g id="${defId}">${scopeSvgFragmentIds(inner, `pose_${cid}_${poseKey}`)}</g>`);
-            poseSvgs[poseKey] = `<use href="#${defId}"/>`;
           }
+          poseSvgs[poseKey] = `<use href="#${defId}"/>`;
+        } else if (defMap.has(defId)) {
+          poseSvgs[poseKey] = `<use href="#${defId}"/>`;
         }
       }
-      if (Object.keys(poseSvgs).length > 0) spec.poseSvgs = poseSvgs;
+      if (Object.keys(poseSvgs).length > 0) {
+        spec.poseSvgs = poseSvgs;
+        spec.poseLandmarks = poseLandmarks;
+      }
     }
     if (spec?.partSlots) {
       const customParts = { ...(spec.customParts || {}) };
@@ -303,6 +312,9 @@ export function renderTurboFrameSvg(ctx, frameIdx, fps = 24) {
         : (shot.actors || [])
             .filter((a) => {
               if (!(isOts && shot.ots_actor && a.cast_id === shot.ots_actor)) return true;
+              const aSpec = a.spec || cast[a.cast_id] || {};
+              const stSpec = plan.stages?.[shot.stage_plate || shot.stage_id] || {};
+              if (aSpec.rigType === "statue" && stSpec.has_pedestal) return true;
               const coLocated = (shot.actors || []).some((other) => other.cast_id !== a.cast_id && Math.abs((other.x ?? 640) - (a.x ?? 640)) < 90 && Math.abs((other.y ?? 550) - (a.y ?? 550)) < 45);
               return coLocated;
             })

@@ -1,6 +1,6 @@
 # @cinevec/engine
 
-**一体化院线级纯矢量动画电影引擎与制片工作台（v39.0 Dual-Channel Cel-Ink, Real DLS Foley & 28-Core NVENC Turbo Monorepo）**
+**一体化院线级纯矢量动画电影引擎与制片工作台（v41.0 Spatial-Perspective Lock, Unified Vector Pedestal & CV Auto-Landmarks Monorepo）**
 
 将 **`@cinevec/engine`（L0 11 维总导演圣经 + 双轨分剪 NLE + 2.5D 接触锁焦多平面摄影机 + 多物种 OTS 正反打 + 14 轴事实门禁）** 与 **`vectorfilm`（Rust `VisionCortex VTracer` 高精度图像纯矢量化）** 深度合龙，并内置真实采样声学室内乐配乐引擎与单图全片 40 镜视觉总表自检闭环。
 
@@ -9,7 +9,7 @@
 ## 极简架构
 
 ```text
-cinevec-engine     → 主力仓库（核心引擎 / CLI / 双通道墨线+平涂 VTracer & 绿幕溢色抑制 / 骨骼部件与原画无重影表演 / 真实采样室内乐与拟音 / 28核NVENC极速导出 / 38 套测试）
+cinevec-engine     → 主力仓库（核心引擎 / CLI / 丝滑镂空清线 VTracer / 唯一锁定多透视底座与昼夜矢量换光 / CV 自动特征与状态道具槽 / 28核NVENC极速导出 / 39 套测试）
 X:\films\<slug>\   → 影片产物盘（与代码仓彻底解耦：总纲 / 剧本 / 纯矢量舞台与原画姿态 / 语音与室内乐 / 成片）
 vectorfilm         → 独立 Rust VisionCortex VTracer 高清图像矢量化与 VF02 .vf 底层运行时
 ```
@@ -30,8 +30,10 @@ vectorfilm         → 独立 Rust VisionCortex VTracer 高清图像矢量化与
    - **0 正弦波/白噪声合成器**：直接从系统 Roland `gm.dls` 提取真实录音级 16-bit PCM 钢琴、竖琴、大提琴、合唱团配乐，以及真实录制水滴（`BUBLE68A`）、风铃（`WCHIM60A`）、羽刷（`SPUSH60/SPULL60`）、夜风（`WIND_60`）、脚步与木地板拟音（`cinevec-studio render-foley`）。
 5. **单图全片缩略总表 1 图视觉自审闭环（`visual-contact-sheet.mjs`，v37.0）**
    - `cinevec-studio visual-sheet <prodDir>` 将全幕所有镜头（如 40 镜）中点画面一次性光栅化拼接为**单张高清总表 `previews/visual_contact_sheet.png`**，仅需 1 次读图即可完成全片风格统一性、比例与构图核验（0 浏览器截图子智能体开销）。
-6. **L0 11 维总导演圣经与 6 道硬性门禁（`creative-bible.mjs` & `fact-check-engine.mjs`）**
-   - 覆盖 `L0-CREATIVE-BIBLE`、`L4-DIRECTOR`、`L4-SHOTLIST-COVERAGE`、`L4-DUAL-TRACK`、`L4-AUDIO-PATHS` 与 14 项物理/摄影机纪律校验的 `L4-FACT-CHECK`。
+6. **v41.0 空间透视锁死、唯一多机位矢量底座与 CV 自动特征锚点系统（`pose-landmarks.mjs` / `pedestal-and-relight.mjs` / `spatial-alignment-gate.mjs`）**
+   - **唯一标准多透视底座（`renderLockedMonumentPedestalSvg`）+ 昼夜同源矢量换光（`relightVectorStageDayToNight`）**：背景严禁自画底座或重复家具；全片共用同一套三机位矢量底座（`eye_level` 台面纵深落脚 / `high_angle` 宽台面 / `low_angle` `Z+1` 前景上檐物理遮靴），黄昏与夜晚共用 100% 同一套矢量街道建筑几何；
+   - **多俯仰角透视姿态自动路由与 CV 自动特征提取（`analyzePoseSvgLandmarks`）**：`low_angle` 仰拍镜头自动切换仰视透视角色专姿；矢量化后由代码自动识别左右眼眶下缘（眼泪 0.0px 对齐，原生蓝眼绝不叠画假圆点）、剑柄红宝石精确贝塞尔抠槽（啄取后自动切换暗金空凹槽）、前后双脚掌支撑中心接地线（消除 3/4 站姿悬空感）与双手缝纫捏合点；
+   - **7 道硬性门禁（新增 `L4-SPATIAL-ALIGNMENT`）**：覆盖 `L0-CREATIVE-BIBLE`、`L4-DIRECTOR`、`L4-SHOTLIST-COVERAGE`、`L4-DUAL-TRACK`、`L4-AUDIO-PATHS`、`L4-FACT-CHECK` 与 `L4-SPATIAL-ALIGNMENT`（拦截仰视贴平视姿、底座缺失透视档与角色跨镜体量比跳变）。
 
 ## 常用 CLI 命令
 
@@ -68,5 +70,5 @@ node bin/cinevec-preview.mjs --entry <director-entry.tsx> --port 7884 --public <
 ## 运行测试
 
 ```powershell
-npm test   # 38 套确定性不变量与门禁测试全绿
+npm test   # 39 套确定性不变量与门禁测试全绿
 ```

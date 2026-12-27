@@ -50,6 +50,8 @@ import { tracePngToPureVectorSvg, traceGridSheetToSvgs } from "../src/vtracer-br
 import { buildVisualContactSheet } from "../src/visual-contact-sheet.mjs";
 import { renderSampledChamberScoreMp3 } from "../src/acoustic-score-renderer.mjs";
 import { renderSampledFoleyBank } from "../src/acoustic-foley-bank.mjs";
+import { analyzePoseSvgLandmarks } from "../src/pose-landmarks.mjs";
+import { runSpatialAlignmentGate } from "../src/spatial-alignment-gate.mjs";
 import { exportTurboMp4 } from "../src/turbo-mp4-exporter.mjs";
 import { syncStoryIrAudio, probeAudioEnvelope24fps } from "../src/audio-first-sync.mjs";
 import {
@@ -252,11 +254,14 @@ function hydrateCastTracedPoses(absProdDir, rawCast = {}, useDefRefs = false) {
   for (const [cid, spec] of Object.entries(hydrated)) {
     if (spec?.tracedPoses && typeof spec.tracedPoses === "object") {
       const poseSvgs = {};
+      const poseLandmarks = { ...(spec.poseLandmarks || {}) };
       for (const [poseKey, relPath] of Object.entries(spec.tracedPoses)) {
         const fp = path.resolve(absProdDir, String(relPath));
         if (fs.existsSync(fp)) {
           const raw = fs.readFileSync(fp, "utf8");
           const inner = raw.replace(/^[\s\S]*?<svg\b[^>]*>/i, "").replace(/<\/svg>\s*$/i, "");
+          const lm = analyzePoseSvgLandmarks(inner);
+          if (lm) poseLandmarks[poseKey] = lm;
           const defId = `tp_def_${cid}_${poseKey}`;
           const scoped = scopeShotSvgIds(inner, `pose_${cid}_${poseKey}`);
           if (useDefRefs) {
@@ -269,6 +274,7 @@ function hydrateCastTracedPoses(absProdDir, rawCast = {}, useDefRefs = false) {
       }
       if (Object.keys(poseSvgs).length > 0) {
         spec.poseSvgs = poseSvgs;
+        spec.poseLandmarks = poseLandmarks;
       }
     }
     if (spec?.partSlots && typeof spec.partSlots === "object") {
@@ -563,16 +569,18 @@ export function generateDirectorEntry(prodDir, outEntryPath) {
         stageSvgs[s.id] = `<g opacity="0.88">${baseStage}</g><rect width="1280" height="720" fill="#070c18" opacity="0.16"/>${presetBeams}`;
         const otsSpec = (s.ots_actor && castMap[s.ots_actor]) || {};
         const otsActorInShot = (s.actors || []).find((a) => a.cast_id === s.ots_actor);
-        const coLocatedOts = Boolean(
-          otsActorInShot &&
-          (s.actors || []).some(
-            (other) =>
-              other.cast_id !== s.ots_actor &&
-              Math.abs((other.x ?? 640) - (otsActorInShot.x ?? 640)) < 90 &&
-              Math.abs((other.y ?? 550) - (otsActorInShot.y ?? 550)) < 45
-          )
+        const stSpecForOts = stagedPlan.stages?.[s.stage_plate || s.stage_id] || {};
+        const keepOnPedestal = Boolean(
+          (otsSpec.rigType === "statue" && stSpecForOts.has_pedestal) ||
+          (otsActorInShot &&
+            (s.actors || []).some(
+              (other) =>
+                other.cast_id !== s.ots_actor &&
+                Math.abs((other.x ?? 640) - (otsActorInShot.x ?? 640)) < 90 &&
+                Math.abs((other.y ?? 550) - (otsActorInShot.y ?? 550)) < 45
+            ))
         );
-        foreSvgs[s.id] = `${parallaxForeSvg}${coLocatedOts ? "" : renderOtsForegroundSilhouetteSvg(otsSpec, s.ots_side || "left", s.id, { hasSwordRuby: otsActorInShot?.hasSwordRuby })}`;
+        foreSvgs[s.id] = `${parallaxForeSvg}${keepOnPedestal ? "" : renderOtsForegroundSilhouetteSvg(otsSpec, s.ots_side || "left", s.id, { hasSwordRuby: otsActorInShot?.hasSwordRuby })}`;
       } else if (s.grammar === "MIRROR_POV") {
         stageSvgs[s.id] = `${baseStage}${presetBeams}`;
         foreSvgs[s.id] = `${parallaxForeSvg}${renderMirrorPovFrameSvg(s.id, resolveMoodRimColor(mood, s.grade || "emerald_mirror"))}`;
@@ -732,7 +740,9 @@ const StudioFilm: React.FC = () => {
     const ambientOp = (shot.grade === "night_moon" || shot.grade === "gothic_violet" || shot.grade === "forest_dusk") ? 0.22 : 0;
     const actorsMarkup = (shot.svg && shot.grammar === "INSERT_ECU") ? "" : (shot.actors || []).filter((a: any) => {
       if (!(isOtsShot && shot.ots_actor && a.cast_id === shot.ots_actor)) return true;
-      // Never hide a statue/actor when their scene partner is perched right at their feet on the same pedestal!
+      const aSpec = a.spec || cast[a.cast_id] || {};
+      const stSpec = (PLAN as any).stages?.[shot.stage_plate || shot.stage_id] || {};
+      if (aSpec.rigType === "statue" && stSpec.has_pedestal) return true;
       const coLocated = (shot.actors || []).some((other: any) => other.cast_id !== a.cast_id && Math.abs((other.x ?? 640) - (a.x ?? 640)) < 90 && Math.abs((other.y ?? 550) - (a.y ?? 550)) < 45);
       return coLocated;
     }).map((a: any) => {
@@ -1189,6 +1199,7 @@ function cmdCheck(prodDir) {
       });
     }
     results.push(runFactCheckOnDir(abs));
+    results.push(runSpatialAlignmentGate(abs, plan));
   }
 
   const assetsDir = path.join(abs, "assets");
