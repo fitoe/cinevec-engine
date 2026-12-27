@@ -22,6 +22,7 @@ import {
   renderHighCraftActorSvg,
   normalizeAction,
 } from "./flat-vector-runtime.mjs";
+import { computeActorEyeWorldPos } from "./dual-track-spine.mjs";
 
 export const VISUAL_FACT_CHECK_RUBRIC = [
   { id: "AXIS-07-SPATIAL-LAYERING", title: "空间层级与室内外物理", check: "室内（INT.）绝无室外雨雪穿帮；前景石柱/树干/窗棂位于角色身前；长发/手臂绝不遮挡怀抱婴儿或手持道具。" },
@@ -457,6 +458,39 @@ export function runDeterministicFactCheck(plan, spine = null) {
     }
   }
 
+  // Axis 6M · FACT-CU-HEADROOM (v36.0): Close-Up shots must frame character eyes on Rule-of-Thirds (never sunken near bottom or chopped at top)!
+  let cuHeadroomChecked = 0;
+  for (const s of shots) {
+    if (s.svg || s.grammar === "INSERT_ECU") continue;
+    const isCu = s.grammar === "PORTRAIT_CU" || s.size === "CU";
+    if (!isCu) continue;
+    const subj = (s.actors || []).find((a) => !s.ots_actor || a.cast_id !== s.ots_actor) || (s.actors || [])[0];
+    if (!subj) continue;
+    cuHeadroomChecked++;
+    const eyePos = computeActorEyeWorldPos(subj, cast[subj.cast_id] || {});
+    const kf = s.cam_keyframes;
+    const midSc = kf && kf.from && kf.to
+      ? 0.5 * (Number(kf.from.scale ?? 1.76) + Number(kf.to.scale ?? 1.76))
+      : (s.size === "CU" ? 1.76 : 1.56);
+    const midCyRaw = kf && kf.from && kf.to
+      ? 0.5 * (Number(kf.from.cy ?? kf.from.y ?? 368) + Number(kf.to.cy ?? kf.to.y ?? 368))
+      : Number(s.focus_y ?? 368);
+    const halfH = 360 / Math.max(1, midSc);
+    const clampedCy = Math.max(halfH, Math.min(720 - halfH, midCyRaw));
+    const screenEyeY = 360 + (eyePos.y - clampedCy) * midSc;
+    if (screenEyeY > 410 || screenEyeY < 145) {
+      violations.push(`[FACT-CU-HEADROOM] Close-up shot ${s.id} frames '${subj.cast_id}' eyes at screenY=${Math.round(screenEyeY)}px (expected Rule-of-Thirds 145..410px) — causes dead ceiling headroom or chopped forehead!`);
+    }
+  }
+
+  // Axis 6N · FACT-DIALOGUE-COVERAGE (v36.0): Multi-character dialogue films (>= 25 shots, >= 8 spoken dialogue cues) must include OTS shot/reverse-shot coverage!
+  const spokenSpeakers = new Set(voices.map((v) => v.speaker_cast_id).filter(Boolean));
+  const spokenCueCount = voices.filter((v) => Boolean(v.speaker_cast_id)).length;
+  const otsShotCount = shots.filter((s) => s.grammar === "OTS_REVERSE" || s.size === "OTS" || Boolean(s.ots_actor)).length;
+  if (shots.length >= 25 && spokenSpeakers.size >= 2 && spokenCueCount >= 8 && otsShotCount < 2) {
+    violations.push(`[FACT-DIALOGUE-COVERAGE] Dialogue film has ${spokenCueCount} spoken lines across ${spokenSpeakers.size} characters but only ${otsShotCount} Over-The-Shoulder (OTS_REVERSE) shots (< 2) — relies solely on flat side-by-side 2-shots instead of theatrical shot/reverse-shot depth!`);
+  }
+
   return {
     passed: violations.length === 0,
     gate: `L4-FACT-CHECK:${plan?.project || "unknown"}`,
@@ -472,6 +506,8 @@ export function runDeterministicFactCheck(plan, spine = null) {
       sceneSyncChecked,
       groundContactChecked,
       eyelineChecked,
+      cuHeadroomChecked,
+      otsShotCount,
       zoomPushCount,
       maxConsecutiveZoomPush,
       pacingRangeSec: `${minShotDur}..${maxShotDur}`,

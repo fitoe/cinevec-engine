@@ -1353,6 +1353,7 @@ export function renderHighCraftActorSvg({
   pose: poseAlias,
   t = 0,
   speechLevel,
+  listenLevel = 0,
   expr = "neutral",
   gaze = "center",
   prop = "",
@@ -1386,6 +1387,7 @@ export function renderHighCraftActorSvg({
       action: action !== "idle" ? action : (poseAlias || action),
       t,
       speechLevel: speechLevel ?? 0,
+      listenLevel: Number(listenLevel || 0),
       expr,
       gaze: typeof gaze === "string" ? gaze : "center",
       prop,
@@ -1406,6 +1408,7 @@ export function renderHighCraftActorSvg({
       facing: safeFacing,
       t,
       speechLevel: speechLevel ?? 0,
+      listenLevel: Number(listenLevel || 0),
       expr,
       gaze: typeof gaze === "string" ? gaze : "down",
       rimColor,
@@ -1599,7 +1602,9 @@ export function renderHighCraftActorSvg({
     ${spec.hasCape && spec.hasCollar ? `<circle cx="${isSide ? 6 : 0}" cy="-47" r="4.8" fill="#f2b82e"/><circle cx="${isSide ? 6 : 0}" cy="-47" r="2.3" fill="${c.accent}"/>` : ""}
     ${!isGown ? `<rect x="${isSide ? 6 : -6.5}" y="-6.5" width="13" height="12" rx="3" fill="#f0b429"/><rect x="${isSide ? 9 : -3.5}" y="-3.5" width="7" height="6" rx="1.5" fill="${c.accent}"/>` : ""}`;
 
-  const headNod = (pose.headDeg || 0) + acting.headOffset + (pose.mouthOpen > 0.1 ? Math.sin(t * 7.0) * 2.2 : isRun ? -4 : 0);
+  const safeListen = Number.isFinite(Number(listenLevel)) ? Math.max(0, Math.min(1, Number(listenLevel))) : 0;
+  const listenHeadNod = safeListen > 0.05 ? safeListen * 3.0 + Math.sin(t * 4.6) * 0.9 : 0;
+  const headNod = (pose.headDeg || 0) + acting.headOffset + listenHeadNod + (pose.mouthOpen > 0.1 ? Math.sin(t * 7.0) * 2.2 : isRun ? -4 : 0);
   const localLightSide = safeLightDir !== 0 ? safeLightDir * safeFacing : 1;
   const rimEdgeX = localLightSide >= 0 ? bodiceR : bodiceL;
   const rimWaistX = localLightSide >= 0 ? waistR : waistL;

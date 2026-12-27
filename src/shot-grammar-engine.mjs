@@ -310,15 +310,73 @@ export function renderPortraitBokehBackdropSvg(moodKey = "neutral_cinema", uid =
 }
 
 /**
- * Authentic 2D Over-The-Shoulder (OTS) Darkened Foreground Shoulder & Head Silhouette.
- * Placed on the near-left (`side="left"`) or near-right (`side="right"`) edge, moving at 1.35x foreground parallax!
+ * Authentic 2D Over-The-Shoulder (OTS) Darkened Foreground Silhouette (v36.0 Multi-Species!).
+ * Supports:
+ *   - `humanoid`: Darkened foreground shoulder & back-of-head silhouette
+ *   - `flyer`   : Low-angle OTS past perched/hovering bird head, beak & folded indigo wing feathers (looking UP!)
+ *   - `statue`  : High-angle OTS past monumental gilded statue shoulder, cloak fold & sword pommel (looking DOWN!)
  */
-export function renderOtsForegroundSilhouetteSvg(actorSpec = {}, side = "left", uid = "ots") {
+export function renderOtsForegroundSilhouetteSvg(actorSpec = {}, side = "left", uid = "ots", opts = {}) {
   const isLeft = side !== "right";
+  const rigType = actorSpec?.rigType || "humanoid";
   const hairCol = actorSpec?.hairColor || "#181a28";
   const coatCol = actorSpec?.colors?.topShadow || actorSpec?.colors?.top || "#1c1f30";
   const rimCol = actorSpec?.colors?.accent || "#9ec5ff";
   const flipTransform = isLeft ? "" : "translate(1280,0) scale(-1,1)";
+
+  if (rigType === "flyer") {
+    const wingCol = actorSpec?.colors?.top || "#14223d";
+    const throatCol = actorSpec?.colors?.accent || "#9e3522";
+    const featherRim = "#8cb8f2";
+    return `<g id="${uid}_ots_fg" transform="${flipTransform}" opacity="0.94">
+      <defs>
+        <linearGradient id="${uid}_ots_wing" x1="0" y1="0" x2="1" y2="0.3">
+          <stop offset="0%" stop-color="#050811"/>
+          <stop offset="72%" stop-color="${wingCol}"/>
+          <stop offset="100%" stop-color="${featherRim}" stop-opacity="0.52"/>
+        </linearGradient>
+      </defs>
+      <!-- Foreground Perched/Hovering Swallow Wing & Shoulder framing lower corner (looking UP at monument!) -->
+      <path d="M -45,740 L -45,515 C 25,485 118,502 196,558 C 252,598 298,662 330,740 Z" fill="url(#${uid}_ots_wing)"/>
+      <!--Layered Primary Feather Tips -->
+      <path d="M 92,520 Q 178,546 238,608 M 62,556 Q 154,586 218,652" fill="none" stroke="#060a14" stroke-width="4.5" stroke-linecap="round"/>
+      <!-- Foreground Swallow Head & Upturned Beak Silhouette gazing up toward subject -->
+      <path d="M 28,532 C 12,472 44,412 104,406 C 156,402 192,438 188,488 C 185,522 154,548 112,552 Z" fill="url(#${uid}_ots_wing)"/>
+      <polygon points="178,434 232,410 186,462" fill="#0c101a"/>
+      <path d="M 152,472 C 172,474 185,488 178,508 C 162,516 142,506 138,492 Z" fill="${throatCol}" opacity="0.45"/>
+      <!-- Crisp Moonlight Rim-Light along upturned crown, beak & wing edge -->
+      <path d="M 104,406 C 154,402 184,424 188,442 L 230,411 M 145,526 C 210,564 275,628 326,736" fill="none" stroke="${featherRim}" stroke-width="3.0" opacity="0.48" stroke-linecap="round"/>
+    </g>`;
+  }
+
+  if (rigType === "statue") {
+    const goldShadow = "#291c06";
+    const goldMid = actorSpec?.colors?.topShadow || "#7a5310";
+    const goldRim = actorSpec?.hairHi || "#ffe89e";
+    const hasRuby = opts.hasSwordRuby !== undefined ? Boolean(opts.hasSwordRuby) : (actorSpec?.hasSwordRuby !== false);
+    return `<g id="${uid}_ots_fg" transform="${flipTransform}" opacity="0.94">
+      <defs>
+        <linearGradient id="${uid}_ots_gold" x1="0" y1="0" x2="1" y2="0.35">
+          <stop offset="0%" stop-color="#090704"/>
+          <stop offset="68%" stop-color="${goldShadow}"/>
+          <stop offset="92%" stop-color="${goldMid}"/>
+          <stop offset="100%" stop-color="${goldRim}" stop-opacity="0.72"/>
+        </linearGradient>
+      </defs>
+      <!-- Monumental Gilded Cloak & Shoulder framing upper/left foreground (looking DOWN from pedestal!) -->
+      <path d="M -45,740 L -45,65 C 48,72 136,118 184,198 C 216,252 212,318 186,368 C 254,405 304,492 328,740 Z" fill="url(#${uid}_ots_gold)"/>
+      <!-- Engraved Gold-Leaf Plate Seam & Rim Highlight -->
+      <path d="M 88,102 C 154,142 198,215 186,356 M 192,374 C 258,416 302,506 325,735" fill="none" stroke="${goldRim}" stroke-width="3.4" opacity="0.52" stroke-linecap="round"/>
+      <!-- Foreground Ceremonial Sword Hilt & Pommel Silhouette -->
+      <g transform="translate(248, 535) rotate(16)">
+        <rect x="-46" y="-8" width="92" height="16" rx="4" fill="#1f1505" stroke="${goldRim}" stroke-width="1.8" opacity="0.85"/>
+        <rect x="-12" y="-56" width="24" height="48" rx="4" fill="#171004" stroke="${goldMid}" stroke-width="1.6"/>
+        ${hasRuby
+          ? `<polygon points="0,-88 22,-68 14,-46 -14,-46 -22,-68" fill="#8f0b24" stroke="#ff7a93" stroke-width="2.0"/>`
+          : `<path d="M -14,-56 L -20,-76 M 0,-56 L 0,-78 M 14,-56 L 20,-76" fill="none" stroke="${goldRim}" stroke-width="3.0" stroke-linecap="round" opacity="0.65"/>`}
+      </g>
+    </g>`;
+  }
 
   return `<g id="${uid}_ots_fg" transform="${flipTransform}" opacity="0.93">
     <defs>

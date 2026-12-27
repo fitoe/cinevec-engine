@@ -453,9 +453,10 @@ export function generateDirectorEntry(prodDir, outEntryPath) {
       contactForeSvgs[s.id] = contactForeSvg;
 
       if (s.grammar === "OTS_REVERSE" || s.size === "OTS") {
-        stageSvgs[s.id] = `<g opacity="0.86">${baseStage}</g><rect width="1280" height="720" fill="#070c18" opacity="0.18"/>${presetBeams}`;
+        stageSvgs[s.id] = `<g opacity="0.88">${baseStage}</g><rect width="1280" height="720" fill="#070c18" opacity="0.16"/>${presetBeams}`;
         const otsSpec = (s.ots_actor && castMap[s.ots_actor]) || {};
-        foreSvgs[s.id] = `${parallaxForeSvg}${renderOtsForegroundSilhouetteSvg(otsSpec, s.ots_side || "left", s.id)}`;
+        const otsActorInShot = (s.actors || []).find((a) => a.cast_id === s.ots_actor);
+        foreSvgs[s.id] = `${parallaxForeSvg}${renderOtsForegroundSilhouetteSvg(otsSpec, s.ots_side || "left", s.id, { hasSwordRuby: otsActorInShot?.hasSwordRuby })}`;
       } else if (s.grammar === "MIRROR_POV") {
         stageSvgs[s.id] = `${baseStage}${presetBeams}`;
         foreSvgs[s.id] = `${parallaxForeSvg}${renderMirrorPovFrameSvg(s.id, resolveMoodRimColor(mood, s.grade || "emerald_mirror"))}`;
@@ -521,6 +522,22 @@ const StudioFilm: React.FC = () => {
   const voices = PLAN.audio_tracks?.voices || [];
   const sfxList = PLAN.audio_tracks?.sfx || [];
   const activeV = voices.find((v: any) => t >= v.start && t < v.start + (v.duration || 3) + 0.10);
+  let activeVoiceLevel = 0;
+  let subOpacity = 0;
+  if (activeV) {
+    const vDur = activeV.duration || 3;
+    const relT = t - activeV.start;
+    subOpacity = clamp01(relT / 0.12) * clamp01((vDur + 0.10 - relT) / 0.14);
+    if (relT >= 0 && relT <= vDur) {
+      const envArr = activeV.env;
+      if (Array.isArray(envArr) && envArr.length > 0) {
+        const fIdx = Math.min(envArr.length - 1, Math.max(0, Math.floor(relT * fps)));
+        activeVoiceLevel = envArr[fIdx] ?? 0;
+      } else {
+        activeVoiceLevel = 0.2 + 0.65 * Math.abs(Math.sin(relT * 11.5));
+      }
+    }
+  }
 
   const idx = Math.max(0, shots.findIndex((s: any) => t >= s.start && t < s.end));
   const cur = shots[idx] || shots[shots.length - 1];
@@ -559,21 +576,12 @@ const StudioFilm: React.FC = () => {
         ...(a.weeping !== undefined ? { weeping: a.weeping } : {}),
       };
       const loco = computeActorLocomotion({ ...a, rigType: spec.rigType }, localT, dur);
-      let sp = 0;
-      if (activeV && activeV.speaker_cast_id === a.cast_id) {
-        const relT = t - activeV.start;
-        if (relT >= 0 && relT <= (activeV.duration || 3)) {
-          const envArr = activeV.env;
-          if (Array.isArray(envArr) && envArr.length > 0) {
-            const fIdx = Math.min(envArr.length - 1, Math.max(0, Math.floor(relT * fps)));
-            sp = envArr[fIdx] ?? 0;
-          } else {
-            sp = 0.2 + 0.65 * Math.abs(Math.sin(relT * 11.5));
-          }
-        }
-      }
+      const isSpeaker = Boolean(activeV && activeV.speaker_cast_id === a.cast_id);
+      const isListener = Boolean(activeV && activeV.speaker_cast_id && activeV.speaker_cast_id !== a.cast_id);
+      const sp = isSpeaker ? activeVoiceLevel : 0;
+      const listenLv = isListener ? activeVoiceLevel : 0;
       const castShadow = PLAN.enable_living_fx ? renderActorCastShadowSvg(loco.x, loco.y, a.scale || 1, shot.interior ? 1 : -1) : "";
-      return castShadow + renderHighCraftActorSvg({ x: loco.x, y: loco.y, scale: a.scale || 1, view: a.view || "three_quarter", facing: a.facing ?? 1, action: a.action || a.pose || "idle", t: localT, speechLevel: sp, expr: a.expr || "neutral", gaze: a.gaze || "center", prop: a.prop || "", actingBeats: a.acting_beats, velocityX: loco.velX, walkDistPx: loco.walkDistPx, angleDeg: loco.angleDeg || 0, landed: Boolean(loco.landed), cameraAngle: shot.camera_angle || "eye_level", ambientTint: grade?.color || "", ambientOpacity: ambientOp, wind: shotWind, rimColor: shotRim, lightDir: shot.light_dir ?? 0, spec });
+      return castShadow + renderHighCraftActorSvg({ x: loco.x, y: loco.y, scale: a.scale || 1, view: a.view || "three_quarter", facing: a.facing ?? 1, action: a.action || a.pose || "idle", t: localT, speechLevel: sp, listenLevel: listenLv, expr: a.expr || "neutral", gaze: a.gaze || "center", prop: a.prop || "", actingBeats: a.acting_beats, velocityX: loco.velX, walkDistPx: loco.walkDistPx, angleDeg: loco.angleDeg || 0, landed: Boolean(loco.landed), cameraAngle: shot.camera_angle || "eye_level", ambientTint: grade?.color || "", ambientOpacity: ambientOp, wind: shotWind, rimColor: shotRim, lightDir: shot.light_dir ?? 0, spec });
     }).join("");
     const shotSeed = (Number(String(shot.id || "1").replace(/\D/g, "")) || 1);
     const isHeroCard = Boolean(shot.svg) || shot.grammar === "EYES_ECU";
@@ -606,6 +614,9 @@ const StudioFilm: React.FC = () => {
           <g transform={cam.bgTransform} dangerouslySetInnerHTML={{ __html: animateLivingSvgLayers(SKY_SVGS[shot.id] || "", t, cam) }} />
         )}
         <g transform={cam.fgTransform} dangerouslySetInnerHTML={{ __html: animateLivingSvgLayers(STAGE_SVGS[shot.id] || "", t, cam) + livingMid }} />
+        {(shot.grammar === "PORTRAIT_CU" || shot.grammar === "OTS_REVERSE" || shot.size === "CU" || shot.size === "OTS") && !shot.svg && (
+          <rect width="1280" height="720" fill={grade?.color || "#0b1428"} opacity={0.12} />
+        )}
         {isInteriorWeather && clip && (
           <g transform={cam.fgTransform} clipPath={\`url(#\${clipId})\`} dangerouslySetInnerHTML={{ __html: fxMarkup }} />
         )}
@@ -614,7 +625,18 @@ const StudioFilm: React.FC = () => {
           <g transform={cam.fgTransform} dangerouslySetInnerHTML={{ __html: animateLivingSvgLayers(CONTACT_FORE_SVGS[shot.id] || "", t, cam) }} />
         )}
         <g transform={isOts ? otsForeTransform : (shot.grammar === "MIRROR_POV" ? "" : cam.foreTransform)} dangerouslySetInnerHTML={{ __html: animateLivingSvgLayers(FORE_SVGS[shot.id] || "", t, cam) + livingFore + (isInteriorWeather && clip ? "" : fxMarkup) }} />
-        {grade && <rect width="1280" height="720" fill={grade.color} opacity={grade.opacity} />}
+        {grade && (
+          <g>
+            <defs>
+              <linearGradient id={\`split_grade_\${shot.id}\`} x1={shot.light_dir === -1 ? "0" : "1"} y1="0" x2={shot.light_dir === -1 ? "1" : "0"} y2="1">
+                <stop offset="0%" stopColor={shotRim} stopOpacity={(grade.opacity * 0.65).toFixed(3)} />
+                <stop offset="55%" stopColor={grade.color} stopOpacity={(grade.opacity * 0.55).toFixed(3)} />
+                <stop offset="100%" stopColor="#050914" stopOpacity={(grade.opacity * 1.15).toFixed(3)} />
+              </linearGradient>
+            </defs>
+            <rect width="1280" height="720" fill={\`url(#split_grade_\${shot.id})\`} />
+          </g>
+        )}
         {mirrorPulseOp > 0 && <rect width="1280" height="720" fill="#18d49c" opacity={mirrorPulseOp * 0.85} />}
         {flashOp > 0 && <rect width="1280" height="720" fill={shot.flash_color} opacity={flashOp} />}
         {shot.title_card && (
@@ -656,6 +678,11 @@ const StudioFilm: React.FC = () => {
             <stop offset="68%" stopColor="#060b18" stopOpacity="0.34" />
             <stop offset="100%" stopColor="#060b18" stopOpacity="0" />
           </radialGradient>
+          <radialGradient id="ds_sub_scrim" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#03060f" stopOpacity="0.52" />
+            <stop offset="72%" stopColor="#03060f" stopOpacity="0.22" />
+            <stop offset="100%" stopColor="#03060f" stopOpacity="0" />
+          </radialGradient>
           <pattern id="ds_paper_weave" width="24" height="24" patternUnits="userSpaceOnUse">
             <path d="M 0,6 L 24,6 M 0,18 L 24,18 M 6,0 L 6,24 M 18,0 L 18,24" stroke="#f5eedc" strokeWidth="0.6" opacity="0.55" />
             <path d="M 0,0 L 24,24 M 24,0 L 0,24" stroke="#120f1c" strokeWidth="0.4" opacity="0.35" />
@@ -665,10 +692,11 @@ const StudioFilm: React.FC = () => {
         {cur && renderLayer(cur, lt, inDissolve ? clamp01(lt / d) : 1)}
         {PLAN.enable_living_fx && <g dangerouslySetInnerHTML={{ __html: renderPureVectorOpticsOverlaySvg(frame) }} />}
         <rect width="1280" height="720" fill="url(#ds_vig)" />
-        {subText && (
-          <g>
-            <text x="642" y="668" textAnchor="middle" fill="#000" opacity="0.72" fontSize="25" fontWeight="600">{subText}</text>
-            <text x="640" y="666" textAnchor="middle" fill="#fff" fontSize="25" fontWeight="600">{subText}</text>
+        {subText && subOpacity > 0.01 && (
+          <g opacity={subOpacity.toFixed(3)}>
+            <ellipse cx="640" cy="660" rx="430" ry="32" fill="url(#ds_sub_scrim)" />
+            <text x="642" y="668" textAnchor="middle" fill="#000" opacity="0.78" fontSize="25" fontWeight="600" letterSpacing="1.2">{subText}</text>
+            <text x="640" y="666" textAnchor="middle" fill="#fdfbf7" fontSize="25" fontWeight="600" letterSpacing="1.2">{subText}</text>
           </g>
         )}
       </svg>

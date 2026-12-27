@@ -65,6 +65,7 @@ export function renderFlyerEntitySvg({
   action = "fly",
   t = 0,
   speechLevel = 0,
+  listenLevel = 0,
   expr = "neutral",
   gaze = "center",
   prop = "",
@@ -93,7 +94,9 @@ export function renderFlyerEntitySvg({
   const wingFreq = isHover ? 19.0 : isGlide ? 3.2 : 13.5;
   const flap = isGlide ? 0.35 + 0.12 * Math.sin(t * wingFreq) : Math.sin(t * wingFreq);
   const beakOpen = speechLevel > 0.06 ? Math.min(1, speechLevel) * 7.5 : 0;
-  const headTilt = gaze === "up" ? -18 : gaze === "down" ? 14 : (act === "perch" ? Math.sin(t * 2.4) * 4 : 0);
+  const listenNod = listenLevel > 0.05 ? -listenLevel * 5.2 + Math.sin(t * 5.5) * 1.4 : 0;
+  const listenBlink = listenLevel <= 0.04 && (t % 3.4) > 3.25;
+  const headTilt = (gaze === "up" ? -18 : gaze === "down" ? 14 : (act === "perch" ? Math.sin(t * 2.4) * 4 : 0)) + listenNod;
   const hasRuby = prop === "ruby" || spec.hasRubyInBeak;
 
   const rubySvg = hasRuby
@@ -120,12 +123,15 @@ export function renderFlyerEntitySvg({
     const farWingY = (-flap * 26 - 7).toFixed(1);
     const wingMidY = (-flap * 18 - 8).toFixed(1);
     const bodyBob = (flap * -2.8).toFixed(1);
+    const tailDrag = (flap * 4.2).toFixed(1);
     const tilt = isHover ? -16 : angleDeg;
     bodyMarkup = `<g transform="translate(0, ${bodyBob}) rotate(${tilt.toFixed(1)})">
       <!-- Far Wing (behind body) -->
       <path d="M -4,-4 Q 6,${farWingY} -22,${(Number(farWingY) * 1.15).toFixed(1)} Q -18,${(Number(farWingY) * 0.5).toFixed(1)} -12,0 Z" fill="#101d36" stroke="${lineCol}" stroke-width="1.2"/>
-      <!-- Signature Forked Swallow Tail Streamers -->
-      <path d="M -18,1 L -54,-11 L -34,1 L -56,12 L -18,5 Z" fill="url(#${uid}_back)" stroke="${lineCol}" stroke-width="1.3" stroke-linejoin="round"/>
+      <!-- Signature Forked Swallow Tail Streamers with Aerodynamic Hinge Drag -->
+      <g transform="translate(-18, 3) rotate(${tailDrag}) translate(18, -3)">
+        <path d="M -18,1 L -54,-11 L -34,1 L -56,12 L -18,5 Z" fill="url(#${uid}_back)" stroke="${lineCol}" stroke-width="1.3" stroke-linejoin="round"/>
+      </g>
       <!-- Sleek Streamlined Belly & Back -->
       <path d="M -22,2 C -12,-9 8,-10 20,-3 C 16,8 -4,11 -22,4 Z" fill="${bellyCol}" stroke="${lineCol}" stroke-width="1.3"/>
       <path d="M -23,2 C -12,-10 10,-10 21,-3 C 8,-2 -6,0 -23,2 Z" fill="url(#${uid}_back)" stroke="${lineCol}" stroke-width="1.2"/>
@@ -167,8 +173,9 @@ export function renderFlyerEntitySvg({
           <path d="M -1,2 C 4,1 8,3 8,7 C 4,9 -2,8 -4,5 Z" fill="${throatCol}"/>
           <polygon points="7.5,-2 17.5,-0.5 7.5,1.5" fill="#231c21"/>
           <polygon points="7.2,1.5 16.5,${(2.2 + beakOpen * 0.5).toFixed(1)} 6.8,${(3.4 + beakOpen * 0.35).toFixed(1)}" fill="#181217"/>
-          <circle cx="2.8" cy="-2.2" r="2.3" fill="#0d0e17"/>
-          <circle cx="3.5" cy="-2.9" r="0.85" fill="#ffffff"/>
+          ${listenBlink
+            ? `<path d="M 0.6,-2.1 Q 2.8,-0.8 5.0,-2.1" fill="none" stroke="#0d0e17" stroke-width="1.4" stroke-linecap="round"/>`
+            : `<circle cx="2.8" cy="-2.2" r="2.3" fill="#0d0e17"/><circle cx="3.5" cy="-2.9" r="0.85" fill="#ffffff"/>`}
           ${rimColor ? `<path d="${rimArc}" fill="none" stroke="${rimColor}" stroke-width="1.4" opacity="0.68" stroke-linecap="round"/>` : ""}
           ${rubySvg}
         </g>
@@ -234,7 +241,8 @@ export function renderStatueEntitySvg({
     const ty = startY + cycle * 28;
     const op = cycle < 0.15 ? cycle / 0.15 : cycle > 0.85 ? (1 - cycle) / 0.15 : 0.92;
     const rScale = 0.75 + 0.35 * Math.sin(cycle * Math.PI);
-    return `<g transform="translate(${startX.toFixed(1)}, ${ty.toFixed(1)}) scale(${rScale.toFixed(2)})" opacity="${op.toFixed(2)}">
+    return `<line x1="${startX.toFixed(1)}" y1="${startY.toFixed(1)}" x2="${startX.toFixed(1)}" y2="${ty.toFixed(1)}" stroke="#d8f2ff" stroke-width="1.1" opacity="0.32" stroke-linecap="round"/>
+    <g transform="translate(${startX.toFixed(1)}, ${ty.toFixed(1)}) scale(${rScale.toFixed(2)})" opacity="${op.toFixed(2)}">
       <path d="M 0,-5 C 3,-1 3.8,3 0,5.2 C -3.8,3 -3,-1 0,-5 Z" fill="#bfe8ff" stroke="#4a8db8" stroke-width="0.7"/>
       <circle cx="-0.9" cy="1.0" r="1.1" fill="#ffffff"/>
     </g>`;
@@ -281,7 +289,10 @@ export function renderStatueEntitySvg({
           <polygon points="0,-7.5 5,-2 0,2.5 -3.5,-2" fill="#ff7a93" opacity="0.88"/>
           <circle cx="-1.8" cy="-2.5" r="1.5" fill="#ffffff"/>
         </g>`
-      : `<circle cx="0" cy="-20" r="5.2" fill="#4a3714" stroke="${lineCol}" stroke-width="1.3"/>`}
+      : `<g transform="translate(0, -20)">
+          <circle cx="0" cy="0" r="4.6" fill="#3a2a0d" stroke="${lineCol}" stroke-width="1.2"/>
+          <path d="M -4.2,2.5 L -6.2,-4.5 M 0,3.2 L 0,-5.5 M 4.2,2.5 L 6.2,-4.5" fill="none" stroke="${goldLight}" stroke-width="1.3" stroke-linecap="round"/>
+        </g>`}
   </g>`;
 
   return `<g transform="translate(${x.toFixed(1)}, ${y.toFixed(1)}) scale(${(sf * scale).toFixed(3)}, ${scale.toFixed(3)})">

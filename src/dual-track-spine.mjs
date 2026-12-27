@@ -26,6 +26,35 @@ const round2 = (n) => Math.round(n * 100) / 100;
 const stripWs = (s) => String(s || "").replace(/\s+/g, "");
 const sha1 = (s) => crypto.createHash("sha1").update(String(s || ""), "utf8").digest("hex").slice(0, 12);
 
+/**
+ * v36.0 Anatomical Eye-Line World Position Solver (`computeActorEyeWorldPos`):
+ * Computes exact `(x, y)` world coordinates of an actor's eyes across `humanoid` (standing/seated/kneeling),
+ * `statue`, and `flyer` (perched/flying) rigs so Close-Ups frame the Rule-of-Thirds eye-line accurately!
+ */
+export function computeActorEyeWorldPos(actor = {}, castSpec = {}) {
+  const rigType = actor.rigType || castSpec.rigType || "humanoid";
+  const sc = Number.isFinite(Number(actor.scale)) && Number(actor.scale) > 0 ? Number(actor.scale) : 1.05;
+  const ax = Number.isFinite(Number(actor.x)) ? Number(actor.x) : 640;
+  const ay = Number.isFinite(Number(actor.y)) ? Number(actor.y) : 575;
+  const act = normalizeAction(actor.action || "idle");
+
+  if (rigType === "statue") {
+    return { x: ax, y: round2(ay - 196 * sc) };
+  }
+  if (rigType === "flyer") {
+    const isFlying = /fly|glide|hover|pluck|takeoff|swoop|land/.test(act);
+    const sf = actor.facing === -1 ? -1 : 1;
+    return {
+      x: round2(ax + sf * (isFlying ? 18 : 8) * sc),
+      y: round2(ay - (isFlying ? 4 : 30) * sc),
+    };
+  }
+  const isSeated = act === "sit" || act === "sit_sew" || act === "sit_prick" || act === "sit_wish";
+  const isKneel = act === "kneel";
+  const localEyeY = isSeated ? -189 : isKneel ? -175 : -237;
+  return { x: ax, y: round2(ay + localEyeY * sc) };
+}
+
 function runEdgeTts(text, voice, outPath) {
   for (let attempt = 1; attempt <= 2; attempt++) {
     const res = spawnSync(
@@ -356,16 +385,31 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
     const twoMidX = actors.length === 2 && size === "MCU" ? Math.round((actors[0].x + actors[1].x) / 2) : null;
 
     let normKf = spec.cam_keyframes;
-    if (normKf && normKf.from && normKf.to && (grammar === "PORTRAIT_CU" || (size === "CU" && actors.length > 0))) {
+    const cuSubject = (grammar === "PORTRAIT_CU" || (size === "CU" && actors.length > 0))
+      ? (actors.find((a) => !spec.ots_actor || a.cast_id !== spec.ots_actor) || actors[0])
+      : null;
+    const cuEye = cuSubject ? computeActorEyeWorldPos(cuSubject, cast[cuSubject.cast_id] || {}) : null;
+    if (normKf && normKf.from && normKf.to && cuSubject && cuEye) {
       const fixPt = (pt) => {
-        const rawY = Number(pt.cy ?? pt.y ?? 368);
-        const rawSc = Number(pt.scale ?? 1.76);
-        const cy = rawY < 356 ? rawY + 46 : rawY;
-        const scale = Math.max(1.74, rawSc);
+        const rawSc = Number(pt.scale ?? (size === "MCU" ? 1.56 : 1.78));
+        const scale = Math.max(size === "MCU" ? 1.48 : 1.74, rawSc);
+        const halfH = 360 / scale;
+        let cy = Number(pt.cy ?? pt.y ?? 368);
+        if (cy < 356 && cuEye.y > 330) cy += 46;
+        const clampedCy = Math.max(halfH, Math.min(720 - halfH, cy));
+        const screenEyeY = 360 + (cuEye.y - clampedCy) * scale;
+        // Rule-of-Thirds Headroom Auto-Calibration: prevent sunken heads (> 395px) or chopped foreheads (< 165px)!
+        if (screenEyeY > 395 || screenEyeY < 165) {
+          const targetScreenY = size === "MCU" ? 292 : 302;
+          cy = round2(Math.max(halfH, Math.min(720 - halfH, cuEye.y + (360 - targetScreenY) / scale)));
+        }
         return { ...pt, y: cy, cy, scale };
       };
       normKf = { ...normKf, from: fixPt(normKf.from), to: fixPt(normKf.to) };
     }
+    const autoFocusY = cuEye
+      ? round2(cuEye.y + (360 - 300) / (size === "CU" ? 1.76 : 1.38))
+      : (size === "CU" ? 368 : size === "OTS" ? 362 : 365);
 
     const shotObj = {
       id,
@@ -383,7 +427,7 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
       end,
       dissolve_in: spec.dissolve_in ?? 0,
       focus_x: Number.isFinite(spec.focus_x) ? spec.focus_x : (twoMidX ?? (focusActor ? focusActor.x : 640)),
-      focus_y: Number.isFinite(spec.focus_y) ? spec.focus_y : (size === "CU" ? 368 : size === "OTS" ? 362 : 365),
+      focus_y: Number.isFinite(spec.focus_y) ? spec.focus_y : autoFocusY,
       ...(spec.ots_actor ? { ots_actor: spec.ots_actor, ots_side: spec.ots_side || "left" } : {}),
       ...(spec.fg_occluder ? { fg_occluder: spec.fg_occluder } : {}),
       ...(spec.camera_angle ? { camera_angle: spec.camera_angle } : /(low|upward)/i.test(`${spec.stage_plate || ""} ${stage_id}`) ? { camera_angle: "low_angle" } : /(high|canopy|downward)/i.test(`${spec.stage_plate || ""} ${stage_id}`) ? { camera_angle: "high_angle" } : {}),
