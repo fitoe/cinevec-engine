@@ -100,25 +100,25 @@ Return `{fountain_path}` via `finish`.""",
             raise RuntimeError(f"Command {' '.join(cmd_args)} failed:\n{proc.stderr or proc.stdout}")
         log(proc.stdout.strip())
 
-    # Stage 2: Clean-Plate Dual-Channel Cel-Ink Art Dept (v43.0 Spatial-Lock & Economy Budget: 3-6 image calls / Act!)
-    phase(f"2 · 纯净底板赛璐珞清线美术部门 [v43 双通道镂空墨线 + 同源夜景换光 + 三机位锁死构件, art_quality={ART_QUALITY}]")
+    # Stage 2: v44.0 Lossless HD-Cel Master-Style Art Dept (Decoupled Furniture + Multi-Frame Walk Cycles + Zero VTracer Shatter!)
+    phase(f"2 · v44 无损原画级赛璐珞分层美术部门 [统一主设定画风 + 椅人物理拆层 + 真实步态序列, art_quality={ART_QUALITY}]")
     await agent(
-        f"""You are the Lead v43 Clean-Plate Cel-Vector Art Director for "{TITLE}".
+        f"""You are the Lead v44.0 HD-2D Cel-Animation Art Director for "{TITLE}".
 Read `{bible_path}`, `{cfg_path}`, and `{breakdown_path}` (`economy_art_budget` zoom-safe `1x1` vs `2x2` plan).
-MANDATORY v43.0 CLEAN-PLATE & SPATIAL-LOCK ART RULES (ZERO AD-HOC SCRIPTS, ZERO COPYING FROM OLD FILM FOLDERS — BUILD 100% FRESH INSIDE `{PROD_DIR}` USING `cinevec-studio` CLI!):
-1. Vector-Native Ligne-Claire 2-Tone Hard-Cel Style (FAIL-CLOSED — ZERO PROGRAMMER STICK-SVG FALLBACK & ZERO VECTOR-POISON FOG!): Invoke `image-generator` (`<= 6` calls total using `1x1` for zoom-safe dialogue plates & `2x2` sheets for wide/insert/pose batches!) strictly with the **Vector-Native Ligne-Claire Hard-Cel Prompting Rule**:
-   - REQUIRED IN EVERY IMAGE PROMPT: Bold continuous closed dark espresso/charcoal ink outlines around every form; strict 2-tone or 3-tone HARD-EDGE flat cel shading with razor-sharp shadow boundaries; large simplified architectural & foliage color planes (group leaves into bold graphic cel silhouettes; suggest stonework with only 3-5 clean accent line seams).
-   - STRICTLY FORBIDDEN VECTOR-POISONS IN EVERY IMAGE PROMPT: NO soft airbrush gradients, NO volumetric god-ray fog/mist haze (add smooth `<linearGradient>` beams in SVG if needed, never in raster!), NO soft radial candle/moon glow halos, NO hundreds of tiny brick grids or noisy leaf speckles, NO bokeh blur, NO paper grain, and NO baked movable characters/birds/pedestals/duplicate chairs!
-   Vectorize via `node "{STUDIO_CLI}" trace-art <in.jpg> <out.svg> --kind stage --profile lean` or `trace-sheet`. If `image-generator` returns transient HTTP 503, retry with backoff; if still unavailable, STOP and report `BLOCKED_IMAGE_CAPACITY` — NEVER hand-code 6KB geometric programmer SVGs or leave main characters on 2KB procedural paper-dolls!
-2. Zero-Drift Day/Night Locations: Paint a location ONCE in dusk/daylight, trace via `node "{STUDIO_CLI}" trace-art <in.jpg> <stages/day.svg> --kind stage --profile lean`, and derive its 100% geometrically identical night counterpart in 0.1s (`0` extra image calls!) via:
-   `node "{STUDIO_CLI}" relight-stage <stages/day.svg> <stages/night.svg> --mode day-to-night`
-3. Unified 3-Elevation Fixtures: Mount perspective-locked pedestals/altars/worktables/consoles onto clean stages via:
-   `node "{STUDIO_CLI}" mount-fixture <stages/plate.svg> --kind monument_pedestal|altar_plinth|wooden_worktable|command_console|stone_balustrade --elevation eye_level|high_angle|low_angle [--night]`
-4. Elevation-Matched Chroma-Key Character Poses / Part-Slots: Paint key character poses (including `low_angle` if the character appears in `low_angle` shots!) or `2x2` `partSlots` on solid `#00FF00` chroma-green, vectorize via `trace-art --kind pose` / `trace-sheet --kind part`, and wire `tracedPoses` / `partSlots` in `{cfg_path}` (CV auto-landmarks automatically handle dual-foot grounding, blinking eyelids, mouth lip-sync & prop sockets!).
-5. Actor-Free Close-Up Plates: Paint Hero/ECU base plates WITHOUT frozen foreground birds/falling drops so Stage 3's live 12fps/24fps `closeup_fx[]` & `allow_ecu_actors` animate cleanly over them!
+MANDATORY v44.0 LOSSLESS HD-CEL, FURNITURE-DECOUPLED & WALK-CYCLE ART RULES (ZERO AD-HOC SCRIPTS, ZERO OLD ASSET REUSE!):
+1. Unified Master Studio Ghibli / Storybook Cel Aesthetic (`--profile hd_cel` DEFAULT — ZERO VTRACER SHATTER!):
+   - Paint all stages, ECUs, and characters in a SINGLE cohesive Studio Ghibli / classic theatrical 2D hand-painted cel-gouache aesthetic (matching head-to-body ratio, warm dark-sepia ink line weight, and soft rosy facial styling across ALL characters!).
+   - Pack background stages & `2x2` ECU sheets via `node "{STUDIO_CLI}" pack-cel <in.jpg> --out <stages/id.svg> --kind stage` and `pack-cel-sheet <sheet.jpg> --cols 2 --rows 2 --kind hero` so delicate diamond window mullions, stonework, and brushstrokes retain 100% lossless artist fidelity (`data-hd-cel="1"`, ZERO VTracer wax-melting!). (`--profile lean` / `high_craft` remain opt-in only when pure Bézier vectorization is explicitly requested.)
+2. Strict Furniture-Body Decoupling (ZERO WOBBLING CHAIRS!):
+   - NEVER paint chairs, thrones, stools, or pedestals attached to a `#00FF00` character sprite!
+   - Paint seated characters WITHOUT furniture (`pack-cel <in.jpg> --out <poses/char_sit.svg> --kind pose`) and pack the chair separately (`pack-cel <chair.jpg> --out <poses/chair_static.svg> --kind pose --furniture`), wiring `"seat_static": "poses/chair_static.svg"` in `{cfg_path}` so the furniture stays 100.00% motionless while the character breathes and acts!
+3. Mandatory Multi-Frame Cel Walk Cycle (`FACT-NO-STATIC-SLIDE` Hard Gate!):
+   - For ANY character that walks or runs across the screen (`|toX - x| > 24`), you MUST paint a `1x2` or `2x2` `#00FF00` stride sheet (`walk_0`, `walk_1` alternating feet & arm swing) and wire `tracedPoses.walk_0` & `tracedPoses.walk_1` (or `partSlots` biomechanical legs) — single static standing cutouts sliding sideways across the floor are HARD-BLOCKED by `FACT-NO-STATIC-SLIDE`!
+4. Elevation-Matched Chroma-Key Poses & Actor-Free Close-Ups:
+   - Include `low_angle` poses if `low_angle` shots appear, and keep Hero/ECU plates free of frozen foreground droplets/needles so Stage 3's live 24fps `closeup_fx[]` animate cleanly!
 Return `{PROD_DIR}\\stages` via `finish`.""",
         schema={"type": "string"},
-        role="Dept 2 · Clean-Plate Cel-Vector Art Director [Tier 2]",
+        role="Dept 2 · v44 HD-Cel & Walk-Cycle Art Director [Tier 2]",
         model=TIER2_MODEL,
     )
 

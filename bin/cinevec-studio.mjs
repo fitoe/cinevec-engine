@@ -47,6 +47,7 @@ import { createCreativeBibleTemplate, loadAndGateCreativeBible, approveCreativeB
 import { validateSoundscapeAsset } from "../src/soundscape-library.mjs";
 import { splitStageForegroundSvg } from "../src/living-svg-layers.mjs";
 import { tracePngToPureVectorSvg, traceGridSheetToSvgs } from "../src/vtracer-bridge.mjs";
+import { packHdCelStageSvg, packHdCelPoseSvg, packHdCelGridSheetToSvgs } from "../src/hd-cel-bridge.mjs";
 import { buildVisualContactSheet } from "../src/visual-contact-sheet.mjs";
 import { renderSampledChamberScoreMp3 } from "../src/acoustic-score-renderer.mjs";
 import { renderSampledFoleyBank } from "../src/acoustic-foley-bank.mjs";
@@ -1558,37 +1559,55 @@ ${eps.map((e) => `    { id: ${JSON.stringify(e.id)}, label: ${JSON.stringify(e.l
       global_note: flags.note || "",
     });
     console.log(`[CINEVEC-STUDIO APPROVE] ${record.status} -> ${fp}`);
-  } else if (cmd === "trace-art" && target) {
+  } else if ((cmd === "trace-art" || cmd === "pack-cel") && target) {
     const outSvg = flags.out ? path.resolve(flags.out) : path.resolve(target).replace(/\.[a-z0-9]+$/i, ".svg");
-    const res = tracePngToPureVectorSvg(target, outSvg, {
-      kind: flags.kind || "stage",
-      profile: flags.profile || "lean",
-      preserveAccents: Boolean(flags["preserve-accents"]),
-      id: flags.id,
-      colors: flags.colors ? Number(flags.colors) : undefined,
-      maxDim: flags["max-dim"] ? Number(flags["max-dim"]) : undefined,
-      simplify: flags.simplify ? Number(flags.simplify) : undefined,
-      minArea: flags["min-area"] ? Number(flags["min-area"]) : undefined,
-      tolerance: flags.tolerance ? Number(flags.tolerance) : undefined,
-      targetHeight: flags["target-height"] ? Number(flags["target-height"]) : undefined,
-      canvasCover: flags["canvas-cover"],
-    });
-    console.log(`[CINEVEC-STUDIO TRACE-ART] ${res.symbolId}: ${res.regionCount} Bezier color regions (${res.svgKB} KB) -> ${res.outSvgPath}`);
-  } else if (cmd === "trace-sheet" && target) {
+    const kind = flags.kind || "stage";
+    const profile = cmd === "pack-cel" ? "hd_cel" : (flags.profile || "hd_cel");
+    if (profile === "hd_cel") {
+      const res = kind === "pose"
+        ? packHdCelPoseSvg(target, outSvg, {
+            id: flags.id,
+            targetHeight: flags["target-height"] ? Number(flags["target-height"]) : undefined,
+            isFurniture: Boolean(flags.furniture),
+          })
+        : packHdCelStageSvg(target, outSvg, {
+            kind,
+            id: flags.id,
+          });
+      console.log(`[CINEVEC-STUDIO PACK-CEL] ${res.symbolId}: lossless HD-Cel (${res.svgKB} KB) -> ${res.outSvgPath}`);
+    } else {
+      const res = tracePngToPureVectorSvg(target, outSvg, {
+        kind,
+        profile,
+        preserveAccents: Boolean(flags["preserve-accents"]),
+        id: flags.id,
+        colors: flags.colors ? Number(flags.colors) : undefined,
+        maxDim: flags["max-dim"] ? Number(flags["max-dim"]) : undefined,
+        simplify: flags.simplify ? Number(flags.simplify) : undefined,
+        minArea: flags["min-area"] ? Number(flags["min-area"]) : undefined,
+        tolerance: flags.tolerance ? Number(flags.tolerance) : undefined,
+        targetHeight: flags["target-height"] ? Number(flags["target-height"]) : undefined,
+        canvasCover: flags["canvas-cover"],
+      });
+      console.log(`[CINEVEC-STUDIO TRACE-ART] ${res.symbolId}: ${res.regionCount} Bezier color regions (${res.svgKB} KB) -> ${res.outSvgPath}`);
+    }
+  } else if ((cmd === "trace-sheet" || cmd === "pack-cel-sheet") && target) {
     let manifestOpts = {};
     if (flags.manifest) {
       manifestOpts = JSON.parse(fs.readFileSync(path.resolve(flags.manifest), "utf8"));
     }
-    const res = traceGridSheetToSvgs(target, {
+    const profile = cmd === "pack-cel-sheet" ? "hd_cel" : (flags.profile || manifestOpts.profile || "hd_cel");
+    const sheetFn = profile === "hd_cel" ? packHdCelGridSheetToSvgs : traceGridSheetToSvgs;
+    const res = sheetFn(target, {
       ...manifestOpts,
-      profile: flags.profile || manifestOpts.profile || "lean",
+      profile,
       cols: flags.cols ? Number(flags.cols) : (manifestOpts.cols || 2),
       rows: flags.rows ? Number(flags.rows) : (manifestOpts.rows || 2),
       kind: flags.kind || manifestOpts.kind || "hero",
       outDir: flags["out-dir"] ? path.resolve(flags["out-dir"]) : (manifestOpts.outDir ? path.resolve(manifestOpts.outDir) : undefined),
       baseId: flags.id || manifestOpts.baseId,
     });
-    console.log(`[CINEVEC-STUDIO TRACE-SHEET] Sliced ${res.panelCount} panels (${res.cols}x${res.rows}, total ${res.totalKB} KB) from 1 cloud image -> ${res.results.map((r) => `${r.symbolId}(${r.svgKB}KB)`).join(", ")}`);
+    console.log(`[CINEVEC-STUDIO ${profile === "hd_cel" ? "PACK-CEL-SHEET" : "TRACE-SHEET"}] Sliced ${res.panelCount} panels (${res.cols}x${res.rows}, total ${res.totalKB} KB) from 1 cloud image -> ${res.results.map((r) => `${r.symbolId}(${r.svgKB}KB)`).join(", ")}`);
   } else if (cmd === "visual-sheet" && target) {
     const res = buildVisualContactSheet(target, {
       cols: flags.cols ? Number(flags.cols) : 5,

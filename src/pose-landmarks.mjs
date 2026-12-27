@@ -88,6 +88,17 @@ function clusterNearbyItems(items, distThreshold = 5.5) {
 export function analyzePoseSvgLandmarks(poseSvg) {
   if (!poseSvg || typeof poseSvg !== "string") return null;
 
+  // v44.0 Fast-Path: Lossless HD-Cel poses embed sub-pixel raster-verified landmarks directly in `data-landmarks='...'`!
+  const embeddedMatch = poseSvg.match(/\bdata-landmarks='([^']+)'/i) || poseSvg.match(/\bdata-landmarks="([^"]+)"/i);
+  if (embeddedMatch) {
+    try {
+      const parsed = JSON.parse(embeddedMatch[1].replace(/&quot;/g, '"'));
+      if (parsed && parsed.charBounds && Array.isArray(parsed.autoVisemeAnchor)) {
+        return parsed;
+      }
+    } catch {}
+  }
+
   const pathRe = /<path\b([^>]*)\/>/gi;
   const parsedPaths = [];
   let charMinX = Infinity, charMaxX = -Infinity, charMinY = Infinity, charMaxY = -Infinity;
@@ -159,12 +170,26 @@ export function analyzePoseSvgLandmarks(poseSvg) {
     }
   }
 
-  // Compute horizontal head centerline from top 22% of character (ignores asymmetric billowing capes!)
-  const crownPaths = parsedPaths.filter((p) => p.cy <= charMinY + charH * 0.22 && p.w <= charW * 0.55);
+  // Compute horizontal head centerline from upper-quarter warm skin paths FIRST (never fooled by chair backrests or billowing capes!)
+  const earlyHeadSkin = parsedPaths.filter(
+    (p) =>
+      !p.isInkRing &&
+      p.cy >= charMinY + charH * 0.035 &&
+      p.cy <= charMinY + charH * 0.25 &&
+      p.w >= 5 &&
+      p.w <= charW * 0.45 &&
+      p.r >= 135 &&
+      p.g >= 95 &&
+      p.r > p.b + 16
+  );
+  const crownPaths = earlyHeadSkin.length > 0
+    ? earlyHeadSkin
+    : parsedPaths.filter((p) => p.cy <= charMinY + charH * 0.20 && p.w <= charW * 0.45);
   const headCenterX = crownPaths.length > 0
-    ? crownPaths.reduce((s, p) => s + p.cx, 0) / crownPaths.length
+    ? crownPaths.reduce((s, p) => s + p.cx * Math.max(1, p.w * p.h), 0) /
+      crownPaths.reduce((s, p) => s + Math.max(1, p.w * p.h), 0)
     : (charMinX + charMaxX) * 0.5;
-  const maxHeadHalfW = Math.max(14, charW * 0.22);
+  const maxHeadHalfW = Math.max(13, Math.min(charW * 0.20, 26));
 
   // 2. Head & Sapphire / Dark Eye Socket Detection (supports low-angle foreshortened heads up to top 5%!)
   const headTopY = charMinY + charH * 0.045;

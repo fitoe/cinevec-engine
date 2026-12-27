@@ -1863,34 +1863,66 @@ export function renderTracedPoseActorSvg({
   }
 
   const isTransitioning = prevKey !== curKey && settlePhase < 0.999;
-  const settleDipY = (!isStatue && isTransitioning) ? Math.sin(settlePhase * Math.PI) * 2.4 : 0;
-  const settleTiltDeg = (!isStatue && isTransitioning) ? Math.sin(settlePhase * Math.PI) * 1.7 : 0;
+  const settleDipY = (!isStatue && isTransitioning) ? Math.sin(settlePhase * Math.PI) * 2.0 : 0;
+  const settleTiltDeg = (!isStatue && isTransitioning) ? Math.sin(settlePhase * Math.PI) * 1.1 : 0;
 
-  // Secondary micro-motion: rigid zero-breath for statues; organic breathing, 12fps On-Twos walk/run stride bob & acting sway for living characters!
+  // Secondary micro-motion:
+  //   - Statues: rigid zero-breath.
+  //   - Seated/Kneeling (`isSeatedNow` / `isKneelingNow`): ZERO ankle-pivot rotation (`swayDeg = 0`) so seated hems & decoupled chairs NEVER wobble!
+  //   - Walking/Running: distance-locked multi-frame cel walk/run cycle (`walk_0..walk_N` / `run_0..run_N`) so feet NEVER ice-skate!
   const actLower = activeActStr.toLowerCase();
   const isSewingNow = !isStatue && /sew/.test(actLower);
+  const isSeatedNow = !isStatue && (isSewingNow || /(?:^|[\s_])sit(?:$|[\s_])|cradle|seated/.test(actLower));
+  const isKneelingNow = !isStatue && /kneel|cower/.test(actLower);
   const isRunningNow = !isStatue && /\brun\b|flee|sprint/.test(actLower);
   const isWalkingNow = !isStatue && !isRunningNow && /\bwalk\b|march|approach/.test(actLower);
+
+  // v44.0 Distance-Driven Multi-Frame Cel Gait Cycle (zero foot-sliding & zero cross-fade double-image ghosting!)
+  if (isWalkingNow && poseMap.walk_0 && poseMap.walk_1) {
+    const passKey = poseMap.walk_pass || poseMap.idle || poseMap.default || "walk_0";
+    const walkSeq = (poseMap.walk_2 && poseMap.walk_3)
+      ? ["walk_0", "walk_1", "walk_2", "walk_3"]
+      : ["walk_0", passKey, "walk_1", passKey];
+    const stepUnitPx = Math.max(12, 23 * scale);
+    const gaitIdx = Math.abs(Math.floor(x / stepUnitPx + t * 0.35)) % walkSeq.length;
+    curKey = walkSeq[gaitIdx];
+    prevKey = curKey;
+    swapAlpha = 1;
+  } else if (isRunningNow && (poseMap.run_0 || (poseMap.run && poseMap.walk_0))) {
+    const runSeq = (poseMap.run_0 && poseMap.run_1)
+      ? (poseMap.run_2 && poseMap.run_3 ? ["run_0", "run_1", "run_2", "run_3"] : ["run_0", "run_1"])
+      : ["run", "walk_0", "run", poseMap.walk_1 ? "walk_1" : "walk_0"];
+    const stepUnitPx = Math.max(15, 30 * scale);
+    const gaitIdx = Math.abs(Math.floor(x / stepUnitPx + t * 0.6)) % runSeq.length;
+    curKey = runSeq[gaitIdx];
+    prevKey = curKey;
+    swapAlpha = 1;
+  }
+
   const stepT = Math.floor(Math.max(0, t) * 12) / 12;
   const stridePhase = stepT * (isRunningNow ? 15.5 : 9.2);
   const locoBobY = isRunningNow
-    ? -Math.abs(Math.sin(stridePhase)) * 7.8
+    ? -Math.abs(Math.sin(stridePhase)) * 5.2
     : isWalkingNow
-    ? -Math.abs(Math.sin(stridePhase)) * 4.2
+    ? -Math.abs(Math.sin(stridePhase)) * 2.6
     : 0;
   const locoLeanDeg = isRunningNow
-    ? 6.2 + Math.sin(stridePhase) * 2.6
+    ? 4.2 + Math.sin(stridePhase) * 1.6
     : isWalkingNow
-    ? 1.8 + Math.sin(stridePhase) * 1.6
+    ? 1.1 + Math.sin(stridePhase) * 0.9
     : 0;
-  const breathScaleY = isStatue ? 1 : (1 + Math.sin(t * 2.2) * 0.008);
-  const swayDeg = isStatue
+  const breathScaleY = isStatue
+    ? 1
+    : isSeatedNow || isKneelingNow
+    ? 1 + Math.sin(t * 2.1) * 0.0045
+    : 1 + Math.sin(t * 2.2) * 0.007;
+  const swayDeg = (isStatue || isSeatedNow || isKneelingNow)
     ? 0
     : locoLeanDeg
-      + (isSewingNow ? Math.sin(t * 5.2) * 0.95 : Math.sin(t * 1.4) * 0.45)
+      + Math.sin(t * 1.4) * 0.35
       + settleTiltDeg
-      + (listenLevel > 0.05 ? listenLevel * 1.6 : 0)
-      + (speechLevel > 0.08 ? Math.sin(t * 6.4) * speechLevel * 1.1 : 0);
+      + (listenLevel > 0.05 ? listenLevel * 1.1 : 0)
+      + (speechLevel > 0.08 ? Math.sin(t * 6.4) * speechLevel * 0.75 : 0);
 
   const lm = (spec.poseLandmarks && spec.poseLandmarks[curKey]) || spec.autoLandmarks || null;
   // Dual-foot sole grounding: sink 3/4-stance midpoint onto the floor/pedestal top plane so BOTH boots plant firmly!
@@ -1979,7 +2011,7 @@ export function renderTracedPoseActorSvg({
   }
 
   let visemeSvg = "";
-  const activeVisemeAnchor = spec.visemeAnchor || (!isHandsOnFace ? lm?.autoVisemeAnchor : null);
+  const activeVisemeAnchor = (spec.poseVisemeAnchors && spec.poseVisemeAnchors[curKey]) || spec.visemeAnchor || (!isHandsOnFace ? lm?.autoVisemeAnchor : null);
   if ((!isStatue || spec.hasSpeakingMouth) && speechLevel > 0.06 && activeVisemeAnchor) {
     const [vx, vy, vSc = 1] = activeVisemeAnchor;
     const m = clamp01(speechLevel);
@@ -1987,13 +2019,16 @@ export function renderTracedPoseActorSvg({
     const shape = VISEME_SEQ[Math.floor(Math.max(0, t * 24) / 3) % VISEME_SEQ.length];
     const lip = spec.lipColor || "#b53b4a";
     const cavityCol = spec.mouthInnerColor || "#5e1924";
-    const effSc = vSc * 1.18;
-    const rx = (shape === "oh" ? 2.5 + m * 1.8 : shape === "ee" ? 4.0 + m * 2.0 : 3.4 + m * 2.2) * effSc;
-    const ry = (shape === "fv" ? 1.2 : shape === "ee" ? 1.6 + m * 1.8 : 2.1 + m * 3.3) * effSc;
+    const skinMaskCol = lm?.faceToneFill || spec.colors?.skin || "#edd0b4";
+    // Anatomically proportional Studio Ghibli cel lip-flap (delicate ~2.6px almond mouth on face; subtle glowing lip flap on Magic Mirror mask)
+    const effSc = vSc * (isStatue ? 0.85 : 0.56);
+    const rx = (shape === "oh" ? 1.55 + m * 0.95 : shape === "ee" ? 2.35 + m * 1.05 : 2.0 + m * 1.2) * effSc;
+    const ry = (shape === "fv" ? 0.70 : shape === "ee" ? 0.95 + m * 0.95 : 1.15 + m * 1.75) * effSc;
     visemeSvg = `<g data-auto-viseme="1" transform="translate(${vx}, ${vy})">
-      <ellipse cx="0" cy="0" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}" fill="${cavityCol}" stroke="${lip}" stroke-width="1.35"/>
-      ${m > 0.25 && shape !== "oh" ? `<line x1="${(-rx * 0.56).toFixed(1)}" y1="${(-ry * 0.36).toFixed(1)}" x2="${(rx * 0.56).toFixed(1)}" y2="${(-ry * 0.36).toFixed(1)}" stroke="#fff8f2" stroke-width="1.15" stroke-linecap="round"/>` : ""}
-      ${m > 0.32 ? `<ellipse cx="0" cy="${(ry * 0.34).toFixed(1)}" rx="${(rx * 0.52).toFixed(1)}" ry="${(ry * 0.32).toFixed(1)}" fill="${lip}" opacity="0.68"/>` : ""}
+      ${!(isStatue || spec.hasBeard) ? `<ellipse cx="0" cy="0" rx="${(rx + 0.65).toFixed(1)}" ry="${(ry + 0.55).toFixed(1)}" fill="${skinMaskCol}" opacity="0.90"/>` : ""}
+      <ellipse cx="0" cy="0.15" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}" fill="${cavityCol}" stroke="${lip}" stroke-width="${isStatue ? "0.95" : "0.55"}"/>
+      <path d="M ${(-rx * 1.02).toFixed(1)},${(-ry * 0.16).toFixed(1)} Q 0,${(-ry * 0.95).toFixed(1)} ${(rx * 1.02).toFixed(1)},${(-ry * 0.16).toFixed(1)}" fill="none" stroke="${isStatue ? lip : "#3a1e1a"}" stroke-width="${isStatue ? "0.85" : "0.6"}" stroke-linecap="round"/>
+      ${m > 0.30 ? `<ellipse cx="0" cy="${(ry * 0.34).toFixed(1)}" rx="${(rx * 0.48).toFixed(1)}" ry="${(ry * 0.28).toFixed(1)}" fill="${lip}" opacity="0.65"/>` : ""}
     </g>`;
   }
 
@@ -2047,9 +2082,18 @@ export function renderTracedPoseActorSvg({
     ? ` style="filter: brightness(${(1 - ambientOpacity * 0.36).toFixed(2)})"`
     : "";
 
+  // v44.0 Rigid Decoupled Furniture Layer (`poseMap.seat_static`): locked at 0.00deg rotation & 1.000 breath scale so wooden chairs NEVER wobble!
+  let staticSeatSvg = "";
+  if (isSeatedNow && poseMap.seat_static) {
+    const [sdx = -18, sdy = 2, ssc = 1.06] = Array.isArray(spec.seatOffset) ? spec.seatOffset : [-18, 2, 1.06];
+    const invBreathY = +(1 / Math.max(0.8, breathScaleY)).toFixed(4);
+    staticSeatSvg = `<g data-static-furniture="seat" transform="scale(1, ${invBreathY}) translate(${sdx}, ${sdy}) scale(${ssc})"${envFilterAttr}>${poseMap.seat_static}</g>`;
+  }
+
   return `<g transform="translate(${x.toFixed(1)}, ${plantedY.toFixed(1)}) scale(${(flipX * scale).toFixed(3)}, ${(scale * breathScaleY).toFixed(3)})"${brightFilter}>
     ${envLutDefs}
     ${shadowSvg}
+    ${staticSeatSvg}
     <g transform="translate(0, ${settleDipY.toFixed(2)}) rotate(${swayDeg.toFixed(2)})"${envFilterAttr}>
       ${poseLayers}
       ${blinkSvg}

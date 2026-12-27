@@ -392,7 +392,28 @@ export function runDeterministicFactCheck(plan, spine = null) {
     }
   }
 
-  // Axis 6J · FACT-CAMERA-DISCIPLINE (v35.0): Prevent Ken-Burns continuous zoom fatigue!
+  // Axis 6I.2 · FACT-NO-STATIC-SLIDE (v44.0): Block single static standing cutouts (`tracedPoses` without multi-frame walk cycle or `partSlots` legs) from sliding across the floor!
+  for (const s of shots) {
+    for (const a of s.actors || []) {
+      const cSpec = cast[a.cast_id] || {};
+      const rigType = a.rigType || cSpec.rigType || "humanoid";
+      if (rigType === "flyer" || rigType === "statue" || rigType === "prop_rig") continue;
+      const dx = Number.isFinite(a.toX) && Number.isFinite(a.x) ? Math.abs(Number(a.toX) - Number(a.x)) : 0;
+      if (dx <= 24) continue;
+      const hasProceduralLegs = Boolean(cSpec.partSlots && Object.keys(cSpec.partSlots).length > 0) || !cSpec.tracedPoses;
+      if (hasProceduralLegs) continue;
+      const tp = cSpec.tracedPoses || {};
+      const act = normalizeAction(a.action);
+      const isRun = /\brun\b|flee|sprint/.test(act);
+      const hasWalkFrames = Boolean(tp.walk_0 && tp.walk_1);
+      const hasRunFrames = Boolean((tp.run_0 && tp.run_1) || (tp.run && tp.walk_0));
+      if ((isRun && !hasRunFrames) || (!isRun && !hasWalkFrames)) {
+        violations.push(
+          `[FACT-NO-STATIC-SLIDE] Shot ${s.id} translates '${a.cast_id}' by ${dx.toFixed(0)}px (x=${a.x}->${a.toX}, action='${a.action}') using a single static tracedPose without multi-frame walk_0/walk_1 cycle or biomechanical legs (causes cardboard ice-skating)!`
+        );
+      }
+    }
+  }
   const isPureZoomPush = (s) => {
     const c = String(s.cam || "").toLowerCase();
     if (/(dolly_in|push|snap_push|punch|whip_push)/.test(c)) return true;
@@ -569,10 +590,11 @@ export function runFactCheckOnDir(prodDir) {
       if (/data-layer=["']foreground["']/i.test(svg)) foreground25dStages++;
       if (requireHighCraftVectors) {
         const bytes = Buffer.byteLength(svg, "utf8");
+        const isHdCel = /data-hd-cel=["']1["']/i.test(svg);
         const subpathCount = (svg.match(/[Mm]\s*[-+0-9.]/g) || []).length;
-        if (bytes < 22000 || subpathCount < 28) {
+        if (bytes < 22000 || (!isHdCel && subpathCount < 28)) {
           res.violations.push(
-            `[FACT-ART-DENSITY] Stage 'stages/${f}' is only ${(bytes / 1024).toFixed(1)}KB (${subpathCount} subpaths) — below high-craft Dual-Cel-Ink VTracer threshold (>= 22KB & >= 28 subpaths; LLM geometric programmer-SVG fallback is forbidden when artQuality='high')!`
+            `[FACT-ART-DENSITY] Stage 'stages/${f}' is only ${(bytes / 1024).toFixed(1)}KB (${subpathCount} subpaths) — below high-craft HD-Cel / VTracer threshold (>= 22KB; LLM geometric programmer-SVG fallback is forbidden when artQuality='high')!`
           );
         }
       }
@@ -589,10 +611,11 @@ export function runFactCheckOnDir(prodDir) {
       }
       if (requireHighCraftVectors) {
         const bytes = Buffer.byteLength(svg, "utf8");
+        const isHdCel = /data-hd-cel=["']1["']/i.test(svg);
         const subpathCount = (svg.match(/[Mm]\s*[-+0-9.]/g) || []).length;
-        if (bytes < 18000 || subpathCount < 25) {
+        if (bytes < 18000 || (!isHdCel && subpathCount < 25)) {
           res.violations.push(
-            `[FACT-ART-DENSITY] Hero/ECU 'shots/${f}' is only ${(bytes / 1024).toFixed(1)}KB (${subpathCount} subpaths) — below high-craft Dual-Cel-Ink VTracer threshold (>= 18KB & >= 25 subpaths)!`
+            `[FACT-ART-DENSITY] Hero/ECU 'shots/${f}' is only ${(bytes / 1024).toFixed(1)}KB (${subpathCount} subpaths) — below high-craft HD-Cel / VTracer threshold (>= 18KB)!`
           );
         }
       }
