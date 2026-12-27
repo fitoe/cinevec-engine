@@ -213,7 +213,8 @@ export function computeCastingBreakdown(shotList, inventory, fountainParsed = nu
     }
     for (const p of s.props || []) {
       const k = `prop:${p}`;
-      touchEntity(k, "prop", p, sid, "P0");
+      const isRegisteredHandProp = Boolean(PROP_SCALE_REGISTRY && Object.prototype.hasOwnProperty.call(PROP_SCALE_REGISTRY, p));
+      touchEntity(k, "prop", p, sid, isRegisteredHandProp ? "P0" : "P1", isRegisteredHandProp ? null : "baked_in_stage");
       refs.push(k);
     }
     for (const ins of s.inserts || []) {
@@ -373,7 +374,11 @@ export function gateShotListCoverage(shotList, plan) {
     if (s.stage_plate && (s.stage_priority || "P0") === "P0") reqPlates.add(s.stage_plate);
     for (const ins of s.inserts || []) reqSvgs.add(path.basename(String(ins), ".svg"));
     if (s.hero_beat_svg && (s.hero_priority || "P0") === "P0") reqSvgs.add(path.basename(String(s.hero_beat_svg), ".svg"));
-    for (const p of s.props || []) reqProps.add(p);
+    for (const p of s.props || []) {
+      if (PROP_SCALE_REGISTRY && Object.prototype.hasOwnProperty.call(PROP_SCALE_REGISTRY, p)) {
+        reqProps.add(p);
+      }
+    }
   }
 
   for (const pl of reqPlates) {

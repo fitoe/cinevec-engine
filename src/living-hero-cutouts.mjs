@@ -508,14 +508,25 @@ export function renderParametricCloseupFxSvg(fxList = [], localT = 0, dur = 3, o
 
       if (kind === "gravity_drop") {
         const dx = Number(fx.x ?? 640);
-        const fallU = clamp01(u / Number(fx.endU ?? 0.90));
-        const accel = fallU * fallU * 0.72 + fallU * 0.28;
-        const dropY = lerp(Number(fx.fromY ?? 75), Number(fx.toY ?? 520), accel);
-        const stretchY = 1 + fallU * 0.36;
-        const squashX = 1 / Math.sqrt(stretchY);
-        const op = u < 0.06 ? u / 0.06 : u > 0.92 ? (1 - u) / 0.08 : 0.96;
+        const endU = Number(fx.endU ?? 0.90);
+        const toY = Number(fx.toY ?? 520);
         const fill = fx.color || "#bfeaff";
         const stroke = fx.strokeColor || "#2b1b14";
+        if (u >= endU && fx.leavePool !== false) {
+          const settleU = clamp01((u - endU) / 0.12);
+          const rx = lerp(11, 18.5, settleU);
+          const ry = lerp(4.2, 6.4, settleU);
+          return `<g data-closeup-fx="gravity_drop_pool" pointer-events="none">
+            <ellipse cx="${dx}" cy="${toY.toFixed(1)}" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}" fill="${fill}" stroke="${stroke}" stroke-width="1.7"/>
+            <ellipse cx="${(dx - rx * 0.26).toFixed(1)}" cy="${(toY - ry * 0.24).toFixed(1)}" rx="${(rx * 0.32).toFixed(1)}" ry="${(ry * 0.28).toFixed(1)}" fill="#ffffff" opacity="0.62"/>
+          </g>`;
+        }
+        const fallU = clamp01(u / endU);
+        const accel = fallU * fallU * 0.72 + fallU * 0.28;
+        const dropY = lerp(Number(fx.fromY ?? 75), toY, accel);
+        const stretchY = 1 + fallU * 0.36;
+        const squashX = 1 / Math.sqrt(stretchY);
+        const op = u < 0.04 ? u / 0.04 : 0.96;
         return `<g data-closeup-fx="gravity_drop" pointer-events="none">
           <line x1="${dx}" y1="${Math.max(24, dropY - 82 * stretchY).toFixed(1)}" x2="${dx}" y2="${dropY.toFixed(1)}" stroke="${fill}" stroke-width="2.5" opacity="${(op * 0.44).toFixed(2)}" stroke-linecap="round"/>
           <g transform="translate(${dx}, ${dropY.toFixed(1)}) scale(${squashX.toFixed(3)}, ${stretchY.toFixed(3)})" opacity="${op.toFixed(2)}">

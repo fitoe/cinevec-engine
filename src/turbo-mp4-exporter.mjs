@@ -87,6 +87,48 @@ function renderAtmosphereSvg(kind, t) {
 }
 
 /**
+ * Balanced XML replacement for `<g ... transform="translate(640,360)" ...>...</g>` groups,
+ * safely handling arbitrarily nested inner `<g>...</g>` sub-layers, self-closing `<g .../>`,
+ * and XML comments `<!-- ... -->` without non-greedy regex truncation.
+ */
+export function replaceBalancedCenterGroups(svg = "", replacer) {
+  if (!svg || typeof replacer !== "function") return svg;
+  const openRe = /<g\b[^>]*\btransform=["']translate\(\s*640\s*,\s*360\s*\)["'][^>]*>/gi;
+  let out = "";
+  let cursor = 0;
+  let m;
+  while ((m = openRe.exec(svg)) !== null) {
+    const startIdx = m.index;
+    const openTag = m[0];
+    if (/\/\s*>$/.test(openTag)) continue;
+    let depth = 1;
+    const tokenRe = /<!--[\s\S]*?-->|<\/?g\b[^>]*>/gi;
+    tokenRe.lastIndex = openRe.lastIndex;
+    let tm;
+    let endIdx = -1;
+    while ((tm = tokenRe.exec(svg)) !== null) {
+      const tok = tm[0];
+      if (tok.startsWith("<!--")) continue;
+      if (tok.startsWith("</")) depth--;
+      else if (!/\/\s*>$/.test(tok)) depth++;
+      if (depth === 0) {
+        endIdx = tokenRe.lastIndex;
+        break;
+      }
+    }
+    if (endIdx > startIdx) {
+      out += svg.slice(cursor, startIdx);
+      const fullGroup = svg.slice(startIdx, endIdx);
+      out += replacer(fullGroup);
+      cursor = endIdx;
+      openRe.lastIndex = endIdx;
+    }
+  }
+  out += svg.slice(cursor);
+  return out;
+}
+
+/**
  * Parse pooled `<g id="pbg_def_...">...</g>` / `tp_def_...` / `pslot_def_...` top-level groups
  * into a fast `Map<id, xml>` so each frame ONLY includes the 1-3 defs it actually uses!
  */
@@ -98,18 +140,22 @@ export function indexSharedAssetDefs(sharedDefsMarkup = "") {
   while ((m = openRe.exec(sharedDefsMarkup)) !== null) {
     const id = m[1];
     const startIdx = m.index;
+    if (/\/\s*>$/.test(m[0])) {
+      map.set(id, m[0]);
+      continue;
+    }
     let depth = 1;
-    let pos = openRe.lastIndex;
-    const tagRe = /<\/?g\b[^>]*>/gi;
-    tagRe.lastIndex = pos;
+    const tokenRe = /<!--[\s\S]*?-->|<\/?g\b[^>]*>/gi;
+    tokenRe.lastIndex = openRe.lastIndex;
     let tm;
-    while ((tm = tagRe.exec(sharedDefsMarkup)) !== null) {
-      const tag = tm[0];
-      if (tag.startsWith("</")) depth--;
-      else if (!tag.endsWith("/>")) depth++;
+    while ((tm = tokenRe.exec(sharedDefsMarkup)) !== null) {
+      const tok = tm[0];
+      if (tok.startsWith("<!--")) continue;
+      if (tok.startsWith("</")) depth--;
+      else if (!/\/\s*>$/.test(tok)) depth++;
       if (depth === 0) {
-        map.set(id, sharedDefsMarkup.slice(startIdx, tagRe.lastIndex));
-        openRe.lastIndex = tagRe.lastIndex;
+        map.set(id, sharedDefsMarkup.slice(startIdx, tokenRe.lastIndex));
+        openRe.lastIndex = tokenRe.lastIndex;
         break;
       }
     }

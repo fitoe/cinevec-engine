@@ -14,6 +14,9 @@ import { renderLockedStageFixtureSvg } from "../src/pedestal-and-relight.mjs";
 import { analyzePoseSvgLandmarks } from "../src/pose-landmarks.mjs";
 import { renderHighCraftActorSvg } from "../src/flat-vector-runtime.mjs";
 import { runTemporalMotionGate } from "../src/temporal-motion-gate.mjs";
+import { indexSharedAssetDefs, replaceBalancedCenterGroups } from "../src/turbo-mp4-exporter.mjs";
+import { gateDirectorPlan } from "../src/studio-gates.ts";
+import { gateShotListCoverage } from "../src/preprod-breakdown.mjs";
 
 console.log("=== @cinevec/engine v43.0 Unified Frame Compositor, Story-Agnostic Close-Up DSL & L5 Temporal Motion Gate Invariants ===");
 
@@ -114,4 +117,47 @@ try {
   fs.rmSync(tmpDir, { recursive: true, force: true });
 }
 
-console.log("ALL v43.0 FRAME COMPOSITOR, STORY-AGNOSTIC CLOSE-UP DSL, AUTO-BLINK & L5 TEMPORAL MOTION INVARIANTS PASSED!");
+// 6. v43.1.0 Real-Production Regression Invariants:
+//    (a) Balanced `<g transform="translate(640,360)">` pooling with nested `<g>` + XML comments (`#pbg_def_*` zero truncation)
+const nestedCenterSvg = `<rect width="1280" height="720" fill="#111"/><g id="outer" transform="translate(640,360)"><!-- comment with <g> --><g id="inner_sconce"><path d="M0,0L10,10Z"/></g><path id="after_inner_group" d="M20,20L30,30Z"/></g>`;
+let pooledDefs = "";
+const replacedCenter = replaceBalancedCenterGroups(nestedCenterSvg, (grp) => {
+  pooledDefs += `<g id="pbg_def_pl1">${grp}</g>\n<g id="pbg_def_pl2"><path d="M1,1L2,2Z"/></g>`;
+  return `<use href="#pbg_def_pl1"/>`;
+});
+assert.ok(replacedCenter.includes(`<use href="#pbg_def_pl1"/>`) && !replacedCenter.includes("after_inner_group"), "replaceBalancedCenterGroups MUST consume full outer <g> past nested <g>!");
+const defMap = indexSharedAssetDefs(pooledDefs);
+assert.ok(defMap.has("pbg_def_pl1") && defMap.get("pbg_def_pl1").includes("after_inner_group"), "indexSharedAssetDefs MUST index full balanced pbg_def_pl1 including content after inner <g>!");
+assert.ok(defMap.has("pbg_def_pl2"), "indexSharedAssetDefs MUST also index subsequent pbg_def_pl2 without depth drift!");
+
+//    (b) Kneeling character MUST NOT spawn seated chair furniture (`_seat_furniture` / `_seat_stool`)
+const kneelSvg = renderHighCraftActorSvg({
+  x: 640, y: 600, scale: 1.0, view: "three_quarter", facing: -1, action: "kneel",
+  spec: { name: "Huntsman", headKind: "huntsman", outfit: "tunic", colors: { top: "#283D2E", bottom: "#593E2B", accent: "#8C99A6" } },
+});
+assert.ok(!kneelSvg.includes("_seat_furniture") && !kneelSvg.includes("_seat_stool"), "Kneeling character MUST NOT spawn royal throne or chair furniture!");
+
+//    (c) `gateDirectorPlan` allows speaking `rigType: "statue" | "prop_rig"` entities (e.g. `magic_mirror`)
+const mirrorGateRes = gateDirectorPlan({
+  project: "mirror-test",
+  canvas: { width: 1280, height: 720, safe_bleed: "full_bleed_16x9", subtitle_style: "borderless_shadow" },
+  cast: {
+    evil_queen: { name: "Queen", headKind: "queen", outfit: "robe", colors: { top: "#241338", bottom: "#160B24" } },
+    magic_mirror: { name: "MagicMirror", rigType: "statue", tracedPoses: { default: "poses/magic_mirror_default.svg" } },
+  },
+  shots: [
+    { id: "s1", scene: "sc1", size: "WS", type: "establishing", cam: "pan_right", start: 0, end: 4.0, actors: [] },
+    { id: "s2", scene: "sc1", size: "MCU", type: "dialogue", cam: "dolly_in", start: 4.0, end: 8.2, actors: [{ cast_id: "evil_queen", x: 380 }, { cast_id: "magic_mirror", x: 880 }] },
+    { id: "s3", scene: "sc1", size: "CU", type: "reaction", cam: "locked", start: 8.2, end: 12.0, actors: [{ cast_id: "evil_queen", x: 380 }] },
+  ],
+});
+assert.ok(!mirrorGateRes.violations.some((v) => v.includes("magic_mirror")), `gateDirectorPlan MUST allow rigType='statue' magic_mirror, got: ${mirrorGateRes.violations.join("; ")}`);
+
+//    (d) `gateShotListCoverage` ignores non-registry atmospheric nouns while still enforcing registered hand-socket props
+const covPass = gateShotListCoverage(
+  { project: "cov-test", shots: [{ id: "sh1", stage_plate: "forest", props: ["cold_moonlight", "black_fir_trees", "dagger"] }] },
+  { project: "cov-test", shots: [{ id: "sh1", stage_plate: "forest", actors: [{ cast_id: "huntsman", prop: "dagger" }] }] },
+);
+assert.equal(covPass.passed, true, "gateShotListCoverage MUST ignore non-registry atmosphere nouns when registered hand-socket props are covered!");
+
+console.log("ALL v43.1 FRAME COMPOSITOR, BALANCED POOLING, KNEEL HYGIENE, PROP-ENTITY CAST & L5 TEMPORAL MOTION INVARIANTS PASSED!");

@@ -16,7 +16,7 @@ import { spawnSync } from "node:child_process";
 import { evaluateSnappyCamera, renderHighCraftActorSvg, computeActorLocomotion } from "./flat-vector-runtime.mjs";
 import { splitStageForegroundSvg, scopeSvgFragmentIds, animateLivingSvgLayers } from "./living-svg-layers.mjs";
 import { analyzePoseSvgLandmarks } from "./pose-landmarks.mjs";
-import { prepareAnimatedHeroBaseSvg, renderLivingHeroActionOverlaySvg } from "./living-hero-cutouts.mjs";
+import { prepareAnimatedHeroBaseSvg, renderLivingHeroActionOverlaySvg, renderParametricCloseupFxSvg } from "./living-hero-cutouts.mjs";
 import { renderOtsForegroundSilhouetteSvg, renderPortraitBokehBackdropSvg, resolveMoodKey } from "./shot-grammar-engine.mjs";
 
 function findHeadlessBrowserExe() {
@@ -147,9 +147,15 @@ export function buildVisualContactSheet(prodDir, opts = {}) {
     const { skySvg, bgSvg, contactForeSvg, parallaxForeSvg } = (!isInsert && fp)
       ? splitStageForegroundSvg(rawScoped, `cs_${shot.id}`, { autoParallax: !shot.interior })
       : { skySvg: "", bgSvg: rawScoped, contactForeSvg: "", parallaxForeSvg: "" };
-    const heroActionSvg = shot.hero_action
-      ? renderLivingHeroActionOverlaySvg(shot.hero_action, localT, dur, { heroMeta: cellHeroMeta })
-      : "";
+    const heroActionSvg =
+      (shot.hero_action ? renderLivingHeroActionOverlaySvg(shot.hero_action, localT, dur, { heroMeta: cellHeroMeta }) : "") +
+      (Array.isArray(shot.closeup_fx) && shot.closeup_fx.length > 0 && !(shot.actors && shot.actors.length > 0)
+        ? renderParametricCloseupFxSvg(shot.closeup_fx, localT, dur, { cast, heroMeta: cellHeroMeta })
+        : "");
+    const actorForegroundFxSvg =
+      Array.isArray(shot.closeup_fx) && shot.closeup_fx.length > 0 && shot.actors && shot.actors.length > 0
+        ? renderParametricCloseupFxSvg(shot.closeup_fx, localT, dur, { cast, heroMeta: cellHeroMeta })
+        : "";
 
     const bokeh = isCu ? `<g opacity="0.16">${renderPortraitBokehBackdropSvg(mood, `cs_${shot.id}`)}</g>` : "";
     const otsSpec = (shot.ots_actor && cast[shot.ots_actor]) || {};
@@ -220,7 +226,7 @@ export function buildVisualContactSheet(prodDir, opts = {}) {
         <rect width="1280" height="720" fill="#080e1c"/>
         ${skySvg ? `<g transform="${cam.bgTransform}">${animateLivingSvgLayers(skySvg, globalT, cam)}</g>` : ""}
         <g transform="${cam.fgTransform}">${animateLivingSvgLayers(bgSvg, globalT, cam)}${bokeh}${heroActionSvg}</g>
-        <g transform="${cam.fgTransform}">${actorsMarkup}</g>
+        <g transform="${cam.fgTransform}">${actorsMarkup}${actorForegroundFxSvg}</g>
         ${contactForeSvg ? `<g transform="${cam.fgTransform}">${animateLivingSvgLayers(contactForeSvg, globalT, cam)}</g>` : ""}
         <g transform="${isOts ? `translate(${(-cam.tx * 0.45).toFixed(1)},${(-cam.ty * 0.35).toFixed(1)})` : cam.foreTransform}">${animateLivingSvgLayers(parallaxForeSvg, globalT, cam)}${otsFore}</g>
       </g>

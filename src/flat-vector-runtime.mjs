@@ -651,9 +651,11 @@ export function normalizeActorSpec(raw = {}) {
   const rc = raw.colors || {};
   const skin = rc.skin || "#fae0cc";
   const top = rc.top || rc.primary || "#2f5896";
-  const bottom = rc.bottom || rc.secondary || "#24385c";
+  const bottom = rc.bottom || rc.bot || rc.secondary || "#24385c";
   const accent = rc.accent || rc.trim || "#c42b3b";
   const shoe = rc.shoe || darkenHex(bottom, 0.55);
+  const hairColor = raw.hairColor || rc.hair || undefined;
+  const hairHi = raw.hairHi || (hairColor ? darkenHex(hairColor, 1.35) : undefined);
 
   const hint = `${raw.id || ""} ${raw.name || ""} ${raw.headKind || ""} ${raw.genre || ""} ${raw.accessory || ""} ${raw.outfit || ""}`.toLowerCase();
   const VALID_HEADS = new Set(["snow_white", "queen", "mother", "prince", "huntsman", "classic_bob", "long_flowing", "ponytail", "bun", "royal_hood", "short_hero", "bearded_ranger"]);
@@ -702,6 +704,8 @@ export function normalizeActorSpec(raw = {}) {
     headKind,
     outfit,
     accessory,
+    ...(hairColor ? { hairColor } : {}),
+    ...(hairHi ? { hairHi } : {}),
     artStyle: raw.artStyle || "classic",
     build: raw.build || (/huntsman|ranger|rugged|stocky/.test(hint) ? "stocky" : /princess|queen|mother|slim/.test(hint) ? "slim" : "average"),
     hasCape: raw.hasCape !== undefined ? raw.hasCape : /cloak|cape|queen|princess|prince|huntsman|mother|royal/.test(hint),
@@ -781,6 +785,7 @@ export const ACTOR_STYLE_PACKS = {
 };
 
 export function resolveActorStylePack(styleId) {
+  if (styleId === "cel_anime") return ACTOR_STYLE_PACKS.anime_cel;
   return ACTOR_STYLE_PACKS[styleId] || ACTOR_STYLE_PACKS.classic;
 }
 
@@ -1005,7 +1010,8 @@ function renderHighCraftHead(spec, view, t, mouthOpen, expr, uid, gaze = "center
     backHair = `<path d="M -44,-8 C -46,-50 -20,-62 0,-62 C 20,-62 46,-50 44,-8 C 44,18 28,32 16,32 L -16,32 C -28,32 -44,18 -44,-8 Z" fill="url(#${uid}_hair)"/>`;
   }
 
-  const styleId = spec.artStyle || "classic";
+  const rawStyleId = spec.artStyle || "classic";
+  const styleId = rawStyleId === "cel_anime" ? "anime_cel" : rawStyleId;
   // Style-specific Face Jaw Silhouette (delicate V-chin for anime_cel, sharp angular cheekbones for gothic_woodcut, clean oval for paper_cutout)
   const faceStrokeCol = styleId === "gothic_woodcut" ? "#0d0812" : styleId === "anime_cel" ? "#261a2e" : styleId === "paper_cutout" ? "#3b261c" : c.skinShadow;
   const faceStrokeW = styleId === "gothic_woodcut" ? "2.2" : styleId === "anime_cel" ? "1.45" : "1.3";
@@ -1600,9 +1606,10 @@ export function renderHighCraftActorSvg({
         <path d="${isSide ? "M -12,2 C -46,44 -68,108 -64,152 L -40,150 C -44,106 -28,48 -6,2 Z" : `M ${-28 * wMul},2 C ${-40 * wMul},48 ${-48 * wMul},106 ${-46 * wMul},152 L ${-58 * wMul},152 C ${-60 * wMul},106 ${-48 * wMul},48 ${-28 * wMul},2 Z`}" fill="${c.accentShadow}"/>
       </g>` : "";
 
-  // Velvet/Silk Gradient Pleated Gown: TRUE SEATED LAP-DRAPE when seated vs Standing Bell-Gown!
+  // Velvet/Silk Gradient Pleated Gown: TRUE SEATED LAP-DRAPE when seated vs Standing Bell-Gown! (Kneeling is NOT seated on a chair!)
   const pelvisDrop = Number(pose.pelvisDrop || 0);
-  const isSeated = Boolean(pose.seated || pelvisDrop >= 30);
+  const isKneeling = baseAction === "kneel";
+  const isSeated = !isKneeling && Boolean(pose.seated || pelvisDrop >= 30);
   const lowerOutfitSvg = isGown
     ? isSeated
       ? `<g id="${uid}_seated_gown">

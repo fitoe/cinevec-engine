@@ -1,4 +1,4 @@
-﻿"""
+"""
 CineVec Studio v43.0 Autonomous One-Click Theatrical 2D Cel-Animation Workflow (`run_workflow` entry script)
 
 End-to-end story-agnostic pipeline inside `cinevec-engine`:
@@ -79,7 +79,7 @@ HARD VERBATIM FIDELITY RULE: Keep 100% of the source text verbatim without dropp
 2. Write `{cfg_path}` defining:
    - `cast`: multi-species `rigType` (`humanoid` | `flyer` | `statue` | `prop_rig`), `artStyle: "cel_anime"`, `physicalScaleRatioTo` for co-starring pairs, and `audio` pointing to `../audio/bgm_chamber_score.mp3` (ZERO synthetic oscillators!).
    - `stages`: multi-angle layout plates with `ground_y`, `actor_scale`, `key_light_side`, and `has_pedestal` / `pedestal_elevation` (`eye_level` | `high_angle` | `low_angle`) where applicable.
-3. Write `{shotlist_path}` picking proven cinema recipes (`cinevec-studio recipes`) and listing required multi-angle `stage_plate`s and actor-free clean `insert_svg` close-ups.
+3. Write `{shotlist_path}` as `{{"project": "{SLUG}", "shots": [{{"id": "sh01", "scene": "sc01", "recipe": "SILENT_PILLOW_TRANSITION", "size": "WS", "grammar": "ESTABLISHING_WIDE", "stage_plate": "...", "cast": ["..."], "props": [], "inserts": []}}, ...]}}` (ONLY list `stage_plate`, `props`, and `inserts` that will actually be used in Stage 3, because `L4-SHOTLIST-COVERAGE` requires 100% of P0 items in `01.5-shot-list.json` to appear in `04-director-plan.json`!).
 4. Verify via `node "{STUDIO_CLI}" script-check "{fountain_path}"`.
 Return `{fountain_path}` via `finish`.""",
             schema={"type": "string"},
@@ -105,8 +105,8 @@ Return `{fountain_path}` via `finish`.""",
     await agent(
         f"""You are the Lead v43 Clean-Plate Cel-Vector Art Director for "{TITLE}".
 Read `{bible_path}`, `{cfg_path}`, and `{breakdown_path}` (`economy_art_budget` zoom-safe `1x1` vs `2x2` plan).
-MANDATORY v43.0 CLEAN-PLATE & SPATIAL-LOCK ART RULES (ZERO AD-HOC SCRIPTS — USE `cinevec-studio` CLI ONLY!):
-1. Clean 2D Cartoon Cel Style: Paint flat Ghibli/Disney 2D cel-shaded artwork with smooth tapered dark brown ink lines (`NO messy watercolor paper grain`, `NO baked movable characters/birds/pedestals/duplicate chairs`!).
+MANDATORY v43.0 CLEAN-PLATE & SPATIAL-LOCK ART RULES (ZERO AD-HOC SCRIPTS, ZERO COPYING FROM OLD FILM FOLDERS — BUILD 100% FRESH INSIDE `{PROD_DIR}` USING `cinevec-studio` CLI!):
+1. Clean 2D Cartoon Cel Style: Invoke `image-generator` (`<= 5` calls total using `1x1` for zoom-safe dialogue plates & `2x2` sheets for wide/insert batches!) to paint flat Studio Ghibli / classic 2D Disney cel-shaded artwork with smooth tapered dark brown ink lines (`NO messy watercolor paper grain`, `NO baked movable characters/birds/pedestals/duplicate chairs`!), then vectorize via `node "{STUDIO_CLI}" trace-art <in.jpg> <out.svg> --kind stage --profile lean` or `trace-sheet`. (ONLY if `image-generator` repeatedly returns HTTP 503 capacity unavailable, hand-author rich multi-layered Ghibli cel pure-SVG Bezier plates >= 8 KB with `#2b1b14` ink contours & 3-tone cel shading — NEVER dump runtime `hc*` paper-doll markup and NEVER use `<feGaussianBlur>`!).
 2. Zero-Drift Day/Night Locations: Paint a location ONCE in dusk/daylight, trace via `node "{STUDIO_CLI}" trace-art <in.jpg> <stages/day.svg> --kind stage --profile lean`, and derive its 100% geometrically identical night counterpart in 0.1s (`0` extra image calls!) via:
    `node "{STUDIO_CLI}" relight-stage <stages/day.svg> <stages/night.svg> --mode day-to-night`
 3. Unified 3-Elevation Fixtures: Mount perspective-locked pedestals/altars/worktables/consoles onto clean stages via:
@@ -197,5 +197,5 @@ Return `{plan_path}` via `finish`.""",
     }
 
 
-result = await with_budget(run_studio_act, max_agents=9, max_seconds=1200)
+result = await with_budget(run_studio_act, max_agents=9, max_seconds=1800)
 print(json.dumps(result, ensure_ascii=False, indent=2))

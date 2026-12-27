@@ -134,12 +134,14 @@ export function gateDirectorPlan(plan: DirectorPlanSpec): GateResult {
   const hasCastMap = Boolean(plan.cast && Object.keys(plan.cast).length > 0);
   const NARRATIVE_TYPES = new Set(["master", "dialogue", "action", "entrance", "reaction"]);
 
-  // Cast schema enum gate: prevents LLM from inventing unrecognized headKind/outfit/color keys or putting props into human cast!
+  // Cast schema enum gate: prevents LLM from inventing unrecognized headKind/outfit/color keys or putting inanimate props into human cast!
   if (hasCastMap && plan.cast) {
     for (const [cid, raw] of Object.entries(plan.cast)) {
       const sp = raw as Record<string, any>;
       if (!sp || typeof sp !== "object") continue;
-      if (/artifact|prop|mirror|weapon|object/i.test(`${cid} ${sp.genre || ""}`)) {
+      const isNonHumanoidEntity = sp.rigType === "statue" || sp.rigType === "prop_rig" || sp.rigType === "flyer";
+      const hasTracedArtwork = Boolean(sp.tracedPoses || sp.poseSvgs);
+      if (!isNonHumanoidEntity && !hasTracedArtwork && /artifact|prop|mirror|weapon|object/i.test(`${cid} ${sp.genre || ""}`)) {
         violations.push(`Cast '${cid}' looks like a non-human prop/artifact — keep props in stage/shot SVGs, not in human cast.`);
       }
       if (sp.headKind && !VALID_HEAD_KINDS.has(sp.headKind)) {
@@ -148,9 +150,11 @@ export function gateDirectorPlan(plan: DirectorPlanSpec): GateResult {
       if (sp.outfit && !VALID_OUTFITS.has(sp.outfit)) {
         violations.push(`Cast '${cid}' uses unknown outfit '${sp.outfit}'. Allowed: ${[...VALID_OUTFITS].join(", ")}.`);
       }
-      const cols = sp.colors || {};
-      if (!cols.top && !cols.primary) violations.push(`Cast '${cid}' missing colors.top.`);
-      if (!cols.bottom && !cols.secondary) violations.push(`Cast '${cid}' missing colors.bottom.`);
+      if (!isNonHumanoidEntity && !hasTracedArtwork) {
+        const cols = sp.colors || {};
+        if (!cols.top && !cols.primary) violations.push(`Cast '${cid}' missing colors.top.`);
+        if (!cols.bottom && !cols.secondary && !cols.bot) violations.push(`Cast '${cid}' missing colors.bottom.`);
+      }
     }
   }
 

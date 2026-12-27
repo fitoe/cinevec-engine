@@ -55,7 +55,7 @@ import { prepareAnimatedHeroBaseSvg } from "../src/living-hero-cutouts.mjs";
 import { renderLockedStageFixtureSvg, relightVectorStageDayToNight, relightVectorStageNightToDusk } from "../src/pedestal-and-relight.mjs";
 import { runSpatialAlignmentGate } from "../src/spatial-alignment-gate.mjs";
 import { runTemporalMotionGate } from "../src/temporal-motion-gate.mjs";
-import { exportTurboMp4 } from "../src/turbo-mp4-exporter.mjs";
+import { exportTurboMp4, replaceBalancedCenterGroups } from "../src/turbo-mp4-exporter.mjs";
 import { syncStoryIrAudio, probeAudioEnvelope24fps } from "../src/audio-first-sync.mjs";
 import {
   auditProductionContinuity,
@@ -507,7 +507,7 @@ export function generateDirectorEntry(prodDir, outEntryPath) {
 
     // Pool static `<g transform="translate(640,360)">...</g>` VTracer path groups (or pure static backgrounds) ONCE in `<defs>`!
     let pooled = false;
-    let bgRefSvg = bgSvg.replace(/<g\b[^>]*\btransform=["']translate\(640,360\)["'][^>]*>[\s\S]*?<\/g>/i, (staticGroup) => {
+    let bgRefSvg = replaceBalancedCenterGroups(bgSvg, (staticGroup) => {
       if (/data-motion=/i.test(staticGroup)) return staticGroup;
       pooled = true;
       const defId = `pbg_def_${pKey}`;
