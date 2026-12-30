@@ -2,7 +2,7 @@
  * @cinevec/engine v10.0 — Engine Version & Capability Registry
  */
 
-export const CINEVEC_ENGINE_VERSION = "50.0.0";
+export const CINEVEC_ENGINE_VERSION = "51.0.0";
 
 export const ENGINE_CAPABILITIES = [
   "cinema_optics_luts",
@@ -37,6 +37,7 @@ export const ENGINE_CAPABILITIES = [
   "cross_shot_magic_move_morphing",
   "bgm_beat_sync_and_audio_visualizer",
   "responsive_16_9_and_9_16_portrait_reflow",
+  "geomap_geojson_topojson_d3geo_optional_packs",
 ] as const;
 
 export type EngineCapability = (typeof ENGINE_CAPABILITIES)[number];

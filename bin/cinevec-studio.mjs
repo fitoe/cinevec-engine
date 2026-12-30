@@ -56,6 +56,7 @@ import { renderLockedStageFixtureSvg, relightVectorStageDayToNight, relightVecto
 import { renderEChartsToStandaloneSvg } from "../src/echarts-vector-renderer.mjs";
 import { renderMathToStandaloneSvg } from "../src/math-formula-renderer.mjs";
 import { detectAudioBeatsFromFile } from "../src/beat-sync-visualizer.mjs";
+import { getDefaultMapPacksDir, listMapPacks, installMapPack } from "../src/geomap-pack-loader.mjs";
 import { runSpatialAlignmentGate } from "../src/spatial-alignment-gate.mjs";
 import { runTemporalMotionGate } from "../src/temporal-motion-gate.mjs";
 import { exportTurboMp4, replaceBalancedCenterGroups } from "../src/turbo-mp4-exporter.mjs";
@@ -1672,6 +1673,30 @@ ${eps.map((e) => `    { id: ${JSON.stringify(e.id)}, label: ${JSON.stringify(e.l
       console.log(`[CINEVEC-STUDIO BEAT-SYNC] Detected ${res.beats.length} beats (~${res.bpm} BPM) -> ${outFp}`);
     } else {
       console.log(JSON.stringify(payload, null, 2));
+    }
+  } else if (cmd === "map-pack") {
+    const sub = String(target || "list").toLowerCase();
+    const packsDir = flags.dir ? path.resolve(flags.dir) : getDefaultMapPacksDir();
+    if (sub === "path") {
+      console.log(packsDir);
+    } else if (sub === "install") {
+      const packId = rest[0] || flags.pack;
+      if (!packId) {
+        console.error("Usage: cinevec-studio map-pack install <world-atlas-110m|world-atlas-50m|world-history|china-atlas|china-history> [--years 1279,1500,1914] [--dir <path>]");
+        process.exit(1);
+      }
+      const years = flags.years ? String(flags.years).split(",").map((s) => Number(s.trim())).filter(Number.isFinite) : undefined;
+      installMapPack(packId, { packsDir, years })
+        .then((res) => {
+          console.log(`[CINEVEC-STUDIO MAP-PACK] Ready: ${res.id} -> ${res.destDir} (${res.files.length} file(s))`);
+          if (res.note) console.log(`  Note: ${res.note}`);
+        })
+        .catch((e) => {
+          console.error(`[CINEVEC-STUDIO MAP-PACK] FAILED: ${e.message || e}`);
+          process.exit(1);
+        });
+    } else {
+      console.log(JSON.stringify({ packsDir, packs: listMapPacks({ packsDir }) }, null, 2));
     }
   } else if (cmd === "relight-stage" && target && rest[0]) {
     const inFp = path.resolve(target);
