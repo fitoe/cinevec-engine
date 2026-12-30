@@ -475,6 +475,7 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
       ...(spec.ots_actor ? { ots_actor: spec.ots_actor, ots_side: spec.ots_side || "left" } : {}),
       ...(spec.fg_occluder ? { fg_occluder: spec.fg_occluder } : {}),
       ...(spec.fg_wipe ? { fg_wipe: spec.fg_wipe } : {}),
+      ...(spec.echarts ? { echarts: spec.echarts } : {}),
       ...(spec.camera_angle
         ? { camera_angle: spec.camera_angle }
         : stageSpec.pedestal_elevation === "low_angle" || /(low|upward)/i.test(`${spec.stage_plate || ""} ${stage_id}`)

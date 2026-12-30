@@ -1,5 +1,5 @@
 """
-CineVec Studio v47.0 Autonomous One-Click 100% Pure-Vector Theatrical 2D Cel-Animation Workflow (`run_workflow` entry script)
+CineVec Studio v48.0 Autonomous One-Click 100% Pure-Vector Theatrical 2D Cel-Animation & ECharts Science-Explainer Workflow (`run_workflow` entry script)
 
 End-to-end story-agnostic pipeline inside `cinevec-engine`:
   - Stage 0 · L0 Executive Creative Bible (`00-creative-bible.json`, 11 mandatory pillars + `location_sheets`)
@@ -191,7 +191,7 @@ Return `{plan_path}` via `finish`.""",
     log("Total workflow tokens:", tokens_used(scope)["total_tokens"])
     return {
         "passed": True,
-        "engine_version": "47.0.0",
+        "engine_version": "48.0.0",
         "entry": os.path.join(PROD_DIR, "src", "director-entry.tsx"),
         "visual_contact_sheet": os.path.join(PROD_DIR, "previews", "visual_contact_sheet.png"),
         "mp4": out_mp4,

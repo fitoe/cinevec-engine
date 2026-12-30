@@ -362,14 +362,14 @@ function extractHighResInkPaths(absInRaw, vfCli, {
     if (isInline) {
       fg =
         `[0:v]${cropPrefix}${inkScaleExpr}format=rgba,split=2[raw][keysrc];` +
-        `[keysrc]colorkey=0x00ff00:0.29:0.0[fg_only];` +
-        `color=c=0xd8d8d8:s=16x16[neutral_bg];[neutral_bg][fg_only]scale2ref[nbg][fg1];` +
+        `[keysrc]colorkey=0x00ff00:0.29:0.0,split=2[fg_ref][fg1];` +
+        `color=c=0xd8d8d8:s=16x16[neutral_bg];[neutral_bg][fg_ref]scale=rw:rh[nbg];` +
         `[nbg][fg1]overlay=format=auto,format=gray,split=3[graw][ga][gb];` +
         `[ga]gblur=sigma=2.6[gbl];[gbl][gb]blend=all_mode=grainextract[gdiff];` +
         `[graw][gdiff]blend=all_expr='if(lte(A,${inkDarkCeiling})*gte(B,${diffGate}),16,236)',format=rgb24[ink_rgb];` +
         `[raw]colorkey=0x00ff00:0.29:0.0,alphaextract,format=gray[fg_mask];` +
-        `[ink_rgb][fg_mask]alphamerge[masked_char];` +
-        `color=c=0x00ff00:s=16x16[green_bg];[green_bg][masked_char]scale2ref[gbg][mc];` +
+        `[ink_rgb][fg_mask]alphamerge,split=2[mc_ref][mc];` +
+        `color=c=0x00ff00:s=16x16[green_bg];[green_bg][mc_ref]scale=rw:rh[gbg];` +
         `[gbg][mc]overlay=format=auto,format=rgba`;
     } else {
       fg =
@@ -378,7 +378,7 @@ function extractHighResInkPaths(absInRaw, vfCli, {
         `[graw][gdiff]blend=all_expr='if(lte(A,${inkDarkCeiling})*gte(B,${diffGate}),16,255)',format=rgba`;
     }
 
-    const conv = spawnSync("ffmpeg", ["-v", "error", "-y", "-i", absInRaw, "-lavfi", fg, "-frames:v", "1", tmpInkPng], {
+    const conv = spawnSync("ffmpeg", ["-v", "error", "-y", "-i", absInRaw, "-lavfi", fg, "-frames:v", "1", "-update", "1", tmpInkPng], {
       encoding: "utf8",
       timeout: 25000,
     });
@@ -402,7 +402,10 @@ function extractHighResInkPaths(absInRaw, vfCli, {
     }
     args.push(tmpInkPng);
 
-    const tr = spawnSync(vfCli, args, { encoding: "utf8", timeout: 45000 });
+    let tr = spawnSync(vfCli, args, { encoding: "utf8", timeout: 45000 });
+    if (tr.status !== 0 && args.includes("--cutout")) {
+      tr = spawnSync(vfCli, args.filter((a) => a !== "--cutout"), { encoding: "utf8", timeout: 45000 });
+    }
     if (tr.status !== 0 || !fs.existsSync(tmpInkJson)) return [];
 
     const sym = JSON.parse(fs.readFileSync(tmpInkJson, "utf8"));

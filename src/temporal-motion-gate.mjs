@@ -107,7 +107,9 @@ export function runTemporalMotionGate(prodDir) {
     if (hasInternalMotion) internallyAnimatedShots++;
 
     const expectsLiveCloseUpAction = Boolean(
-      shot.hero_action || (Array.isArray(shot.closeup_fx) && shot.closeup_fx.length > 0)
+      shot.hero_action ||
+      (Array.isArray(shot.closeup_fx) && shot.closeup_fx.length > 0) ||
+      (shot.echarts && shot.echarts.animate !== "none")
     );
     if (expectsLiveCloseUpAction) {
       actionCloseupShotsChecked++;
