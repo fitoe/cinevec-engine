@@ -62,6 +62,7 @@ export function runTemporalMotionGate(prodDir) {
         heroMeta,
         activeV,
         activeVoiceLevel,
+        prevShot: sIdx > 0 ? shots[sIdx - 1] : null,
       });
       ev.localT = localT;
       const xml = renderEvaluatedShotSvg(shot, ev, 1);
@@ -120,6 +121,11 @@ export function runTemporalMotionGate(prodDir) {
       shot.compare_split ||
       shot.key_takeaway ||
       shot.zoom_loupe ||
+      shot.geomap ||
+      shot.code_block ||
+      shot.terminal ||
+      shot.ui_mockup ||
+      shot.audio_visualizer ||
       (Array.isArray(shot.kpi_counters) && shot.kpi_counters.length > 0) ||
       (Array.isArray(shot.callouts) && shot.callouts.length > 0)
     );

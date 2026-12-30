@@ -55,6 +55,7 @@ import { prepareAnimatedHeroBaseSvg } from "../src/living-hero-cutouts.mjs";
 import { renderLockedStageFixtureSvg, relightVectorStageDayToNight, relightVectorStageNightToDusk } from "../src/pedestal-and-relight.mjs";
 import { renderEChartsToStandaloneSvg } from "../src/echarts-vector-renderer.mjs";
 import { renderMathToStandaloneSvg } from "../src/math-formula-renderer.mjs";
+import { detectAudioBeatsFromFile } from "../src/beat-sync-visualizer.mjs";
 import { runSpatialAlignmentGate } from "../src/spatial-alignment-gate.mjs";
 import { runTemporalMotionGate } from "../src/temporal-motion-gate.mjs";
 import { exportTurboMp4, replaceBalancedCenterGroups } from "../src/turbo-mp4-exporter.mjs";
@@ -1509,6 +1510,7 @@ ${eps.map((e) => `    { id: ${JSON.stringify(e.id)}, label: ${JSON.stringify(e.l
     const visual = JSON.parse(fs.readFileSync(path.join(abs, "02-visual-choreography.json"), "utf8"));
     const cfgPath = path.join(abs, "cast-stages.json");
     const cfg = fs.existsSync(cfgPath) ? JSON.parse(fs.readFileSync(cfgPath, "utf8")) : {};
+    if (flags.aspect) cfg.aspect = String(flags.aspect);
     const plan = compileVisualChoreographyToDirectorPlan(spine, visual, cfg);
     const outPath = flags.out ? path.resolve(flags.out) : path.join(abs, "04-director-plan.json");
     fs.writeFileSync(outPath, JSON.stringify(plan, null, 2), "utf8");
@@ -1659,6 +1661,18 @@ ${eps.map((e) => `    { id: ${JSON.stringify(e.id)}, label: ${JSON.stringify(e.l
     fs.mkdirSync(path.dirname(outFp), { recursive: true });
     fs.writeFileSync(outFp, svg, "utf8");
     console.log(`[CINEVEC-STUDIO RENDER-MATH] Pure-Vector MathJax SSR (${Buffer.byteLength(svg, "utf8")} B) -> ${outFp}`);
+  } else if (cmd === "beat-sync" && target) {
+    const audioFp = path.resolve(target);
+    const res = detectAudioBeatsFromFile(audioFp, { fps: flags.fps ? Number(flags.fps) : 24 });
+    const payload = { source: audioFp, bpm: res.bpm, beat_count: res.beats.length, beats: res.beats };
+    if (flags.out) {
+      const outFp = path.resolve(flags.out);
+      fs.mkdirSync(path.dirname(outFp), { recursive: true });
+      fs.writeFileSync(outFp, JSON.stringify(payload, null, 2), "utf8");
+      console.log(`[CINEVEC-STUDIO BEAT-SYNC] Detected ${res.beats.length} beats (~${res.bpm} BPM) -> ${outFp}`);
+    } else {
+      console.log(JSON.stringify(payload, null, 2));
+    }
   } else if (cmd === "relight-stage" && target && rest[0]) {
     const inFp = path.resolve(target);
     const outFp = path.resolve(rest[0]);

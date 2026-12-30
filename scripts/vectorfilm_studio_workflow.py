@@ -1,5 +1,5 @@
 """
-CineVec Studio v49.0 Autonomous One-Click 100% Pure-Vector Theatrical 2D Cel-Animation & Full Science-Explainer Suite (`run_workflow` entry script)
+CineVec Studio v50.0 Autonomous One-Click 100% Pure-Vector Cinema, Science-Explainer, GeoMap, Tech-Demo & 9:16 Responsive Workflow (`run_workflow` entry script)
 
 End-to-end story-agnostic pipeline inside `cinevec-engine`:
   - Stage 0 · L0 Executive Creative Bible (`00-creative-bible.json`, 11 mandatory pillars + `location_sheets`)

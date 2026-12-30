@@ -20,6 +20,8 @@ import { spawnSync } from "node:child_process";
 import { parseFountain, splitIntoSubtitleSentences } from "./fountain-script-engine.mjs";
 import { buildVoiceCastingMap, probeAudioDurationSec, probeAudioEnvelope24fps } from "./audio-first-sync.mjs";
 import { resolveMoodKey } from "./shot-grammar-engine.mjs";
+import { resolveAspectProfile, adaptShotForAspect } from "./responsive-layout-engine.mjs";
+import { snapShotTimingsToBeats } from "./beat-sync-visualizer.mjs";
 import { normalizeActorSpec, normalizeAction } from "./flat-vector-runtime.mjs";
 
 const round2 = (n) => Math.round(n * 100) / 100;
@@ -485,6 +487,13 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
       ...(spec.science_sim ? { science_sim: spec.science_sim } : {}),
       ...(spec.compare_split ? { compare_split: spec.compare_split } : {}),
       ...(spec.key_takeaway ? { key_takeaway: spec.key_takeaway } : {}),
+      ...(spec.geomap ? { geomap: spec.geomap } : {}),
+      ...(spec.code_block ? { code_block: spec.code_block } : {}),
+      ...(spec.terminal ? { terminal: spec.terminal } : {}),
+      ...(spec.ui_mockup ? { ui_mockup: spec.ui_mockup } : {}),
+      ...(spec.audio_visualizer ? { audio_visualizer: spec.audio_visualizer } : {}),
+      ...(Number.isFinite(spec.magic_move_duration) ? { magic_move_duration: Number(spec.magic_move_duration) } : {}),
+      ...(spec.aspect ? { aspect: spec.aspect } : {}),
       ...(spec.camera_angle
         ? { camera_angle: spec.camera_angle }
         : stageSpec.pedestal_elevation === "low_angle" || /(low|upward)/i.test(`${spec.stage_plate || ""} ${stage_id}`)
@@ -652,6 +661,12 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
       if (host) v.shot_id = host.id;
     }
 
+    const aspectStr = String(castStages.aspect || visualPlan.aspect || "16:9");
+    const profile = resolveAspectProfile(aspectStr);
+    const beatList = Array.isArray(castStages.beats) ? castStages.beats : Array.isArray(visualPlan.beats) ? visualPlan.beats : null;
+    const snappedShots = beatList ? snapShotTimingsToBeats(shots, beatList).shots : shots;
+    const finalShots = profile.aspect !== "16:9" ? snappedShots.map((s) => adaptShotForAspect(s, profile.aspect)) : snappedShots;
+
     return {
       schema: "cinevec.director-plan/v2",
       compiled_from: "cinevec.split-edit-v27",
@@ -659,10 +674,11 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
       project: spine.project,
       title: spine.title,
       fps: 24,
+      ...(profile.aspect !== "16:9" ? { aspect: profile.aspect } : {}),
       total_duration_sec: round2(cursor),
       canvas: {
-        width: 1280,
-        height: 720,
+        width: profile.width,
+        height: profile.height,
         full_bleed: true,
         corner_badges: false,
         subtitle_style: "borderless_shadow",
@@ -674,7 +690,7 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
         sfx,
         voices,
       },
-      shots,
+      shots: finalShots,
     };
   }
 

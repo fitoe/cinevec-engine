@@ -414,6 +414,30 @@ export function renderCompareSplitOverlaySvg(spec, localT = 0) {
   const th = pickTheme(spec.theme);
   const u = easeOutCubic(clamp01((localT - 0.08) / 0.45));
   const slide = (1 - u) * 32;
+  const isVertical = spec.layout === "vertical";
+  if (isVertical) {
+    const cw = Number(spec.canvasWidth || 720);
+    const ch = Number(spec.canvasHeight || 1280);
+    const safe = spec.safe || { left: 36, right: 104, top: 136, bottom: 256 };
+    const cardW = cw - safe.left - safe.right;
+    const cardH = Math.floor((ch - safe.top - safe.bottom - 52) / 2);
+    const drawVSide = (side, y, col, dy) => {
+      const items = Array.isArray(side?.points) ? side.points : [];
+      return `<g transform="translate(${safe.left}, ${(y + dy).toFixed(1)})" opacity="${u.toFixed(3)}">
+        <rect x="0" y="0" width="${cardW}" height="${cardH}" rx="18" fill="${th.bg}" fill-opacity="${th.bgOp}" stroke="${col}" stroke-width="2.4"/>
+        <text x="24" y="44" fill="${col}" font-family="Microsoft YaHei, sans-serif" font-size="22" font-weight="800">${escXml(side?.title || "")}</text>
+        <line x1="24" y1="60" x2="${cardW - 24}" y2="60" stroke="${col}" stroke-opacity="0.35" stroke-width="2"/>
+        ${items.map((pt, i) => `<g transform="translate(24, ${102 + i * 54})"><circle cx="8" cy="-5" r="5" fill="${col}"/><text x="24" y="0" fill="${th.text}" font-family="Microsoft YaHei, sans-serif" font-size="16" font-weight="600">${escXml(pt)}</text></g>`).join("")}
+      </g>`;
+    };
+    const midY = safe.top + cardH + 26;
+    return `<g data-explainer-compare="1" data-compare-layout="vertical">
+      ${drawVSide(spec.left, safe.top, spec.left?.color || th.bad, -slide)}
+      ${drawVSide(spec.right, safe.top + cardH + 52, spec.right?.color || th.good, slide)}
+      <circle cx="${(safe.left + cardW / 2).toFixed(1)}" cy="${midY}" r="30" fill="${th.bg}" stroke="${th.hi}" stroke-width="3"/>
+      <text x="${(safe.left + cardW / 2).toFixed(1)}" y="${midY + 9}" text-anchor="middle" fill="${th.hi}" font-family="Segoe UI, sans-serif" font-size="22" font-weight="900">VS</text>
+    </g>`;
+  }
   const drawSide = (side, x, col, dx) => {
     const items = Array.isArray(side?.points) ? side.points : [];
     return `<g transform="translate(${(x + dx).toFixed(1)}, 96)" opacity="${u.toFixed(3)}">
@@ -423,7 +447,7 @@ export function renderCompareSplitOverlaySvg(spec, localT = 0) {
       ${items.map((pt, i) => `<g transform="translate(28, ${116 + i * 68})"><circle cx="8" cy="-5" r="5" fill="${col}"/><text x="26" y="0" fill="${th.text}" font-family="Microsoft YaHei, sans-serif" font-size="18" font-weight="600">${escXml(pt)}</text></g>`).join("")}
     </g>`;
   };
-  return `<g data-explainer-compare="1">
+  return `<g data-explainer-compare="1" data-compare-layout="horizontal">
     ${drawSide(spec.left, 72, spec.left?.color || th.bad, -slide)}
     ${drawSide(spec.right, 678, spec.right?.color || th.good, slide)}
     <circle cx="640" cy="354" r="34" fill="${th.bg}" stroke="${th.hi}" stroke-width="3"/>
@@ -435,14 +459,22 @@ export function renderKeyTakeawayOverlaySvg(spec, localT = 0) {
   if (!spec || !spec.headline) return "";
   const th = pickTheme(spec.theme);
   const u = easeOutCubic(clamp01((localT - 0.08) / 0.5));
-  const lineW = 420 * u;
+  const cw = Number(spec.canvasWidth || 1280);
+  const ch = Number(spec.canvasHeight || 720);
+  const safe = spec.safe || { left: 160, right: 160, top: 180, bottom: 210 };
+  const rx = spec.canvasWidth ? safe.left : 160;
+  const rw = spec.canvasWidth ? Math.max(280, cw - safe.left - safe.right) : 960;
+  const rh = 330;
+  const ry = Math.round((ch - rh) * 0.46);
+  const cx = rx + rw * 0.5;
+  const lineW = Math.min(420, rw * 0.55) * u;
   const kicker = spec.kicker || spec.badge;
   return `<g data-explainer-takeaway="1" opacity="${u.toFixed(3)}" transform="translate(0, ${((1 - u) * 18).toFixed(1)})">
-    <rect x="160" y="180" width="960" height="330" rx="22" fill="${th.bg}" fill-opacity="0.90" stroke="${th.accent}" stroke-width="2.4"/>
-    ${kicker ? `<text x="640" y="242" text-anchor="middle" fill="${th.hi}" font-family="Microsoft YaHei, sans-serif" font-size="18" font-weight="700" letter-spacing="4">${escXml(kicker)}</text>` : ""}
-    <text x="640" y="330" text-anchor="middle" fill="${th.text}" font-family="Microsoft YaHei, sans-serif" font-size="38" font-weight="800">${escXml(spec.headline)}</text>
-    <line x1="${(640 - lineW * 0.5).toFixed(1)}" y1="362" x2="${(640 + lineW * 0.5).toFixed(1)}" y2="362" stroke="${th.accent}" stroke-width="4" stroke-linecap="round"/>
-    ${spec.sub ? `<text x="640" y="422" text-anchor="middle" fill="${th.sub}" font-family="Microsoft YaHei, sans-serif" font-size="20" font-weight="500">${escXml(spec.sub)}</text>` : ""}
+    <rect x="${rx}" y="${ry}" width="${rw}" height="${rh}" rx="22" fill="${th.bg}" fill-opacity="0.90" stroke="${th.accent}" stroke-width="2.4"/>
+    ${kicker ? `<text x="${cx.toFixed(1)}" y="${ry + 62}" text-anchor="middle" fill="${th.hi}" font-family="Microsoft YaHei, sans-serif" font-size="18" font-weight="700" letter-spacing="4">${escXml(kicker)}</text>` : ""}
+    <text x="${cx.toFixed(1)}" y="${ry + 150}" text-anchor="middle" fill="${th.text}" font-family="Microsoft YaHei, sans-serif" font-size="${rw < 640 ? 28 : 38}" font-weight="800">${escXml(spec.headline)}</text>
+    <line x1="${(cx - lineW * 0.5).toFixed(1)}" y1="${ry + 182}" x2="${(cx + lineW * 0.5).toFixed(1)}" y2="${ry + 182}" stroke="${th.accent}" stroke-width="4" stroke-linecap="round"/>
+    ${spec.sub ? `<text x="${cx.toFixed(1)}" y="${ry + 242}" text-anchor="middle" fill="${th.sub}" font-family="Microsoft YaHei, sans-serif" font-size="${rw < 640 ? 16 : 20}" font-weight="500">${escXml(spec.sub)}</text>` : ""}
   </g>`;
 }
 

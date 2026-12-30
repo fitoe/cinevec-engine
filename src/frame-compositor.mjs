@@ -13,6 +13,11 @@ import { renderLivingHeroActionOverlaySvg, renderParametricCloseupFxSvg } from "
 import { renderEChartsOverlaySvg } from "./echarts-vector-renderer.mjs";
 import { renderMathFormulaOverlaySvg } from "./math-formula-renderer.mjs";
 import { renderShotExplainerLayersSvg } from "./explainer-kit-renderer.mjs";
+import { renderGeoMapOverlaySvg } from "./geomap-vector-renderer.mjs";
+import { renderCodeBlockOverlaySvg, renderTerminalOverlaySvg, renderUiMockupOverlaySvg } from "./tech-demo-renderer.mjs";
+import { applyMagicMoveToShot } from "./magic-move-engine.mjs";
+import { renderAudioVisualizerOverlaySvg } from "./beat-sync-visualizer.mjs";
+import { adaptShotForAspect } from "./responsive-layout-engine.mjs";
 
 export const GRADE_TINTS = {
   winter_cool: { color: "#1d4470", opacity: 0.09 },
@@ -148,7 +153,7 @@ export function sampleActiveVoiceAtTime(voices = [], t = 0, fps = 24) {
 /**
  * Evaluate a single shot's complete multi-plane 2.5D vector scene graph at `(localT, globalT)`.
  */
-export function evaluateShotSceneLayers(shot, localT, globalT, env = {}) {
+export function evaluateShotSceneLayers(rawShot, localT, globalT, env = {}) {
   const {
     plan = {},
     cast = {},
@@ -160,7 +165,21 @@ export function evaluateShotSceneLayers(shot, localT, globalT, env = {}) {
     activeV = null,
     activeVoiceLevel = 0,
     defaultSpeechLevel = null,
+    prevShot: explicitPrevShot = null,
+    aspect: explicitAspect = null,
   } = env;
+
+  const targetAspect = explicitAspect || rawShot?.aspect || plan?.aspect || "16:9";
+  let shot = targetAspect !== "16:9" ? adaptShotForAspect(rawShot, targetAspect) : rawShot;
+  let prevShot = explicitPrevShot;
+  if (!prevShot && Array.isArray(plan?.shots) && rawShot?.id) {
+    const idx = plan.shots.findIndex((s) => s.id === rawShot.id);
+    if (idx > 0) prevShot = plan.shots[idx - 1];
+  }
+  if (prevShot) {
+    const adaptedPrev = targetAspect !== "16:9" ? adaptShotForAspect(prevShot, targetAspect) : prevShot;
+    shot = applyMagicMoveToShot(shot, adaptedPrev, localT).shot;
+  }
 
   const dur = Math.max(0.1, Number(shot.end || 0) - Number(shot.start || 0));
   const cam = evaluateSnappyCamera(shot.cam || "", localT, dur, {
@@ -318,11 +337,18 @@ export function evaluateShotSceneLayers(shot, localT, globalT, env = {}) {
     .map((cfg, idx) => renderMathFormulaOverlaySvg(cfg, localT, dur, `${shot.id || "sh"}_m${idx}`))
     .join("");
   const explainerMarkup = renderShotExplainerLayersSvg(shot, localT, dur);
+  const geomapMarkup = shot.geomap ? renderGeoMapOverlaySvg(shot.geomap, localT, dur, shot.id || "geo") : "";
+  const codeMarkup = shot.code_block ? renderCodeBlockOverlaySvg(shot.code_block, localT, dur, shot.id || "cb") : "";
+  const terminalMarkup = shot.terminal ? renderTerminalOverlaySvg(shot.terminal, localT, dur) : "";
+  const mockupMarkup = shot.ui_mockup ? renderUiMockupOverlaySvg(shot.ui_mockup, localT, dur) : "";
+  const audioVisMarkup = shot.audio_visualizer
+    ? renderAudioVisualizerOverlaySvg(shot.audio_visualizer, localT, globalT, activeVoiceLevel, activeV?.env || null, plan.fps || 24)
+    : "";
 
   const skyMarkup = skySvgs[shot.id] ? animateLivingSvgLayers(skySvgs[shot.id], globalT, cam) : "";
   const stageMarkup = animateLivingSvgLayers(stageSvgs[shot.id] || "", globalT, cam) + livingMid + heroActionMarkup + telephotoBokehMarkup;
   const contactForeMarkup = contactForeSvgs[shot.id] ? animateLivingSvgLayers(contactForeSvgs[shot.id], globalT, cam) : "";
-  const foreMarkup = animateLivingSvgLayers(foreSvgs[shot.id] || "", globalT, cam) + livingFore + (isInteriorWeather && weatherClip ? "" : fxMarkup) + echartsMarkup + mathMarkup + explainerMarkup + fgWipeMarkup;
+  const foreMarkup = animateLivingSvgLayers(foreSvgs[shot.id] || "", globalT, cam) + livingFore + (isInteriorWeather && weatherClip ? "" : fxMarkup) + echartsMarkup + mathMarkup + explainerMarkup + geomapMarkup + codeMarkup + terminalMarkup + mockupMarkup + audioVisMarkup + fgWipeMarkup;
   const cuScrimColor =
     (shot.grammar === "PORTRAIT_CU" || shot.grammar === "OTS_REVERSE" || shot.size === "CU" || shot.size === "OTS") && !shot.svg
       ? grade?.color || "#0b1428"

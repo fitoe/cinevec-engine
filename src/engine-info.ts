@@ -2,7 +2,7 @@
  * @cinevec/engine v10.0 — Engine Version & Capability Registry
  */
 
-export const CINEVEC_ENGINE_VERSION = "49.0.0";
+export const CINEVEC_ENGINE_VERSION = "50.0.0";
 
 export const ENGINE_CAPABILITIES = [
   "cinema_optics_luts",
@@ -32,6 +32,11 @@ export const ENGINE_CAPABILITIES = [
   "universal_flat_vector_actor_and_ai_svg_slots",
   "echarts_pure_svg_ssr",
   "science_explainer_mathjax_diagram_sim_suite",
+  "geomap_flight_arcs_and_flyto",
+  "tech_demo_code_terminal_ui_mockups",
+  "cross_shot_magic_move_morphing",
+  "bgm_beat_sync_and_audio_visualizer",
+  "responsive_16_9_and_9_16_portrait_reflow",
 ] as const;
 
 export type EngineCapability = (typeof ENGINE_CAPABILITIES)[number];
