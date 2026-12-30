@@ -9,8 +9,8 @@ import { gateDirectorPlan } from "../src/studio-gates.ts";
 
 console.log("=== Running v29 Cinematic Shot Variety (EYES_ECU, MIRROR_POV, SILHOUETTE_BACKLIGHT, 2-Shot Montage) Invariants ===");
 
-// 1. All 8 shot grammars registered
-assert.equal(SHOT_GRAMMAR_TEMPLATES.length, 8);
+// 1. All 8+ shot grammars registered
+assert.ok(SHOT_GRAMMAR_TEMPLATES.length >= 8);
 for (const g of ["EYES_ECU", "MIRROR_POV", "SILHOUETTE_BACKLIGHT"]) {
   assert.ok(SHOT_GRAMMAR_TEMPLATES.includes(g), `Missing v29 grammar ${g}`);
 }

@@ -476,6 +476,15 @@ export function compileVisualChoreographyToDirectorPlan(spine, visualPlan, castS
       ...(spec.fg_occluder ? { fg_occluder: spec.fg_occluder } : {}),
       ...(spec.fg_wipe ? { fg_wipe: spec.fg_wipe } : {}),
       ...(spec.echarts ? { echarts: spec.echarts } : {}),
+      ...(spec.math ? { math: spec.math } : {}),
+      ...(spec.diagram ? { diagram: spec.diagram } : {}),
+      ...(spec.timeline ? { timeline: spec.timeline } : {}),
+      ...(Array.isArray(spec.callouts) && spec.callouts.length > 0 ? { callouts: spec.callouts } : {}),
+      ...(Array.isArray(spec.kpi_counters) && spec.kpi_counters.length > 0 ? { kpi_counters: spec.kpi_counters } : {}),
+      ...(spec.zoom_loupe ? { zoom_loupe: spec.zoom_loupe } : {}),
+      ...(spec.science_sim ? { science_sim: spec.science_sim } : {}),
+      ...(spec.compare_split ? { compare_split: spec.compare_split } : {}),
+      ...(spec.key_takeaway ? { key_takeaway: spec.key_takeaway } : {}),
       ...(spec.camera_angle
         ? { camera_angle: spec.camera_angle }
         : stageSpec.pedestal_elevation === "low_angle" || /(low|upward)/i.test(`${spec.stage_plate || ""} ${stage_id}`)

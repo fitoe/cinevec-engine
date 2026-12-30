@@ -11,6 +11,8 @@ import { animateLivingSvgLayers } from "./living-svg-layers.mjs";
 import { renderLivingStageMidgroundSvg, renderLivingStageForegroundSvg, renderActorCastShadowSvg } from "./living-stage-fx.mjs";
 import { renderLivingHeroActionOverlaySvg, renderParametricCloseupFxSvg } from "./living-hero-cutouts.mjs";
 import { renderEChartsOverlaySvg } from "./echarts-vector-renderer.mjs";
+import { renderMathFormulaOverlaySvg } from "./math-formula-renderer.mjs";
+import { renderShotExplainerLayersSvg } from "./explainer-kit-renderer.mjs";
 
 export const GRADE_TINTS = {
   winter_cool: { color: "#1d4470", opacity: 0.09 },
@@ -311,11 +313,16 @@ export function evaluateShotSceneLayers(shot, localT, globalT, env = {}) {
   const echartsMarkup = echartsList
     .map((cfg, idx) => renderEChartsOverlaySvg(cfg, localT, dur, `${shot.id || "sh"}_${idx}`))
     .join("");
+  const mathList = Array.isArray(shot.math) ? shot.math : shot.math ? [shot.math] : [];
+  const mathMarkup = mathList
+    .map((cfg, idx) => renderMathFormulaOverlaySvg(cfg, localT, dur, `${shot.id || "sh"}_m${idx}`))
+    .join("");
+  const explainerMarkup = renderShotExplainerLayersSvg(shot, localT, dur);
 
   const skyMarkup = skySvgs[shot.id] ? animateLivingSvgLayers(skySvgs[shot.id], globalT, cam) : "";
   const stageMarkup = animateLivingSvgLayers(stageSvgs[shot.id] || "", globalT, cam) + livingMid + heroActionMarkup + telephotoBokehMarkup;
   const contactForeMarkup = contactForeSvgs[shot.id] ? animateLivingSvgLayers(contactForeSvgs[shot.id], globalT, cam) : "";
-  const foreMarkup = animateLivingSvgLayers(foreSvgs[shot.id] || "", globalT, cam) + livingFore + (isInteriorWeather && weatherClip ? "" : fxMarkup) + echartsMarkup + fgWipeMarkup;
+  const foreMarkup = animateLivingSvgLayers(foreSvgs[shot.id] || "", globalT, cam) + livingFore + (isInteriorWeather && weatherClip ? "" : fxMarkup) + echartsMarkup + mathMarkup + explainerMarkup + fgWipeMarkup;
   const cuScrimColor =
     (shot.grammar === "PORTRAIT_CU" || shot.grammar === "OTS_REVERSE" || shot.size === "CU" || shot.size === "OTS") && !shot.svg
       ? grade?.color || "#0b1428"

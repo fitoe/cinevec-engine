@@ -106,10 +106,22 @@ export function runTemporalMotionGate(prodDir) {
 
     if (hasInternalMotion) internallyAnimatedShots++;
 
+    const hasAnimatedMath = Array.isArray(shot.math)
+      ? shot.math.some((m) => m && m.animate !== "none")
+      : Boolean(shot.math && shot.math.animate !== "none");
     const expectsLiveCloseUpAction = Boolean(
       shot.hero_action ||
       (Array.isArray(shot.closeup_fx) && shot.closeup_fx.length > 0) ||
-      (shot.echarts && shot.echarts.animate !== "none")
+      (shot.echarts && shot.echarts.animate !== "none") ||
+      hasAnimatedMath ||
+      shot.diagram ||
+      shot.timeline ||
+      shot.science_sim ||
+      shot.compare_split ||
+      shot.key_takeaway ||
+      shot.zoom_loupe ||
+      (Array.isArray(shot.kpi_counters) && shot.kpi_counters.length > 0) ||
+      (Array.isArray(shot.callouts) && shot.callouts.length > 0)
     );
     if (expectsLiveCloseUpAction) {
       actionCloseupShotsChecked++;

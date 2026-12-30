@@ -54,6 +54,7 @@ import { analyzePoseSvgLandmarks } from "../src/pose-landmarks.mjs";
 import { prepareAnimatedHeroBaseSvg } from "../src/living-hero-cutouts.mjs";
 import { renderLockedStageFixtureSvg, relightVectorStageDayToNight, relightVectorStageNightToDusk } from "../src/pedestal-and-relight.mjs";
 import { renderEChartsToStandaloneSvg } from "../src/echarts-vector-renderer.mjs";
+import { renderMathToStandaloneSvg } from "../src/math-formula-renderer.mjs";
 import { runSpatialAlignmentGate } from "../src/spatial-alignment-gate.mjs";
 import { runTemporalMotionGate } from "../src/temporal-motion-gate.mjs";
 import { exportTurboMp4, replaceBalancedCenterGroups } from "../src/turbo-mp4-exporter.mjs";
@@ -1636,6 +1637,28 @@ ${eps.map((e) => `    { id: ${JSON.stringify(e.id)}, label: ${JSON.stringify(e.l
     fs.mkdirSync(path.dirname(outFp), { recursive: true });
     fs.writeFileSync(outFp, svg, "utf8");
     console.log(`[CINEVEC-STUDIO RENDER-CHART] Pure-Vector ECharts SSR (${Buffer.byteLength(svg, "utf8")} B) -> ${outFp}`);
+  } else if (cmd === "render-math" && target) {
+    const isFile = fs.existsSync(target) && fs.statSync(target).isFile();
+    const raw = isFile ? fs.readFileSync(target, "utf8").trim() : target;
+    let spec;
+    if (isFile && target.toLowerCase().endsWith(".json")) {
+      spec = JSON.parse(raw);
+    } else {
+      spec = {
+        latex: raw,
+        ...(flags.title ? { title: flags.title } : {}),
+        ...(flags.label ? { label: flags.label } : {}),
+      };
+    }
+    const outFp = flags.out ? path.resolve(flags.out) : path.resolve("math-formula.svg");
+    const svg = renderMathToStandaloneSvg(spec, {
+      theme: flags.theme || spec.theme || "cinema_dark",
+      width: flags.width ? Number(flags.width) : 1280,
+      height: flags.height ? Number(flags.height) : 720,
+    });
+    fs.mkdirSync(path.dirname(outFp), { recursive: true });
+    fs.writeFileSync(outFp, svg, "utf8");
+    console.log(`[CINEVEC-STUDIO RENDER-MATH] Pure-Vector MathJax SSR (${Buffer.byteLength(svg, "utf8")} B) -> ${outFp}`);
   } else if (cmd === "relight-stage" && target && rest[0]) {
     const inFp = path.resolve(target);
     const outFp = path.resolve(rest[0]);
